@@ -1,0 +1,14 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width: 45rem">
+  <p><strong>{{ item.name }}</strong> — {{ item.city_name|default:"Location not supplied" }} · {{ item.source_id }}</p>
+  {% if action == "skip" %}<p>Skip leaves this candidate in the queue for later. It does not import or publish anything.</p>
+  {% else %}<p>Return this candidate to pending review.</p>{% endif %}
+  <form method="post" action="{{ action_url }}">
+    {% csrf_token %}
+    {% if action == "skip" %}<p><label for="reason">Reason (optional)</label><br /><input id="reason" name="reason" type="text" maxlength="500" size="60" /></p>{% endif %}
+    <button type="submit" class="button default">{% if action == "skip" %}Skip candidate{% else %}Return to pending{% endif %}</button>
+    <a href="{{ queue_url }}">Cancel</a>
+  </form>
+</div>
+{% endblock %}

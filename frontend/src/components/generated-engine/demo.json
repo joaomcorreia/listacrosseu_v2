@@ -1,0 +1,706 @@
+{
+  "schemaVersion": 2,
+  "id": "mesa-antwerp-demo",
+  "preset": "restaurant-editorial-v2",
+  "languages": {
+    "primary": "en",
+    "enabled": [
+      "en"
+    ]
+  },
+  "shared": {
+    "name": "Mesa & Mar",
+    "logo": "",
+    "address": "Kleine Markt 12",
+    "city": "Antwerpen",
+    "country": "Belgium",
+    "phone": "+32 3 555 01 24",
+    "whatsapp": "",
+    "email": "hello@mesa-mar.example",
+    "location": {
+      "latitude": 51.2164,
+      "longitude": 4.4005
+    },
+    "social": {},
+    "media": {
+      "table": {
+        "src": "/generated-engine-demo/table.png"
+      },
+      "scallops": {
+        "src": "/generated-engine-demo/scallops.png"
+      },
+      "steak": {
+        "src": "/generated-engine-demo/steak.png"
+      },
+      "salmon": {
+        "src": "/generated-engine-demo/salmon.png"
+      }
+    },
+    "offers": {
+      "scallops": {
+        "price": 19,
+        "currency": "EUR",
+        "mediaId": "scallops"
+      },
+      "steak": {
+        "price": 32,
+        "currency": "EUR",
+        "mediaId": "steak"
+      },
+      "salmon": {
+        "price": 27,
+        "currency": "EUR",
+        "mediaId": "salmon"
+      }
+    },
+    "hours": [
+      {
+        "day": 0,
+        "opens": "17:30",
+        "closes": "22:30",
+        "closed": false
+      },
+      {
+        "day": 1,
+        "opens": "17:30",
+        "closes": "22:30",
+        "closed": true
+      },
+      {
+        "day": 2,
+        "opens": "17:30",
+        "closes": "22:30",
+        "closed": false
+      },
+      {
+        "day": 3,
+        "opens": "17:30",
+        "closes": "22:30",
+        "closed": false
+      },
+      {
+        "day": 4,
+        "opens": "17:30",
+        "closes": "22:30",
+        "closed": false
+      },
+      {
+        "day": 5,
+        "opens": "12:00",
+        "closes": "22:30",
+        "closed": false
+      },
+      {
+        "day": 6,
+        "opens": "12:00",
+        "closes": "22:30",
+        "closed": false
+      }
+    ]
+  },
+  "sections": [
+    {
+      "id": "header",
+      "type": "header",
+      "enabled": true,
+      "variant": "editorial",
+      "media": [],
+      "itemIds": [],
+      "appearance": {}
+    },
+    {
+      "id": "hero",
+      "type": "hero",
+      "enabled": true,
+      "variant": "photographic",
+      "media": [
+        "table"
+      ],
+      "itemIds": [],
+      "appearance": {}
+    },
+    {
+      "id": "about",
+      "type": "about",
+      "enabled": true,
+      "variant": "split",
+      "media": [
+        "scallops"
+      ],
+      "itemIds": [],
+      "appearance": {}
+    },
+    {
+      "id": "services",
+      "type": "services",
+      "enabled": true,
+      "variant": "menu",
+      "media": [
+        "scallops",
+        "steak",
+        "salmon"
+      ],
+      "itemIds": [
+        "scallops",
+        "steak",
+        "salmon"
+      ],
+      "appearance": {}
+    },
+    {
+      "id": "gallery",
+      "type": "gallery",
+      "enabled": true,
+      "variant": "triptych",
+      "media": [
+        "scallops",
+        "table",
+        "salmon"
+      ],
+      "itemIds": [],
+      "appearance": {}
+    },
+    {
+      "id": "highlights",
+      "type": "highlights",
+      "enabled": true,
+      "variant": "numbered",
+      "media": [],
+      "itemIds": [
+        "seasonal",
+        "welcome",
+        "together"
+      ],
+      "appearance": {}
+    },
+    {
+      "id": "opening_hours",
+      "type": "opening_hours",
+      "enabled": true,
+      "variant": "editorial",
+      "media": [],
+      "itemIds": [],
+      "appearance": {}
+    },
+    {
+      "id": "faq",
+      "type": "faq",
+      "enabled": true,
+      "variant": "editorial",
+      "media": [],
+      "itemIds": [
+        "booking",
+        "diet",
+        "groups"
+      ],
+      "appearance": {}
+    },
+    {
+      "id": "cta",
+      "type": "cta",
+      "enabled": true,
+      "variant": "editorial",
+      "media": [
+        "table"
+      ],
+      "itemIds": [],
+      "appearance": {}
+    },
+    {
+      "id": "contact",
+      "type": "contact",
+      "enabled": true,
+      "variant": "split",
+      "media": [],
+      "itemIds": [],
+      "appearance": {}
+    },
+    {
+      "id": "footer",
+      "type": "footer",
+      "enabled": true,
+      "variant": "editorial",
+      "media": [],
+      "itemIds": [],
+      "appearance": {}
+    }
+  ],
+  "localized": {
+    "en": {
+      "hero": {
+        "eyebrow": "A Portuguese table in Antwerp",
+        "title": "Good food.\nEven better company.",
+        "body": "Portuguese roots, a Belgian neighbourhood, and a table with your name on it. Come for a long lunch. Stay for one more story.",
+        "action": "Find your table"
+      },
+      "about": {
+        "eyebrow": "BEM-VINDO À MESA",
+        "title": "A little Portugal.\nA lot of heart.",
+        "body": "At Mesa & Mar, the best moments happen around a table. We bring the flavours of the Portuguese coast to a small, welcoming corner of Antwerp.\n\nSimple ingredients, thoughtful cooking, and time to enjoy both. This is our way of making you feel at home.",
+        "action": "Our story"
+      },
+      "services": {
+        "eyebrow": "FROM OUR KITCHEN",
+        "title": "Made to be savoured.",
+        "body": "A few favourites from our kitchen. Seasonal ingredients, Portuguese inspiration, and something worth sharing.",
+        "action": "Explore our menu",
+        "items": {
+          "scallops": {
+            "title": "Seared scallops",
+            "body": "Sweet scallops, garden vegetables and a delicate citrus butter."
+          },
+          "steak": {
+            "title": "Grilled steak",
+            "body": "Sliced steak with roasted baby potatoes and rosemary."
+          },
+          "salmon": {
+            "title": "Atlantic salmon",
+            "body": "Pan-roasted salmon, seasonal greens and a silky lemon sauce."
+          }
+        }
+      },
+      "gallery": {
+        "eyebrow": "A TASTE OF MESA",
+        "title": "Little moments. Lasting memories.",
+        "body": "From the first plate to the last conversation."
+      },
+      "opening_hours": {
+        "eyebrow": "MAKE TIME FOR THE TABLE",
+        "title": "Come by. Stay a while.",
+        "body": "Lunch at the weekend. Unhurried dinners throughout the week.",
+        "action": "Closed"
+      },
+      "cta": {
+        "eyebrow": "THERE IS A PLACE FOR YOU",
+        "title": "Your next good evening\nstarts here.",
+        "body": "A shared plate. A familiar face. A reason to slow down.",
+        "action": "Call to book a table"
+      },
+      "contact": {
+        "eyebrow": "IN THE NEIGHBOURHOOD",
+        "title": "Find us in Antwerp.",
+        "body": "A short walk from the old town. We look forward to welcoming you.",
+        "action": "Get directions",
+        "items": {
+          "phone": {
+            "title": "Phone",
+            "body": ""
+          },
+          "email": {
+            "title": "Email",
+            "body": ""
+          },
+          "hours": {
+            "title": "Opening hours",
+            "body": ""
+          },
+          "location": {
+            "title": "Location",
+            "body": ""
+          }
+        }
+      },
+      "highlights": {
+        "eyebrow": "THE MESA WAY",
+        "title": "Good things, done simply.",
+        "items": {
+          "seasonal": {
+            "title": "Seasonal at heart",
+            "body": "Our menu follows the ingredients we love to cook with."
+          },
+          "welcome": {
+            "title": "A warm welcome",
+            "body": "An easy-going place to settle in and enjoy the evening."
+          },
+          "together": {
+            "title": "Better together",
+            "body": "A table for two, a family lunch, or a catch-up with friends."
+          }
+        }
+      },
+      "faq": {
+        "eyebrow": "BEFORE YOU VISIT",
+        "title": "A few things to know.",
+        "items": {
+          "booking": {
+            "title": "Do I need to book?",
+            "body": "We recommend calling ahead, especially for Friday and Saturday evenings."
+          },
+          "diet": {
+            "title": "Can you accommodate dietary requirements?",
+            "body": "Please tell us about your requirements when you call. Our team will discuss the available dishes with you."
+          },
+          "groups": {
+            "title": "Can we visit as a group?",
+            "body": "Yes. Call us to discuss your group size and preferred date."
+          }
+        }
+      },
+      "footer": {
+        "body": "Portuguese soul. Antwerp heart."
+      },
+      "header": {
+        "title": "Menu",
+        "action": "Open navigation",
+        "body": "Close navigation"
+      }
+    },
+    "pt": {
+      "hero": {
+        "eyebrow": "Uma mesa portuguesa em Antuérpia",
+        "title": "Boa comida.\nAinda melhor companhia.",
+        "body": "Raízes portuguesas, um bairro belga e uma mesa à sua espera. Venha para um almoço demorado. Fique para mais uma história.",
+        "action": "Encontre a sua mesa"
+      },
+      "about": {
+        "eyebrow": "BEM-VINDO À MESA",
+        "title": "Um pouco de Portugal.\nMuito coração.",
+        "body": "Na Mesa & Mar, os melhores momentos acontecem à mesa. Trazemos os sabores da costa portuguesa a um cantinho acolhedor de Antuérpia.\n\nIngredientes simples, cozinha cuidada e tempo para saborear. É assim que o fazemos sentir em casa.",
+        "action": "A nossa história"
+      },
+      "services": {
+        "eyebrow": "DA NOSSA COZINHA",
+        "title": "Feito para saborear.",
+        "body": "Alguns favoritos da nossa cozinha. Ingredientes da época, inspiração portuguesa e algo que vale a pena partilhar.",
+        "action": "Descubra a ementa",
+        "items": {
+          "scallops": {
+            "title": "Vieiras salteadas",
+            "body": "Vieiras com legumes da horta e uma delicada manteiga de citrinos."
+          },
+          "steak": {
+            "title": "Bife grelhado",
+            "body": "Bife fatiado com batatinhas assadas e alecrim."
+          },
+          "salmon": {
+            "title": "Salmão do Atlântico",
+            "body": "Salmão na frigideira, legumes da época e molho suave de limão."
+          }
+        }
+      },
+      "gallery": {
+        "eyebrow": "UM SABOR DA MESA",
+        "title": "Pequenos momentos. Boas memórias.",
+        "body": "Do primeiro prato à última conversa."
+      },
+      "opening_hours": {
+        "eyebrow": "TEMPO PARA ESTAR À MESA",
+        "title": "Passe por cá. Fique um pouco.",
+        "body": "Almoços ao fim de semana. Jantares sem pressa durante a semana.",
+        "action": "Fechado"
+      },
+      "cta": {
+        "eyebrow": "Há UM LUGAR PARA SI",
+        "title": "A sua próxima boa noite\ncomeça aqui.",
+        "body": "Um prato partilhado. Um rosto familiar. Uma razão para abrandar.",
+        "action": "Ligue para reservar"
+      },
+      "contact": {
+        "eyebrow": "NO BAIRRO",
+        "title": "Encontre-nos em Antuérpia.",
+        "body": "A poucos passos do centro histórico. Esperamos pela sua visita.",
+        "action": "Como chegar",
+        "items": {
+          "phone": {
+            "title": "Telefone",
+            "body": ""
+          },
+          "email": {
+            "title": "Email",
+            "body": ""
+          },
+          "hours": {
+            "title": "Horário",
+            "body": ""
+          },
+          "location": {
+            "title": "Localização",
+            "body": ""
+          }
+        }
+      },
+      "highlights": {
+        "eyebrow": "À NOSSA MANEIRA",
+        "title": "Coisas boas, com simplicidade.",
+        "items": {
+          "seasonal": {
+            "title": "Ao ritmo da estação",
+            "body": "A nossa ementa acompanha os ingredientes com que gostamos de cozinhar."
+          },
+          "welcome": {
+            "title": "Uma receção calorosa",
+            "body": "Um espaço descontraído para se instalar e desfrutar da noite."
+          },
+          "together": {
+            "title": "Melhor em companhia",
+            "body": "Uma mesa para dois, um almoço em família ou um encontro com amigos."
+          }
+        }
+      },
+      "faq": {
+        "eyebrow": "ANTES DA VISITA",
+        "title": "Algumas coisas a saber.",
+        "items": {
+          "booking": {
+            "title": "É preciso reservar?",
+            "body": "Recomendamos telefonar com antecedência, sobretudo para as noites de sexta-feira e sábado."
+          },
+          "diet": {
+            "title": "Podem adaptar os pratos a restrições alimentares?",
+            "body": "Informe-nos das suas necessidades quando telefonar. A equipa falará consigo sobre os pratos disponíveis."
+          },
+          "groups": {
+            "title": "Podemos ir em grupo?",
+            "body": "Sim. Telefone para combinarmos o número de pessoas e a data pretendida."
+          }
+        }
+      },
+      "footer": {
+        "body": "Alma portuguesa. Coração de Antuérpia."
+      },
+      "header": {
+        "title": "Ementa",
+        "action": "Abrir navegação",
+        "body": "Fechar navegação"
+      }
+    },
+    "nl": {
+      "hero": {
+        "eyebrow": "Een Portugese tafel in Antwerpen",
+        "title": "Lekker eten.\nNog beter gezelschap.",
+        "body": "Portugese roots, een Belgische buurt en een tafel die op je wacht. Kom voor een lange lunch. Blijf voor nog een verhaal.",
+        "action": "Vind je tafel"
+      },
+      "about": {
+        "eyebrow": "WELKOM AAN TAFEL",
+        "title": "Een beetje Portugal.\nEen warm hart.",
+        "body": "Bij Mesa & Mar ontstaan de mooiste momenten aan tafel. We brengen de smaken van de Portugese kust naar een gezellige plek in Antwerpen.\n\nEenvoudige ingrediënten, zorgvuldig bereid en tijd om ervan te genieten. Zo laten we je thuis voelen.",
+        "action": "Ons verhaal"
+      },
+      "services": {
+        "eyebrow": "UIT ONZE KEUKEN",
+        "title": "Gemaakt om van te genieten.",
+        "body": "Een paar favorieten uit onze keuken. Seizoensproducten, Portugese inspiratie en iets om samen te delen.",
+        "action": "Ontdek ons menu",
+        "items": {
+          "scallops": {
+            "title": "Gebakken sint-jakobsschelpen",
+            "body": "Sint-jakobsschelpen met tuingroenten en een zachte citrusboter."
+          },
+          "steak": {
+            "title": "Gegrilde steak",
+            "body": "Gesneden steak met geroosterde krieltjes en rozemarijn."
+          },
+          "salmon": {
+            "title": "Atlantische zalm",
+            "body": "Gebakken zalm, seizoensgroenten en een zachte citroensaus."
+          }
+        }
+      },
+      "gallery": {
+        "eyebrow": "PROEF MESA",
+        "title": "Kleine momenten. Mooie herinneringen.",
+        "body": "Van het eerste gerecht tot het laatste gesprek."
+      },
+      "opening_hours": {
+        "eyebrow": "TIJD VOOR DE TAFEL",
+        "title": "Kom langs. Blijf even.",
+        "body": "Lunch in het weekend. Ontspannen dineren door de week.",
+        "action": "Gesloten"
+      },
+      "cta": {
+        "eyebrow": "ER IS EEN PLEK VOOR JOU",
+        "title": "Je volgende fijne avond\nbegint hier.",
+        "body": "Een gedeeld gerecht. Een vertrouwd gezicht. Een reden om te vertragen.",
+        "action": "Bel om te reserveren"
+      },
+      "contact": {
+        "eyebrow": "IN DE BUURT",
+        "title": "Vind ons in Antwerpen.",
+        "body": "Op wandelafstand van de oude stad. We kijken uit naar je bezoek.",
+        "action": "Routebeschrijving",
+        "items": {
+          "phone": {
+            "title": "Telefoon",
+            "body": ""
+          },
+          "email": {
+            "title": "E-mail",
+            "body": ""
+          },
+          "hours": {
+            "title": "Openingstijden",
+            "body": ""
+          },
+          "location": {
+            "title": "Locatie",
+            "body": ""
+          }
+        }
+      },
+      "highlights": {
+        "eyebrow": "OP ONZE MANIER",
+        "title": "Goede dingen, eenvoudig gedaan.",
+        "items": {
+          "seasonal": {
+            "title": "Met het seizoen mee",
+            "body": "Ons menu volgt de ingrediënten waarmee we graag koken."
+          },
+          "welcome": {
+            "title": "Een warm welkom",
+            "body": "Een ontspannen plek om neer te strijken en van de avond te genieten."
+          },
+          "together": {
+            "title": "Samen smaakt het beter",
+            "body": "Een tafel voor twee, een familielunch of bijpraten met vrienden."
+          }
+        }
+      },
+      "faq": {
+        "eyebrow": "VOOR JE BEZOEK",
+        "title": "Goed om te weten.",
+        "items": {
+          "booking": {
+            "title": "Moet ik reserveren?",
+            "body": "We raden aan vooraf te bellen, vooral voor vrijdag- en zaterdagavond."
+          },
+          "diet": {
+            "title": "Houden jullie rekening met dieetwensen?",
+            "body": "Vertel ons over je wensen wanneer je belt. Ons team bespreekt de beschikbare gerechten met je."
+          },
+          "groups": {
+            "title": "Kunnen we als groep komen?",
+            "body": "Ja. Bel ons om de groepsgrootte en de gewenste datum te bespreken."
+          }
+        }
+      },
+      "footer": {
+        "body": "Portugese ziel. Antwerps hart."
+      },
+      "header": {
+        "title": "Menu",
+        "action": "Navigatie openen",
+        "body": "Navigatie sluiten"
+      }
+    },
+    "fr": {
+      "hero": {
+        "eyebrow": "Une table portugaise à Anvers",
+        "title": "Bien manger.\nEncore mieux ensemble.",
+        "body": "Des racines portugaises, un quartier belge et une table qui vous attend. Venez pour un long déjeuner. Restez pour une histoire de plus.",
+        "action": "Trouvez votre table"
+      },
+      "about": {
+        "eyebrow": "BIENVENUE À TABLE",
+        "title": "Un peu de Portugal.\nBeaucoup de cœur.",
+        "body": "Chez Mesa & Mar, les meilleurs moments se vivent à table. Nous apportons les saveurs de la côte portugaise dans un petit coin accueillant d’Anvers.\n\nDes ingrédients simples, une cuisine soignée et le temps de savourer. Notre façon de vous faire sentir chez vous.",
+        "action": "Notre histoire"
+      },
+      "services": {
+        "eyebrow": "DE NOTRE CUISINE",
+        "title": "Fait pour être savouré.",
+        "body": "Quelques favoris de notre cuisine. Des produits de saison, une inspiration portugaise et le plaisir de partager.",
+        "action": "Découvrez notre carte",
+        "items": {
+          "scallops": {
+            "title": "Saint-Jacques poêlées",
+            "body": "Saint-Jacques, légumes du jardin et beurre délicat aux agrumes."
+          },
+          "steak": {
+            "title": "Steak grillé",
+            "body": "Steak tranché, pommes de terre rôties et romarin."
+          },
+          "salmon": {
+            "title": "Saumon de l’Atlantique",
+            "body": "Saumon poêlé, légumes de saison et sauce onctueuse au citron."
+          }
+        }
+      },
+      "gallery": {
+        "eyebrow": "UN GOÛT DE MESA",
+        "title": "Petits moments. Beaux souvenirs.",
+        "body": "Du premier plat à la dernière conversation."
+      },
+      "opening_hours": {
+        "eyebrow": "DU TEMPS À TABLE",
+        "title": "Passez nous voir. Prenez le temps.",
+        "body": "Déjeuner le week-end. Dîner sans se presser en semaine.",
+        "action": "Fermé"
+      },
+      "cta": {
+        "eyebrow": "UNE PLACE VOUS ATTEND",
+        "title": "Votre prochaine belle soirée\ncommence ici.",
+        "body": "Un plat partagé. Un visage familier. Une raison de ralentir.",
+        "action": "Appelez pour réserver"
+      },
+      "contact": {
+        "eyebrow": "DANS LE QUARTIER",
+        "title": "Retrouvez-nous à Anvers.",
+        "body": "À quelques pas de la vieille ville. Nous serons heureux de vous accueillir.",
+        "action": "Itinéraire",
+        "items": {
+          "phone": {
+            "title": "Téléphone",
+            "body": ""
+          },
+          "email": {
+            "title": "E-mail",
+            "body": ""
+          },
+          "hours": {
+            "title": "Horaires",
+            "body": ""
+          },
+          "location": {
+            "title": "Adresse",
+            "body": ""
+          }
+        }
+      },
+      "highlights": {
+        "eyebrow": "À NOTRE FAÇON",
+        "title": "Les bonnes choses, simplement.",
+        "items": {
+          "seasonal": {
+            "title": "Au fil des saisons",
+            "body": "Notre carte suit les ingrédients que nous aimons cuisiner."
+          },
+          "welcome": {
+            "title": "Un accueil chaleureux",
+            "body": "Un lieu décontracté pour vous installer et profiter de la soirée."
+          },
+          "together": {
+            "title": "Mieux ensemble",
+            "body": "Une table pour deux, un déjeuner en famille ou des retrouvailles entre amis."
+          }
+        }
+      },
+      "faq": {
+        "eyebrow": "AVANT VOTRE VISITE",
+        "title": "Quelques informations utiles.",
+        "items": {
+          "booking": {
+            "title": "Faut-il réserver ?",
+            "body": "Nous conseillons d’appeler à l’avance, surtout pour les vendredis et samedis soir."
+          },
+          "diet": {
+            "title": "Pouvez-vous tenir compte des besoins alimentaires ?",
+            "body": "Précisez vos besoins lors de votre appel. Notre équipe vous présentera les plats disponibles."
+          },
+          "groups": {
+            "title": "Peut-on venir en groupe ?",
+            "body": "Oui. Appelez-nous pour discuter du nombre de personnes et de la date souhaitée."
+          }
+        }
+      },
+      "footer": {
+        "body": "Une âme portugaise. Un cœur anversois."
+      },
+      "header": {
+        "title": "Carte",
+        "action": "Ouvrir la navigation",
+        "body": "Fermer la navigation"
+      }
+    }
+  }
+}

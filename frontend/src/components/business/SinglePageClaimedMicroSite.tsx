@@ -1,0 +1,102 @@
+'use client';
+
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import MicroSiteFrame, { type MicroSiteAppearance } from './MicroSiteFrame';
+import { normalizeSpokenLanguages, spokenLanguageDetails, spokenLanguageName } from '@/lib/spokenLanguages';
+import { getMicroSiteUiCopy } from '@/i18n/translations';
+import type { ClaimedListingViewData } from './ClaimedListingRenderer';
+import MicroSiteFlag from './MicroSiteFlag';
+import { Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import { resolvePublishedMicrositeAppearance } from '@/lib/micrositeAppearance';
+
+type Key = 'business' | 'about' | 'what_we_do' | 'why_choose' | 'photos' | 'hours' | 'faq' | 'contact';
+type Service = { name?: string; description?: string };
+type Hours = { day?: string; hours?: string };
+type Faq = { question?: string; answer?: string };
+type Listing = ClaimedListingViewData & { services?: Service[]; opening_hours?: Hours[]; faq_items?: Faq[]; section_enabled?: Record<string, boolean>; microsite_backgrounds?: Record<string, string>; microsite_appearance?: Record<string, MicroSiteAppearance>; about_image?: string; about_image_disabled?: boolean };
+
+const trim = (value?: string) => String(value || '').trim();
+const categoryPills = ['bg-blue-600 text-white', 'bg-orange-600 text-white', 'bg-emerald-600 text-white'];
+const phoneDigits = (value?: string) => trim(value).replace(/\D/g, '');
+const telHref = (value?: string) => { const raw = trim(value); return raw ? (raw.startsWith('+') ? `+${phoneDigits(raw)}` : phoneDigits(raw)) : ''; };
+
+export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en' }: { listing: Listing; lang?: string }) {
+  const listing = { ...source, website: trim(source.website) };
+  const ui = getMicroSiteUiCopy(lang);
+  const labels: Record<Key, string> = { business: ui.business, about: ui.about, what_we_do: ui.whatWeDo, why_choose: ui.whyChoose, photos: ui.photos, hours: ui.hours, faq: ui.faq, contact: ui.contact };
+  const [active, setActive] = useState<Key>('business');
+  const [direction, setDirection] = useState<'next' | 'previous'>('next');
+  const services = (listing.services || []).filter((item) => trim(item.name)).slice(0, 8);
+  const structuredServices = services.length ? services : trim(listing.description_2) ? [{ name: trim(listing.description_2) }] : [];
+  const hours = (listing.opening_hours || []).filter((item) => trim(item.day) && trim(item.hours));
+  const faqs = (listing.faq_items || []).filter((item) => trim(item.question) && trim(item.answer)).slice(0, 4);
+  const languages = normalizeSpokenLanguages(listing.languages);
+  const keys = useMemo(() => (['business', 'about', 'what_we_do', 'why_choose', 'photos', 'hours', 'faq', 'contact'] as Key[]).filter((key) => ({ business: true, about: Boolean(trim(listing.description)) && listing.section_enabled?.about !== false, what_we_do: Boolean(structuredServices.length) && listing.section_enabled?.what_we_do !== false, why_choose: Boolean(trim(listing.description_3)) && listing.section_enabled?.why_choose !== false, photos: Boolean(listing.gallery_images?.length) && listing.section_enabled?.photos !== false, hours: Boolean(hours.length) && listing.section_enabled?.hours !== false, faq: Boolean(faqs.length) && listing.section_enabled?.faq !== false, contact: Boolean(trim(listing.phone) || trim(listing.contact_email) || trim(listing.website) || trim(listing.address_line1 || listing.address)) && listing.section_enabled?.contact !== false })[key]), [listing.description, listing.description_3, listing.gallery_images, listing.address, listing.address_line1, listing.contact_email, listing.phone, listing.section_enabled, listing.website, structuredServices.length, hours.length, faqs.length]);
+  const select = (key: string) => { const next = key as Key; if (!keys.includes(next)) return; setDirection(keys.indexOf(next) >= keys.indexOf(active) ? 'next' : 'previous'); setActive(next); window.history.pushState(null, '', `#${next}`); };
+  useEffect(() => { const applyHash = () => { const key = window.location.hash.replace('#', '').replace('microsite-', '') as Key; if (keys.includes(key)) setActive(key); }; applyHash(); window.addEventListener('hashchange', applyHash); return () => window.removeEventListener('hashchange', applyHash); }, [keys]);
+  useEffect(() => { if (!keys.includes(active)) setActive('business'); }, [active, keys]);
+  const appearance = (key: Key): MicroSiteAppearance => resolvePublishedMicrositeAppearance(listing, key);
+  const identitySize = active === 'business' || active === 'contact' ? 'h-20 w-20 sm:h-24 sm:w-24' : 'h-14 w-14';
+  const identity = <div className="mx-auto flex flex-col items-center"><div className={`${identitySize} overflow-hidden rounded-full border-2 border-white bg-white shadow-lg`}>{listing.logo_url ? <img src={listing.logo_url} alt="" className="h-full w-full object-contain" /> : <span className="flex h-full items-center justify-center text-xl font-black text-slate-800">{listing.name.slice(0, 1)}</span>}</div><p className="mt-1 max-w-full truncate text-base font-black sm:text-lg">{listing.name}</p></div>;
+  const section = () => {
+    if (active === 'business') {
+      const categories = [listing.category, ...(listing.additional_categories || [])].filter(Boolean).slice(0, 3);
+      const city = '';
+      const country = '';
+      return <div className="w-full max-w-3xl"><div className="flex flex-wrap justify-center gap-2">{categories.map((item, index) => <span key={`${item?.id || item?.name || 'category'}-${index}`} className={`rounded-full px-4 py-2 text-sm font-bold ${categoryPills[index] || categoryPills[0]}`}>{item?.localized_name || item?.name}</span>)}</div>{trim(listing.business_type) && <p className="mt-4 text-lg font-semibold text-white/85">{listing.business_type}</p>}<BusinessInformationBlock listing={listing} languages={languages} ui={ui} /><p className="mt-6 text-lg font-bold">{city}{country && <>{city ? ' · ' : ''}{listing.country?.code && <MicroSiteFlag countryCode={listing.country.code} className="mr-2 h-5 w-8 align-middle" />}{country}</>}</p></div>;
+    }
+    // An optional About image is opt-in.  Keep an explicitly enabled owner
+    // choice, but never turn an absent setting into a visible image/default.
+    if (active === 'about') return <About title={trim(listing.section_1_title) || labels.about} value={listing.description} image={listing.about_image && listing.about_image_disabled === false ? listing.about_image : ''} />;
+    if (active === 'what_we_do') return <div className="w-full"><h2 className="text-3xl font-black">{trim(listing.section_2_title) || labels.what_we_do}</h2><ServiceItems items={structuredServices} /></div>;
+    if (active === 'why_choose') return <Text title={trim(listing.section_3_title) || labels.why_choose} value={listing.description_3} />;
+    if (active === 'photos') return <div className="w-full max-w-4xl"><div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{(listing.gallery_images || []).slice(0, 4).map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${listing.name} ${index + 1}`} className="aspect-square w-full rounded-2xl object-cover" />)}</div></div>;
+    if (active === 'hours') return <><h2 className="text-3xl font-black">{ui.hours}</h2><div className="mt-8 grid w-full max-w-xl grid-cols-2 gap-3 text-left">{hours.map((item, index) => <div key={`${item.day}-${index}`} className="contents"><strong>{item.day}</strong><span>{item.hours}</span></div>)}</div></>;
+    if (active === 'faq') return <div className="w-full max-w-3xl space-y-3 text-left">{faqs.map((item, index) => <div key={`${item.question}-${index}`} className="rounded-2xl bg-white/15 p-4"><p className="font-bold">{item.question}</p><p className="mt-2 text-sm text-white/85">{item.answer}</p></div>)}</div>;
+    const columns = contactColumns(listing);
+    return <div data-contact-grid="contact" className="grid w-full max-w-4xl grid-cols-1 gap-6 text-base sm:grid-cols-2 sm:gap-x-10 sm:gap-y-3"><div data-contact-column="left" className="space-y-4">{columns.left}</div><div data-contact-column="right" className="space-y-4">{columns.right}</div></div>;
+  };
+  const pageTitle = active === 'photos' || active === 'faq' || active === 'contact' ? <h2 className="text-3xl font-black">{labels[active]}</h2> : undefined;
+  return <main className="bg-slate-950" data-public-business-renderer="SinglePageClaimedMicroSite"><MicroSiteFrame active={active} sections={keys.map((key) => ({ key, label: labels[key] }))} appearance={appearance(active)} direction={direction} onSelect={select} identity={identity} pageTitle={pageTitle} navigationLabel={ui.navigation} compact={active === 'contact'} identityClassName={active === 'business' ? 'pt-10' : undefined} website={listing.website}>{section()}</MicroSiteFrame></main>;
+}
+
+function BusinessInformationBlock({ listing, languages, ui }: { listing: Listing; languages: string[]; ui: ReturnType<typeof getMicroSiteUiCopy> }) {
+  const left: ReactNode[] = [];
+  const right: ReactNode[] = [];
+  const address = trim(listing.address_line1 || listing.address);
+  const city = trim(listing.city?.localized_name || listing.city?.name);
+  const postalCity = [trim(listing.postal_code), city].filter(Boolean).join(' ');
+  const country = trim(listing.country?.localized_name || listing.country?.name);
+  if (address) left.push(<ContactRow key="address" icon={<MapPin className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={address} />);
+  if (postalCity) left.push(<ContactRow key="postal-city" icon={<MapPin className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={postalCity} />);
+  if (country) left.push(<ContactRow key="country" icon={<MicroSiteFlag countryCode={listing.country?.code} className="h-5 w-8 shrink-0" />} value={country} />);
+  if (trim(listing.contact_email)) right.push(<ContactRow key="email" icon={<Mail className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={trim(listing.contact_email)} href={`mailto:${trim(listing.contact_email)}`} />);
+  if (trim(listing.whatsapp_number)) right.push(<ContactRow key="whatsapp" icon={<MessageCircle className="h-5 w-5 shrink-0 text-white/90" />} value="WhatsApp" href={`https://wa.me/${phoneDigits(listing.whatsapp_number)}`} external />);
+  if (trim(listing.phone)) right.push(<ContactRow key="phone" icon={<Phone className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={trim(listing.phone)} href={`tel:${telHref(listing.phone)}`} />);
+  return (left.length > 0 || right.length > 0) ? <><div data-contact-grid="business" className="mx-auto mt-6 grid w-full max-w-4xl grid-cols-1 gap-6 rounded-2xl border border-white/20 bg-white/10 p-4 text-left text-base backdrop-blur-sm sm:grid-cols-2 sm:gap-x-10"><div data-contact-column="left" className="space-y-4">{left}</div><div data-contact-column="right" className="space-y-4">{right}</div></div>{languages.length > 0 && <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-left text-base" aria-label={ui.languagesSpoken}><span className="mr-1 font-bold">{ui.languagesSpoken}:</span>{languages.map((code) => { const details = spokenLanguageDetails(code); const label = spokenLanguageName(code); return <span key={code} title={label} aria-label={label} className="inline-flex items-center gap-2 rounded border border-white/30 bg-white/10 px-2 py-1 text-sm">{details?.flagCountryCode ? <MicroSiteFlag countryCode={details.flagCountryCode} className="h-4 w-6" /> : null}<span>{label}</span></span>; })}</div>}</> : null;
+}
+
+function contactColumns(listing: Listing): { left: ReactNode[]; right: ReactNode[] } {
+  const left: ReactNode[] = [];
+  const right: ReactNode[] = [];
+  const address = trim(listing.address_line1 || listing.address);
+  const city = trim(listing.city?.localized_name || listing.city?.name);
+  const postalCity = [trim(listing.postal_code), city].filter(Boolean).join(', ');
+  const country = trim(listing.country?.localized_name || listing.country?.name);
+  if (address) left.push(<ContactRow key="address" icon={<MapPin className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={address} />);
+  if (postalCity) left.push(<ContactRow key="postal-city" icon={<MapPin className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={postalCity} />);
+  if (country) left.push(<ContactRow key="country" icon={<MicroSiteFlag countryCode={listing.country?.code} className="h-5 w-8 shrink-0" />} value={country} />);
+  if (trim(listing.contact_email)) right.push(<ContactRow key="email" icon={<Mail className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={trim(listing.contact_email)} href={`mailto:${trim(listing.contact_email)}`} />);
+  if (trim(listing.whatsapp_number)) right.push(<ContactRow key="whatsapp" icon={<MessageCircle className="h-5 w-5 shrink-0 text-white/90" />} value={trim(listing.whatsapp_number)} href={`https://wa.me/${phoneDigits(listing.whatsapp_number)}`} external />);
+  if (trim(listing.phone)) right.push(<ContactRow key="phone" icon={<Phone className="h-5 w-5 shrink-0 text-white/90" aria-hidden="true" />} value={trim(listing.phone)} href={`tel:${telHref(listing.phone)}`} />);
+  return { left, right };
+}
+
+function ContactRow({ icon, value, href, external }: { icon: ReactNode; value: string; href?: string; external?: boolean }) {
+  const content = <>{icon}<span className="break-words">{value}</span></>;
+  return href ? <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} className="flex items-start gap-3 underline decoration-white/40 underline-offset-4 hover:decoration-white">{content}</a> : <div className="flex items-start gap-3">{content}</div>;
+}
+
+function Text({ title, value }: { title: string; value?: string }) { return <div className="max-w-3xl"><h2 className="text-3xl font-black">{title}</h2><p className="mt-6 text-lg leading-8 text-white/90">{trim(value).slice(0, 350)}</p></div>; }
+function About({ title, value, image }: { title: string; value?: string; image: string }) { return <div className="w-full max-w-4xl"><h2 className="text-3xl font-black">{title}</h2>{image ? <div className="mt-5 flex flex-col items-center gap-6 md:flex-row md:items-center"><img src={image} alt="" className="aspect-[4/3] w-full max-w-sm rounded-2xl object-cover shadow-lg md:w-2/5" /><p className="max-w-2xl text-left text-lg leading-8 text-white/90 md:w-3/5">{trim(value).slice(0, 350)}</p></div> : <p className="mx-auto mt-6 max-w-3xl text-center text-lg leading-8 text-white/90">{trim(value).slice(0, 350)}</p>}</div>; }
+function ServiceItems({ items }: { items: Service[] }) { return <div className="mx-auto mt-6 grid w-full max-w-4xl gap-x-8 gap-y-3 sm:grid-cols-2">{items.map((item, index) => <div key={`${item.name}-${index}`} className="flex items-start gap-3 text-left"><span aria-hidden="true" className="mt-1 text-lg font-black">✓</span><div><p className="font-black">{item.name}</p>{trim(item.description) && <p className="mt-1 text-sm text-white/85">{item.description}</p>}</div></div>)}</div>; }

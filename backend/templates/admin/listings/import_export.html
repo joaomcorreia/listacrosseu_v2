@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+<div id="content-main">
+  <p><a href="{{ changelist_url }}">&larr; Back to list</a></p>
+  <h1>{{ title }}</h1>
+  <p>Exports are read-only. Imports never delete records and do not create users, claims, media, or related lookup records.</p>
+  {% if messages %}{% for message in messages %}<p class="messagelist"><span class="{{ message.tags }}">{{ message }}</span></p>{% endfor %}{% endif %}
+  {% if preview %}
+    <h2>Dry-run preview{% if file_name %}: {{ file_name }}{% endif %}</h2>
+    <ul>
+      <li>Rows to create: <strong>{{ preview.creates }}</strong></li>
+      <li>Rows to update: <strong>{{ preview.updates }}</strong></li>
+      <li>Unchanged rows: <strong>{{ preview.unchanged }}</strong></li>
+      <li>Validation errors: <strong>{{ preview.errors|length }}</strong></li>
+    </ul>
+    {% if preview.errors %}
+      <h3>Errors</h3><ol>{% for error in preview.errors %}<li>{{ error }}</li>{% endfor %}</ol>
+      <p>No import is available until all errors are corrected.</p>
+    {% else %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirm"><input type="hidden" name="token" value="{{ token }}"><button type="submit" class="button default">Confirm import</button></form>
+    {% endif %}
+    <hr>
+  {% endif %}
+  <h2>Import CSV</h2>
+  <form method="post" enctype="multipart/form-data">{% csrf_token %}<input type="file" name="file" accept=".csv,text/csv" required><button type="submit" class="button">Upload and dry-run</button></form>
+  <h2>Export</h2>
+  <p><a class="button" href="{{ export_url }}">Export all as CSV</a></p>
+</div>
+{% endblock %}

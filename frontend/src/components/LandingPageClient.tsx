@@ -1,0 +1,8 @@
+"use client";
+import Link from "@/components/NavigationLink";
+import Image from "next/image";
+type Business={name:string; canonical_path:string; logo_url?:string; image_url?:string};
+type Landing={title:string; intro:string; hero_image:string; blocks:Array<{type:string;title:string;body?:string;items?:Business[]}>};
+export default function LandingPageClient({ page }: { page: Landing }) {
+ return <main className="min-h-screen bg-white"><section className="bg-slate-900 px-6 py-16 text-white" style={page.hero_image?{backgroundImage:`linear-gradient(90deg,rgba(15,23,42,.9),rgba(15,23,42,.55)),url(${page.hero_image})`,backgroundSize:"cover"}:undefined}><div className="mx-auto max-w-6xl"><h1 className="text-4xl font-bold">{page.title}</h1>{page.intro&&<p className="mt-5 max-w-3xl text-lg text-slate-200">{page.intro}</p>}</div></section><div className="mx-auto max-w-6xl px-6 py-10">{page.blocks?.map((block,index)=><section key={`${block.type}-${index}`} className="mb-12"><h2 className="mb-5 text-2xl font-bold">{block.title}</h2>{block.type==="text"&&<p className="max-w-3xl whitespace-pre-wrap text-slate-700">{block.body}</p>}{block.items&&<div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{block.items.map((business)=><Link key={business.canonical_path} href={business.canonical_path} className="rounded-xl border bg-white p-4 shadow-sm hover:border-blue-500"><div className="flex h-24 items-center justify-center rounded-lg bg-slate-100">{business.logo_url?<Image src={business.logo_url} alt="" width={96} height={72} className="max-h-20 w-auto object-contain"/>:<span className="text-xs font-semibold text-slate-400">ListAcrossEU</span>}</div><p className="mt-3 font-semibold">{business.name}</p></Link>)}</div>}</section>)}</div></main>;
+}

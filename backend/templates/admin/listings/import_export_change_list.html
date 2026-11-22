@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools-items %}
+  <li><a href="{{ import_export_url }}">Import / export</a></li>
+  <li><a href="{{ export_url }}?scope=filtered{% if export_query %}&{{ export_query }}{% endif %}">Export filtered CSV</a></li>
+  {{ block.super }}
+{% endblock %}

@@ -1,0 +1,17 @@
+import type {Section} from './model';
+import {resolvedMotion,type Motion} from './motion';
+export default function EffectsInspector({preset,section,onChange,onReplay}:{preset:string;section:Section;onChange:(value:Motion)=>void;onReplay:()=>void}) {
+ const value=resolvedMotion(preset,section),update=(patch:Motion)=>onChange({...section.motion,...patch});
+ if(['header','footer'].includes(section.type))return <div className="ge-editor-block"><h2>Keep navigation steady</h2><p>Entrance effects are available on page content sections. Header and footer stay still.</p><button onClick={()=>onChange({})}>Reset effects to template default</button></div>;
+ return <div className="ge-editor-block"><h2>Section effects</h2><p className="ge-editor-hint">Subtle movement, shared across every language. Reduced-motion preferences always take priority.</p>
+ <label>Entrance<select aria-label="Entrance effect" value={value.entrance} onChange={e=>update({entrance:e.target.value as Motion['entrance']})}>{[['none','None'],['fade','Fade'],['rise','Rise'],['slide-left','Slide Left'],['slide-right','Slide Right'],['zoom','Zoom'],['soft-reveal','Soft Reveal']].map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
+ <label>Speed<select aria-label="Motion duration" value={value.duration} onChange={e=>update({duration:Number(e.target.value)})}>{[...new Set([400,600,800,1200,value.duration])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n<=450?'Quick':n<=700?'Natural':n<=900?'Relaxed':'Slow'} ({n/1000}s)</option>)}</select></label>
+ <label>Start after<select aria-label="Motion delay" value={value.delay} onChange={e=>update({delay:Number(e.target.value)})}>{[...new Set([0,150,300,600,value.delay])].sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n===0?'Immediately':`${n/1000} seconds`}</option>)}</select></label>
+ <label>Motion style<select aria-label="Motion style" value={value.easing} onChange={e=>update({easing:e.target.value as Motion['easing']})}>{['gentle','smooth','quick','dramatic'].map(id=><option key={id} value={id}>{id[0].toUpperCase()+id.slice(1)}</option>)}</select></label>
+ {['services','gallery','highlights','faq'].includes(section.type)&&<label>Reveal items one by one<select aria-label="Item stagger" value={value.stagger} onChange={e=>update({stagger:Number(e.target.value)})}>{[0,75,150,200].map(n=><option key={n} value={n}>{n===0?'Together':`${n/1000} seconds apart`}</option>)}</select></label>}
+ <label><input type="checkbox" checked={value.buttonHover} onChange={e=>update({buttonHover:e.target.checked})}/>Button and link feedback</label>
+ {['services','gallery'].includes(section.type)&&<label><input type="checkbox" checked={value.cardHover} onChange={e=>update({cardHover:e.target.checked})}/>Lift cards on hover</label>}
+ {['about','services','gallery'].includes(section.type)&&<label><input type="checkbox" checked={value.imageZoom} onChange={e=>update({imageZoom:e.target.checked})}/>Gently zoom images on hover</label>}
+ {['hero','cta'].includes(section.type)&&<label><input type="checkbox" checked={value.parallax} onChange={e=>update({parallax:e.target.checked})}/>Subtle background movement</label>}
+ <div className="ge-editor-actions"><button onClick={onReplay}>Replay effect</button><button onClick={()=>onChange({})}>Reset effects to template default</button></div><p className="ge-editor-hint">{Object.keys(section.motion||{}).length?'Your effect overrides':'Using template motion defaults'}</p></div>;
+}

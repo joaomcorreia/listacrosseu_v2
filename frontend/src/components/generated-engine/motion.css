@@ -1,0 +1,12 @@
+.generated-engine{overflow-x:clip}.ge-motion{min-width:0}.generated-engine .ge-section:has(.ge-motion[data-parallax]) .ge-backdrop img{transform:translateY(var(--ge-parallax,0px)) scale(1.025)}
+@media(prefers-reduced-motion:no-preference){
+ .ge-motion[data-button-hover] .ge-button,.ge-motion[data-button-hover] a{transition:background-color .18s,color .18s,box-shadow .18s}
+ .ge-motion[data-button-hover] .ge-button:hover{box-shadow:0 3px 0 #0002}
+ .ge-motion[data-card-hover] :is(.ge-menu-item,.ge-gallery-grid>figure){transition:translate .2s,box-shadow .2s}
+ .ge-motion[data-card-hover] :is(.ge-menu-item,.ge-gallery-grid>figure):hover{translate:0 -3px;box-shadow:0 7px 18px #0001}
+ .ge-motion[data-image-zoom] :is(.ge-menu-photo,.ge-about-photo,.ge-gallery-grid>figure){overflow:hidden}
+ .ge-motion[data-image-zoom] :is(.ge-menu-photo,.ge-about-photo,.ge-gallery-grid>figure) img{transition:scale .4s}
+ .ge-motion[data-image-zoom] :is(.ge-menu-photo,.ge-about-photo,.ge-gallery-grid>figure):hover img{scale:1.035}
+}
+@media(prefers-reduced-motion:reduce){.generated-engine,.generated-engine *{animation:none!important;transition:none!important;scroll-behavior:auto!important}.generated-engine .ge-backdrop img{transform:none!important}.generated-engine img{scale:none!important}}
+.generated-engine [data-editor-section]{position:relative}.ge-edit-section{position:absolute;top:8px;right:8px;z-index:5;border:1px solid #64748b;background:#fff;color:#172c3b;padding:5px 10px;font:12px Arial;opacity:0;cursor:pointer}.generated-engine [data-editor-section]:hover>.ge-edit-section,.ge-edit-section:focus-visible{opacity:1}

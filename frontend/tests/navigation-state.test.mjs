@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ts from 'typescript';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const compiled={exports:{}};
+vm.runInNewContext(ts.transpileModule(readFileSync('src/lib/navigation-state.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,{exports:compiled.exports,URL,Map,Set,Date});
+const {createIntentBudget,beginNavigation,endNavigation,navigationSnapshot,changesRoute}=compiled.exports;
+test('intent budget bounds fanout and suppresses duplicate URL work',()=>{const allow=createIntentBudget();assert.ok(allow('/a',0));assert.equal(allow('/a',1),false);assert.ok(allow('/b',2));assert.ok(allow('/c',3));assert.equal(allow('/d',4),false);assert.ok(allow('/d',30004));});
+test('completion of an older route cannot clear a newer transition',()=>{const a=beginNavigation(),b=beginNavigation();endNavigation(a);assert.equal(navigationSnapshot(),b);endNavigation(b);assert.equal(navigationSnapshot(),null);});
+test('feedback excludes hashes, external links and same-page links',()=>{const current='https://staging.listacross.eu/en/search?q=a';assert.equal(changesRoute('#contact',current),false);assert.equal(changesRoute(current,current),false);assert.equal(changesRoute('https://example.org',current),false);assert.equal(changesRoute('?q=b',current),true);});

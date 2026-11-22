@@ -1,0 +1,64 @@
+/* Café: welcoming photo, open shelves and informal photo moments. */
+.generated-engine [data-variant="cafe-welcome"]{min-height:0;padding-block:44px}
+[data-variant="cafe-welcome"] .ge-hero-split{display:grid;grid-template-columns:1fr 1.1fr;align-items:center;gap:48px}
+[data-variant="cafe-welcome"] h1{font-size:clamp(44px,5.6vw,76px);line-height:1.1}
+[data-variant="cafe-welcome"] .ge-hero-visual{border-radius:32px;overflow:hidden;transform:rotate(2deg);margin:12px}
+[data-variant="cafe-welcome"] .ge-hero-visual img{width:100%;aspect-ratio:1}
+[data-variant="cafe-welcome"] .ge-button-light{background:var(--ge-foreground);color:#fff!important;border-radius:24px}
+[data-variant="bakery-shelves"] .ge-menu-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px;max-width:none}
+[data-variant="bakery-shelves"] .ge-menu-item{display:flex;flex-direction:column;align-items:stretch;padding:0 0 24px;border-bottom:3px solid var(--ge-border);gap:20px}
+[data-variant="bakery-shelves"] .ge-menu-photo{width:100%;height:auto;aspect-ratio:1.3;border-radius:18px}
+[data-variant="bakery-shelves"] .ge-price{margin-top:auto}
+[data-variant="cafe-moments"] .ge-gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+[data-variant="cafe-moments"] .ge-gallery-grid figure{padding:10px;background:#fff;box-shadow:0 5px 14px #583c2c12;transform:rotate(-2deg)}
+[data-variant="cafe-moments"] .ge-gallery-grid figure:nth-child(even){transform:rotate(2deg)}
+[data-variant="cafe-moments"] .ge-gallery-grid figure img{width:100%;aspect-ratio:1}
+/* Modern restaurant: cinematic typography and asymmetric dining showcase. */
+.generated-engine [data-variant="dining-cinema"]{min-height:740px;align-items:end;padding-bottom:48px}
+[data-variant="dining-cinema"] .ge-hero-content{display:grid;grid-template-columns:1.5fr 1fr;max-width:none;gap:24px 60px;align-items:end}
+[data-variant="dining-cinema"] .ge-eyebrow{grid-column:1/-1;margin:0!important}
+[data-variant="dining-cinema"] h1{font-size:clamp(50px,7.8vw,110px);line-height:.98;grid-row:2/4}
+[data-variant="dining-cinema"] .ge-hero-body{margin:0!important;max-width:400px}
+[data-variant="dining-cinema"] .ge-button{justify-self:start;margin:0}
+[data-variant="dining-cinema"] .ge-hero-foot{grid-column:1/-1;margin-top:24px;border-top:1px solid #ffffff66;padding-top:20px}
+[data-variant="dining-introduction"]>.ge-container{display:grid;grid-template-columns:.8fr 1.2fr;gap:60px}
+[data-variant="dining-introduction"] .ge-section-heading{text-align:left!important;margin:0!important}
+[data-variant="dining-introduction"] .ge-menu-item{grid-template-columns:100px 1fr auto;gap:20px}
+[data-variant="dining-introduction"] .ge-menu-photo{width:100px;height:110px;border-radius:0}
+[data-variant="dining-showcase"] .ge-gallery-grid{grid-template-columns:1.7fr 1fr;gap:28px;align-items:stretch}
+[data-variant="dining-showcase"] .ge-gallery-grid figure:first-child{grid-row:span 2}
+[data-variant="dining-showcase"] .ge-gallery-grid figure img{width:100%;height:100%;aspect-ratio:1.7}
+[data-variant="dining-showcase"] .ge-gallery-grid figure:first-child img{aspect-ratio:.95}
+/* Street food: compact poster hero, boxed offers and a horizontal food strip. */
+.generated-engine [data-variant="street-counter"]{min-height:0;padding-block:36px}
+[data-variant="street-counter"] .ge-hero-split{display:grid;grid-template-columns:1.1fr 1fr;gap:32px;align-items:center;border-block:3px solid var(--ge-foreground);padding-block:28px}
+[data-variant="street-counter"] h1{font-size:clamp(48px,6.5vw,90px);text-transform:uppercase;line-height:.95;letter-spacing:-.06em}
+[data-variant="street-counter"] .ge-hero-visual img{width:100%;aspect-ratio:1.2}
+[data-variant="street-counter"] .ge-hero-body{margin-top:20px!important}
+[data-variant="street-counter"] .ge-hero-foot{margin-top:24px}
+[data-variant="street-counter"] .ge-button-light{background:var(--ge-accent);color:white!important;font-weight:800;border:2px solid var(--ge-foreground);box-shadow:4px 4px 0 var(--ge-foreground)}
+[data-variant="food-tiles"] .ge-menu-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:none;gap:18px}
+[data-variant="food-tiles"] .ge-menu-item{display:flex;flex-direction:column;align-items:stretch;border:2px solid var(--ge-foreground);padding:14px;gap:16px}
+[data-variant="food-tiles"] .ge-menu-photo{width:100%;height:auto;aspect-ratio:1.5;border-radius:0}
+[data-variant="food-tiles"] .ge-price{margin-top:auto;font-weight:800}
+[data-variant="food-strip"] .ge-gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+[data-variant="food-strip"] .ge-gallery-grid figure img{width:100%;aspect-ratio:1.2}
+@media(max-width:900px){
+ [data-variant="dining-introduction"]>.ge-container{grid-template-columns:1fr;gap:30px}
+ [data-variant="bakery-shelves"] .ge-menu-list,[data-variant="food-tiles"] .ge-menu-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+ [data-variant="cafe-welcome"] .ge-hero-split{gap:24px}
+}
+@media(max-width:680px){
+ [data-variant="cafe-welcome"] .ge-hero-split,[data-variant="street-counter"] .ge-hero-split{grid-template-columns:minmax(0,1fr)}
+ .generated-engine [data-variant="dining-cinema"]{min-height:650px}
+ [data-variant="dining-cinema"] .ge-hero-content{grid-template-columns:minmax(0,1fr);gap:22px}
+ [data-variant="dining-cinema"] h1{grid-row:auto;font-size:54px}
+ [data-variant="bakery-shelves"] .ge-menu-list,[data-variant="food-tiles"] .ge-menu-list{grid-template-columns:1fr}
+ [data-variant="dining-introduction"] .ge-menu-item{grid-template-columns:70px 1fr}
+ [data-variant="dining-introduction"] .ge-menu-photo{width:70px;height:80px}
+ [data-variant="cafe-moments"] .ge-gallery-grid{grid-template-columns:1fr;gap:24px}
+ [data-variant="cafe-moments"] .ge-gallery-grid figure,[data-variant="food-strip"] .ge-gallery-grid figure,[data-variant="dining-showcase"] .ge-gallery-grid figure{grid-column:auto;grid-row:auto}
+ [data-variant="dining-showcase"] .ge-gallery-grid{grid-template-columns:1fr}
+ [data-variant="dining-showcase"] .ge-gallery-grid figure:first-child{grid-row:auto}
+ [data-variant="dining-showcase"] .ge-gallery-grid figure img,[data-variant="dining-showcase"] .ge-gallery-grid figure:first-child img{aspect-ratio:1.4;height:auto}
+}

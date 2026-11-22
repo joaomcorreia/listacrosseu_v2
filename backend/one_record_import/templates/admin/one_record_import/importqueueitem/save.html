@@ -1,0 +1,20 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width: 55rem">
+  <p>Save a source candidate for later one-record review. This does not create a business listing.</p>
+  {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+  <form method="get" action="{{ save_url }}" class="module" style="padding: 1rem">
+    <label for="lookup-source">OpenStreetMap URL or source ID</label>
+    <input id="lookup-source" name="source" type="text" size="60" maxlength="500" value="{{ source_input }}" placeholder="osm:node/123456" />
+    <button type="submit" class="button">Load source details</button>
+  </form>
+  <form method="post" action="{{ save_url }}" class="module" style="padding: 1rem">
+    {% csrf_token %}
+    {% for field in form %}
+      <p><label for="{{ field.id_for_label }}">{{ field.label }}</label><br />{{ field }} {% for item in field.errors %}<span class="errornote">{{ item }}</span>{% endfor %}</p>
+    {% endfor %}
+    <button type="submit" class="button default">Save candidate to queue</button>
+  </form>
+  <p><a href="{{ queue_url }}">Back to Import queue</a></p>
+</div>
+{% endblock %}

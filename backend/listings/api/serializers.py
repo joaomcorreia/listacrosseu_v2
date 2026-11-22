@@ -1,0 +1,436 @@
+from rest_framework import serializers
+from django.db.models import Q, Count
+from listings.models import Country, City, Town, Category, Business, BusinessClaimRequest
+from listings.claim_flow import is_public_claimed_listing, public_claimed_presentation
+from listings.microsite_defaults import platform_defaults
+from listings.url_localization import public_business_slug
+from listings.media_urls import browser_media_url, normalize_browser_media
+from listings.country_media import country_thumbnail_url
+from listings.public_querysets import public_business_count, public_businesses
+
+
+def normalize_keywords(value):
+    """Return the public keyword contract: a clean list of non-empty strings."""
+    if isinstance(value, list):
+        return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return []
+
+
+def requested_language(context):
+    request = context.get("request") if context else None
+    if not request:
+        return "en"
+    params = getattr(request, "query_params", None)
+    if params is None:
+        params = getattr(request, "GET", {})
+    return str(params.get("lang", "en")).lower()
+
+
+class CountrySerializer(serializers.ModelSerializer):
+    default_name = serializers.CharField(source="name", read_only=True)
+    localized_name = serializers.SerializerMethodField()
+    localized_slug = serializers.SerializerMethodField()
+    image_url = serializers.SerializerMethodField()
+    class Meta:
+        model = Country
+        fields = ["id", "name", "default_name", "localized_name", "slug", "localized_slug", "code", "image_url"]
+
+    def get_localized_name(self, obj):
+        language = requested_language(self.context)
+        values = obj.localized_names if isinstance(obj.localized_names, dict) else {}
+        return str(values.get(language) or obj.name)
+
+    def get_localized_slug(self, obj):
+        language = requested_language(self.context)
+        values = obj.localized_slugs if isinstance(obj.localized_slugs, dict) else {}
+        return str(values.get(language) or obj.slug)
+
+    def get_image_url(self, obj):
+        if not obj.image:
+            return None
+        thumbnail = country_thumbnail_url(obj)
+        return browser_media_url(thumbnail or obj.image.url)
+
+
+class CountryWithStatsSerializer(serializers.ModelSerializer):
+    default_name = serializers.CharField(source="name", read_only=True)
+    localized_name = serializers.SerializerMethodField()
+    localized_slug = serializers.SerializerMethodField()
+    business_count = serializers.SerializerMethodField()
+    city_count = serializers.SerializerMethodField()
+    major_cities = serializers.SerializerMethodField()
+    industries = serializers.SerializerMethodField()
+    image_url = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Country
+        fields = ["id", "name", "default_name", "localized_name", "slug", "localized_slug", "code", "image_url", "business_count", "city_count", "major_cities", "industries"]
+
+    def get_localized_name(self, obj):
+        language = requested_language(self.context)
+        values = obj.localized_names if isinstance(obj.localized_names, dict) else {}
+        return str(values.get(language) or obj.name)
+
+    def get_localized_slug(self, obj):
+        language = requested_language(self.context)
+        values = obj.localized_slugs if isinstance(obj.localized_slugs, dict) else {}
+        return str(values.get(language) or obj.slug)
+    
+    def get_business_count(self, obj):
+        # Use annotated count if available, otherwise do a query
+        count = getattr(obj, 'business_count', None)
+        return count if count is not None else public_business_count(obj.businesses.all())
+    
+    def get_city_count(self, obj):
+        # Use annotated count if available, otherwise do a query  
+        count = getattr(obj, 'city_count', None)
+        return count if count is not None else obj.cities.count()
+
+    def get_major_cities(self, obj):
+        cities = getattr(obj, "_objective_cities", None)
+        if cities is None:
+            cities = obj.cities.all().order_by("-population", "name", "id")
+        return [
+            {
+                "id": city.id,
+                "name": city.name,
+                "slug": city.slug,
+                "localized_name": (city.localized_names or {}).get(requested_language(self.context), city.name),
+                "localized_slug": (city.localized_slugs or {}).get(requested_language(self.context), city.slug),
+                "population": city.population,
+            }
+            for city in list(cities)[:3]
+            if city.population is not None
+        ]
+
+    def get_industries(self, obj):
+        # Kept as a source-ready contract until an authoritative reference
+        # dataset is integrated. Never infer this from directory categories.
+        return []
+
+    def get_image_url(self, obj):
+        if not obj.image:
+            return None
+        thumbnail = country_thumbnail_url(obj)
+        return browser_media_url(thumbnail or obj.image.url)
+
+
+class CitySerializer(serializers.ModelSerializer):
+    country = CountrySerializer()
+    default_name = serializers.CharField(source="name", read_only=True)
+    localized_name = serializers.SerializerMethodField()
+    slug = serializers.SerializerMethodField()
+    localized_slug = serializers.SerializerMethodField()
+    business_count = serializers.IntegerField(read_only=True, required=False)
+
+    def _language(self):
+        return requested_language(self.context)
+
+    def get_localized_name(self, obj):
+        values = obj.localized_names if isinstance(obj.localized_names, dict) else {}
+        return str(values.get(self._language()) or obj.name)
+
+    def get_localized_slug(self, obj):
+        from listings.url_localization import city_slug
+
+        values = obj.localized_slugs if isinstance(obj.localized_slugs, dict) else {}
+        return str(values.get(self._language()) or city_slug(obj, self._language()))
+
+    def get_slug(self, obj):
+        from listings.url_localization import city_slug
+
+        return city_slug(obj, "en")
+
+    class Meta:
+        model = City
+        fields = ["id", "name", "default_name", "localized_name", "localized_slug", "slug", "country", "business_count"]
+
+
+class TownSerializer(serializers.ModelSerializer):
+    city = CitySerializer()
+    business_count = serializers.IntegerField(read_only=True, required=False)
+
+    class Meta:
+        model = Town
+        fields = ["id", "name", "slug", "city", "business_count"]
+
+
+class CategorySerializer(serializers.ModelSerializer):
+    business_count = serializers.SerializerMethodField()
+    default_name = serializers.CharField(source="name", read_only=True)
+    localized_name = serializers.SerializerMethodField()
+    localized_slug = serializers.SerializerMethodField()
+    parent_slug = serializers.SerializerMethodField()
+    parent_localized_slug = serializers.SerializerMethodField()
+    aliases = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Category
+        fields = ["id", "name", "default_name", "localized_name", "slug", "localized_slug", "is_public", "visibility_mode", "business_count", "recommended_template_family", "parent_id", "parent_slug", "parent_localized_slug", "aliases"]
+
+    def get_localized_name(self, obj):
+        language = requested_language(self.context)
+        localized_names = obj.localized_names if isinstance(obj.localized_names, dict) else {}
+        return str(localized_names.get(language) or obj.name)
+
+    def get_localized_slug(self, obj):
+        language = requested_language(self.context)
+        values = obj.localized_slugs if isinstance(obj.localized_slugs, dict) else {}
+        return str(values.get(language) or obj.slug)
+
+    def get_parent_slug(self, obj):
+        return obj.parent.slug if obj.parent_id else None
+
+    def get_parent_localized_slug(self, obj):
+        if not obj.parent_id:
+            return None
+        language = requested_language(self.context)
+        values = obj.parent.localized_slugs if isinstance(obj.parent.localized_slugs, dict) else {}
+        return str(values.get(language) or obj.parent.slug)
+
+    def get_aliases(self, obj):
+        return [alias.term for alias in obj.aliases.all()]
+    
+    def get_business_count(self, obj):
+        # BusinessList shares one request context across nested categories. Build
+        # a small category-count cache once instead of COUNT(DISTINCT) per row.
+        annotated = getattr(obj, "business_count", None)
+        if annotated is not None:
+            return annotated
+        cache = self.context.get("_category_business_counts")
+        if cache is None:
+            from django.db.models import F
+            cache = self.context["_category_business_counts"] = {}
+            primary = public_businesses().values("category_id").annotate(total=Count("id"))
+            additional = public_businesses().filter(additional_categories__isnull=False).exclude(category_id=F("additional_categories__id")).values("additional_categories").annotate(total=Count("id", distinct=True))
+            cache.update({row["category_id"]: row["total"] for row in primary if row["category_id"]})
+            for row in additional:
+                cache[row["additional_categories"]] = cache.get(row["additional_categories"], 0) + row["total"]
+        return cache.get(obj.id, 0)
+
+
+class BusinessSerializer(serializers.ModelSerializer):
+    website = serializers.URLField(required=False, allow_blank=True, max_length=Business.WEBSITE_MAX_LENGTH)
+    languages = serializers.JSONField(source="spoken_languages", read_only=True)
+    country = CountrySerializer()
+    city = CitySerializer()
+    town = TownSerializer()
+    category = CategorySerializer()
+    additional_categories = CategorySerializer(many=True, read_only=True)
+
+    country_slug = serializers.SerializerMethodField()
+    city_slug = serializers.SerializerMethodField()
+    town_slug = serializers.SerializerMethodField()
+    category_slug = serializers.SerializerMethodField()
+    canonical_path = serializers.SerializerMethodField()
+    public_slug = serializers.SerializerMethodField()
+    logo_url = serializers.SerializerMethodField()
+    location_context = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Business
+        fields = [
+            "id",
+            "name",
+            "slug",
+            "public_slug",
+            "tier",
+            "is_published",
+            "visibility_scope",
+            "visibility_country",
+            "premium_layout_width",
+            "country",
+            "city",
+            "town",
+            "category",
+            "additional_categories",
+            "country_slug",
+            "city_slug",
+            "town_slug",
+            "category_slug",
+            "canonical_path",
+            "address",
+            "address_line1",
+            "postal_code",
+            "latitude",
+            "longitude",
+            "website",
+            "languages",
+            "phone",
+            "description",
+            "section_1_title",
+            "description_2",
+            "section_2_title",
+            "description_3",
+            "section_3_title",
+            "keywords",
+            "logo_url",
+            "location_context",
+            "accent_color",
+            "image_url",
+            "premium_content",
+            "premium_images",
+            "premium_sidebar",
+            "is_micro",
+            "employee_count",
+        ]
+
+    def get_location_context(self, obj):
+        context = getattr(obj, "_location_context", None)
+        if not isinstance(context, dict):
+            return None
+        return context
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["microsite_defaults"] = platform_defaults()
+        # A claimed presentation overrides the normal Business fields when it
+        # exists.  Claimed/public businesses without a snapshot still render
+        # their persisted Business fields.
+        published = public_claimed_presentation(instance)
+        data["claimed_listing_published"] = is_public_claimed_listing(instance)
+        claimed_published_at = getattr(instance, "claimed_published_at", None)
+        if claimed_published_at:
+            data["claimed_published_at"] = claimed_published_at.isoformat()
+        if published:
+            for field in ("name", "description", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "address", "address_line1", "postal_code", "phone", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "business_type", "region", "contact_email", "whatsapp_number", "languages", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "services", "opening_hours", "faq_items", "section_enabled"):
+                if field in published:
+                    data[field] = published[field]
+        if not data.get("languages") and isinstance(instance.spoken_languages, list):
+            data["languages"] = instance.spoken_languages
+        data["keywords"] = normalize_keywords(instance.keywords)
+        dashboard = (instance.premium_sidebar or {}).get("_dashboard", {})
+        data.update({
+            "region": data.get("region", dashboard.get("region", "")),
+            "business_type": data.get("business_type", dashboard.get("business_type", "")),
+            "owner_name": "",
+            "email": "",
+            "contact_email": data.get("contact_email", ""),
+            "whatsapp_number": data.get("whatsapp_number", ""),
+            "languages": data.get("languages", []),
+            "background_image": data.get("background_image", ""),
+            "overlay_color": data.get("overlay_color", "#0F172A"),
+            "overlay_opacity": data.get("overlay_opacity", 0.72),
+        })
+        visibility = (published or {}).get("visibility") if published else None
+        visibility = visibility if isinstance(visibility, dict) else dashboard.get("visibility", {})
+        defaults = {
+            "owner_name": False,
+            "email": False,
+            "phone": True,
+            "website": True,
+            "city": True,
+            "region": True,
+            "country": True,
+        }
+        for field, default in defaults.items():
+            if visibility.get(field, default) is False:
+                data[field] = None if field in {"city", "country"} else ""
+        data["visibility"] = visibility
+        data["gallery_images"] = (published or {}).get("gallery_images", []) if published else []
+        if visibility.get("address", True) is False:
+            data["address"] = ""
+            data["address_line1"] = ""
+            data["postal_code"] = ""
+        if visibility.get("whatsapp", False) is False:
+            data["whatsapp_number"] = ""
+        if visibility.get("email", False) is False:
+            data["contact_email"] = ""
+        if visibility.get("languages", True) is False:
+            data["languages"] = []
+        if visibility.get("description", True) is False:
+            data["description"] = ""
+        if visibility.get("business_type", True) is False:
+            data["business_type"] = ""
+
+        # Project only the published claimed snapshot; never read the owner draft
+        # on a public request. apply_overlay supplies field-level source fallback.
+        request = self.context.get("request")
+        query_params = getattr(request, "query_params", {}) if request else {}
+        if (data.get("claimed_listing_published")
+                and query_params.get("include_localized_paths") == "1"
+                and self.context.get("translation_scope") != "source"):
+            from listings.api.business_translations import site_language_config
+            from listings.services.business_translation import (
+                saved_snapshot, translation_job_for_business, apply_overlay, translation_status,
+                SCALARS, COLLECTIONS,
+            )
+            snapshot = saved_snapshot(instance, "published")
+            status = translation_status(snapshot or {}, translation_job_for_business(instance).state
+                if translation_job_for_business(instance) else {}, "published")
+            config = site_language_config(instance, status["source_language"], channel="published")
+            data["site_languages"] = config
+            language = requested_language(self.context)
+            # Render safe partial translations on direct locale URLs: apply_overlay
+            # falls back field-by-field when a cell is missing or source-stale.
+            # Only the public switcher is restricted to fully ready languages.
+            if language in config["enabled"] and snapshot is not None:
+                job = translation_job_for_business(instance)
+                translated = apply_overlay(snapshot, job.state if job else {}, language, channel="published")
+                for field in (*SCALARS, *COLLECTIONS):
+                    if field in translated and field in data:
+                        data[field] = translated[field]
+            data["content_translation"] = {
+                "source_language": status["source_language"], "language": language,
+                "status": status["status"],
+            }
+
+        if instance.tier == "free":
+            # Unclaimed free listings expose directory discovery data only.
+            # Rich contact/profile fields become available after claiming.
+            for field in (
+                "address", "address_line1", "postal_code", "latitude", "longitude",
+                "website", "phone", "email", "contact_email", "whatsapp_number", "owner_name", "region", "logo_url",
+                "image_url", "premium_content", "premium_images",
+                "premium_sidebar", "employee_count",
+            ):
+                data[field] = None if field in {"latitude", "longitude"} else ""
+            data["accent_color"] = ""
+            data["background_image"] = ""
+        return normalize_browser_media(data)
+
+    def get_logo_url(self, obj):
+        if obj.logo_file:
+            request = self.context.get("request")
+            return browser_media_url(obj.logo_file.url)
+        return obj.logo_url or ""
+
+    def get_country_slug(self, obj):
+        return obj.country.slug if obj.country else None
+
+    def get_city_slug(self, obj):
+        return obj.city.slug if obj.city else None
+
+    def get_town_slug(self, obj):
+        return obj.town.slug if obj.town else None
+
+    def get_category_slug(self, obj):
+        return obj.category.slug if obj.category else None
+    
+    def get_canonical_path(self, obj):
+        lang = requested_language(self.context)
+        return obj.get_canonical_path(lang)
+
+    def get_public_slug(self, obj):
+        return public_business_slug(obj)
+
+
+class BusinessClaimRequestSerializer(serializers.ModelSerializer):
+    listing = BusinessSerializer(read_only=True)
+    listing_id = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+
+    class Meta:
+        model = BusinessClaimRequest
+        fields = [
+            "id",
+            "listing",
+            "listing_id",
+            "name",
+            "email",
+            "business_name",
+            "business_address",
+            "business_post_code",
+            "created_at",
+        ]

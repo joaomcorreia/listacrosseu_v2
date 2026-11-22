@@ -1,0 +1,20 @@
+﻿/* Shared navigation and hero mechanics: one implementation for every preset. */
+.generated-engine{--ge-header-height:110px;outline:none}
+.ge-sticky-header{position:sticky;top:0;z-index:30;box-shadow:0 1px 0 #0002}
+.generated-engine .ge-section{scroll-margin-top:calc(var(--ge-header-height) + 18px)}
+.generated-engine .ge-header{gap:20px;flex-wrap:wrap;padding-block:16px;min-height:90px}
+.generated-engine .ge-brand{white-space:normal;max-width:340px;overflow-wrap:anywhere}
+.generated-engine .ge-nav{flex-wrap:wrap;align-items:center;gap:12px 20px}
+.ge-social-links{display:flex;flex-wrap:wrap;gap:8px 16px;font:12px/1.5 var(--ge-bodyFont);align-items:center}
+.ge-social-links a{padding:5px 0;text-decoration:underline;text-underline-offset:4px;overflow-wrap:anywhere}
+.ge-nav .ge-social-links{font-size:11px;width:100%;justify-content:flex-end}
+.ge-back-top{position:fixed;right:20px;bottom:20px;z-index:35;width:46px;height:46px;border:1px solid var(--ge-border,#aaa);border-radius:50%;background:var(--ge-background);color:var(--ge-foreground);cursor:pointer;box-shadow:0 3px 12px #0002;font-size:24px!important}
+.ge-hero-carousel{display:contents}
+.ge-hero-carousel>.ge-container{position:relative;z-index:1;width:100%}
+.ge-slide-controls{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;gap:6px;z-index:2;background:var(--ge-background);color:var(--ge-foreground);padding:5px;border:1px solid var(--ge-border,#aaa);border-radius:6px}
+.ge-slide-controls button{border:1px solid transparent;background:transparent;min-width:36px;min-height:36px;cursor:pointer}
+.ge-slide-controls button[aria-pressed=true]{border-color:currentColor;font-weight:bold}
+.ge-hero:has(.ge-slide-controls){padding-bottom:68px!important}
+@media(max-width:900px){.generated-engine .ge-header{column-gap:16px}.generated-engine .ge-nav{gap:8px 14px;font-size:12px}}
+@media(max-width:680px){.generated-engine .ge-header{min-height:80px}.generated-engine .ge-header>.ge-brand{max-width:65%;font-size:23px}.generated-engine .ge-nav{display:none}.generated-engine .ge-nav-open{display:flex}.ge-nav .ge-social-links{justify-content:flex-start}.ge-back-top{right:12px;bottom:12px;width:42px;height:42px}.generated-engine .ge-section{scroll-margin-top:calc(var(--ge-header-height) + 12px)}}
+@media(prefers-reduced-motion:reduce){.generated-engine *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}

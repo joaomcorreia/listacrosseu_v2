@@ -1,0 +1,52 @@
+{
+  "compilerOptions": {
+    "target": "ES2017",
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "incremental": true,
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "route-proxy-logic.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    ".next-recovery-02e-dev/types/**/*.ts",
+    ".next-recovery-02e-dev/dev/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    ".next-e2e",
+    ".next-generated-engine",
+    ".next-generated-engine-build",
+    "build",
+    "export",
+    "e2e-report",
+    "test-results",
+    "generated-engine-test-results"
+  ]
+}

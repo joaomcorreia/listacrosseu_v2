@@ -1,0 +1,67 @@
+/* Construction: full-width project banner, capability ledger, featured project mosaic. */
+.generated-engine [data-variant="project-banner"]{min-height:720px;align-items:end;padding-bottom:60px}
+[data-variant="project-banner"] .ge-hero-content{max-width:1050px;border-left:6px solid var(--ge-accent);padding-left:30px}
+[data-variant="project-banner"] h1{font-size:clamp(44px,7vw,100px);max-width:950px}
+[data-variant="project-banner"] .ge-hero-foot{margin-top:32px}
+[data-variant="capability-rows"] .ge-menu-list{max-width:none;counter-reset:capability}
+[data-variant="capability-rows"] .ge-menu-item{grid-template-columns:50px 150px 1fr auto;counter-increment:capability;border-top:1px solid var(--ge-border);border-bottom:0;padding:30px 0}
+[data-variant="capability-rows"] .ge-menu-item:before{content:counter(capability,decimal-leading-zero);font-weight:700;color:var(--ge-accent)}
+[data-variant="capability-rows"] .ge-menu-photo{width:150px;height:100px;border-radius:0}
+[data-variant="featured-projects"] .ge-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:24px}
+[data-variant="featured-projects"] .ge-gallery-grid figure:first-child{grid-column:1/-1}
+[data-variant="featured-projects"] .ge-gallery-grid figure img{width:100%;aspect-ratio:1.6}
+[data-variant="featured-projects"] .ge-gallery-grid figure:first-child img{aspect-ratio:2.2}
+[data-variant="process-steps"] .ge-highlights-grid{gap:0;counter-reset:process}
+[data-variant="process-steps"] .ge-highlights-grid article{padding:28px;border-top:2px solid var(--ge-accent);border-right:1px solid var(--ge-border)}
+[data-variant="process-steps"] .ge-number{font-size:18px;letter-spacing:2px}
+/* Premium: tall portrait, restrained typography, generous horizontal service rows. */
+.generated-engine [data-variant="premium-portrait"],.generated-engine [data-variant="studio-portrait"]{min-height:0;padding-block:36px 60px}
+[data-variant="premium-portrait"] .ge-hero-split{display:grid;grid-template-columns:1fr .85fr;align-items:center;gap:clamp(30px,7vw,100px)}
+[data-variant="premium-portrait"] h1{font-size:clamp(44px,5.5vw,78px);letter-spacing:-.045em}
+[data-variant="premium-portrait"] .ge-hero-visual{padding:14px;border:1px solid var(--ge-border)}
+[data-variant="premium-portrait"] .ge-hero-visual img{width:100%;aspect-ratio:.8}
+[data-variant="premium-portrait"] .ge-button-light,[data-variant="studio-portrait"] .ge-button-light{background:var(--ge-foreground);color:#fff!important}
+[data-variant="signature-rows"] .ge-menu-list{max-width:none}
+[data-variant="signature-rows"] .ge-menu-item{grid-template-columns:240px 1fr auto;gap:50px;padding:40px 0}
+[data-variant="signature-rows"] .ge-menu-photo{width:240px;height:200px;border-radius:0}
+[data-variant="signature-rows"] .ge-menu-item:nth-child(even){padding-left:10%}
+[data-variant="signature-rows"] h3{font-size:34px}
+[data-variant="curated-gallery"] .ge-gallery-grid{grid-template-columns:1.4fr 1fr 1fr;align-items:start;gap:28px}
+[data-variant="curated-gallery"] .ge-gallery-grid figure:nth-child(even){margin-top:70px}
+[data-variant="curated-gallery"] .ge-gallery-grid figure img{aspect-ratio:.8;width:100%}
+/* Beauty: image first, arched portrait, compact treatments and an even studio gallery. */
+[data-variant="studio-portrait"] .ge-hero-split{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(30px,6vw,80px)}
+[data-variant="studio-portrait"] .ge-hero-visual{grid-column:1;grid-row:1;border-radius:48% 48% 0 0;overflow:hidden}
+[data-variant="studio-portrait"] .ge-hero-visual img{width:100%;aspect-ratio:.9}
+[data-variant="studio-portrait"] .ge-hero-content{grid-column:2;grid-row:1}
+[data-variant="studio-portrait"] h1{font-size:clamp(42px,5.5vw,76px)}
+[data-variant="treatment-tiles"] .ge-menu-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:30px;max-width:none}
+[data-variant="treatment-tiles"] .ge-menu-item{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding-top:0}
+[data-variant="treatment-tiles"] .ge-menu-photo{width:100%;height:auto;aspect-ratio:1.2;border-radius:45% 45% 0 0}
+[data-variant="treatment-tiles"] .ge-price{margin-top:auto}
+[data-variant="studio-gallery"] .ge-gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+[data-variant="studio-gallery"] .ge-gallery-grid figure img{aspect-ratio:1;width:100%}
+@media(max-width:900px){
+ [data-variant="signature-rows"] .ge-menu-item{grid-template-columns:160px 1fr auto;gap:24px}
+ [data-variant="signature-rows"] .ge-menu-photo{width:160px;height:160px}
+ [data-variant="signature-rows"] .ge-menu-item:nth-child(even){padding-left:0}
+ [data-variant="treatment-tiles"] .ge-menu-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+ .generated-engine [data-variant="project-banner"]{min-height:570px}
+ [data-variant="project-banner"] .ge-hero-content{padding-left:18px}
+ [data-variant="premium-portrait"] .ge-hero-split,[data-variant="studio-portrait"] .ge-hero-split{grid-template-columns:minmax(0,1fr);gap:32px}
+ [data-variant="studio-portrait"] .ge-hero-content,[data-variant="studio-portrait"] .ge-hero-visual{grid-column:auto;grid-row:auto}
+ [data-variant="premium-portrait"] .ge-hero-visual img,[data-variant="studio-portrait"] .ge-hero-visual img{aspect-ratio:1.1}
+ [data-variant="capability-rows"] .ge-menu-item{grid-template-columns:30px 1fr;gap:16px}
+ [data-variant="capability-rows"] .ge-menu-photo{grid-column:2;grid-row:auto;width:100%;height:150px}
+ [data-variant="capability-rows"] .ge-menu-item>div:not(.ge-menu-photo){grid-column:2}
+ [data-variant="signature-rows"] .ge-menu-item{grid-template-columns:1fr;gap:22px}
+ [data-variant="signature-rows"] .ge-menu-photo{width:100%;height:auto;aspect-ratio:1.6;grid-row:auto}
+ [data-variant="signature-rows"] .ge-price{grid-column:auto}
+ [data-variant="treatment-tiles"] .ge-menu-list,[data-variant="curated-gallery"] .ge-gallery-grid{grid-template-columns:1fr}
+ [data-variant="curated-gallery"] .ge-gallery-grid figure:nth-child(even){margin-top:0}
+ [data-variant="featured-projects"] .ge-gallery-grid figure,[data-variant="curated-gallery"] .ge-gallery-grid figure,[data-variant="studio-gallery"] .ge-gallery-grid figure{grid-column:auto;grid-row:auto}
+ [data-variant="featured-projects"] .ge-gallery-grid figure:first-child{grid-column:1/-1}
+ [data-variant="process-steps"] .ge-highlights-grid article{border-right:0;padding-inline:0}
+}

@@ -1,0 +1,59 @@
+export type PublishedMicrositeAppearance = {
+  background_image?: string;
+  background_color?: string;
+  overlay_color?: string;
+  overlay_opacity?: number;
+  border_color?: string;
+};
+
+type AppearanceSource = {
+  background_image?: string;
+  image_url?: string;
+  overlay_color?: string;
+  overlay_opacity?: number;
+  accent_color?: string;
+  microsite_backgrounds?: Record<string, string>;
+  microsite_appearance?: Record<string, PublishedMicrositeAppearance>;
+  microsite_defaults?: Record<string, PublishedMicrositeAppearance>;
+  /** Legacy claimed snapshot data still returned by older public payloads. */
+  premium_sidebar?: {
+    _claimed_listing?: {
+      published?: {
+        background_image?: string;
+      };
+    };
+  };
+};
+
+const validColor = (value: string | undefined, fallback: string) =>
+  /^#[0-9a-f]{6}$/i.test(value || '') ? value! : fallback;
+
+export const DEFAULT_CLAIMED_BUSINESS_BACKGROUND = '/images/eu-map-default-background.png';
+export const DEFAULT_CLAIMED_CONTACT_BACKGROUND_COLOR = '#0F172A';
+
+/** Resolve the same published section appearance used by the microsite renderer. */
+export function resolvePublishedMicrositeAppearance(
+  source: AppearanceSource,
+  section: string,
+): Required<Pick<PublishedMicrositeAppearance, 'background_image' | 'background_color' | 'overlay_color' | 'overlay_opacity' | 'border_color'>> {
+  const selected = source.microsite_appearance?.[section] || {};
+  const platform = source.microsite_defaults?.[section] || {};
+  const selectedImage = selected.background_image || source.microsite_backgrounds?.[section] || '';
+  // Public serializers flatten legacy published snapshots to background_image,
+  // while some older payloads retain the original premium_sidebar container.
+  // Both are published values; never read the draft for public appearance.
+  const legacyPublishedImage = source.background_image
+    || source.premium_sidebar?._claimed_listing?.published?.background_image
+    || '';
+  const hasSelectedColor = Boolean(validColor(selected.background_color, ''));
+  // A custom color is an intentional newer appearance selection and therefore
+  // must win over a legacy image when no newer image was selected.
+  const resolvedImage = selectedImage || (hasSelectedColor ? '' : legacyPublishedImage) || (hasSelectedColor ? '' : platform.background_image) || (section === 'business' ? DEFAULT_CLAIMED_BUSINESS_BACKGROUND : '');
+  return {
+    background_image: resolvedImage,
+    background_color: validColor(selected.background_color, validColor(platform.background_color, DEFAULT_CLAIMED_CONTACT_BACKGROUND_COLOR)),
+    overlay_color: validColor(selected.overlay_color, validColor(platform.overlay_color, validColor(source.overlay_color, '#0F172A'))),
+    overlay_opacity: Math.max(0, Math.min(1, selected.overlay_opacity ?? platform.overlay_opacity ?? source.overlay_opacity ?? 0.72)),
+    border_color: validColor(selected.border_color, validColor(platform.border_color, validColor(source.accent_color, '#2563EB'))),
+  };
+}

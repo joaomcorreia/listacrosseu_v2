@@ -1,0 +1,126 @@
+/* Reusable section variants. No preset IDs, business copy or media URLs. */
+.generated-engine h1,.generated-engine h2,.generated-engine h3{font-weight:var(--ge-headingWeight,400)}
+.generated-engine .ge-button{border-radius:var(--ge-radius,0)}
+
+[data-variant=compact] .ge-header{min-height:92px;gap:28px;border-bottom:1px solid var(--ge-border)}
+[data-variant=compact] .ge-brand{font-size:27px;font-weight:750;letter-spacing:-1.3px}
+[data-variant=compact] .ge-brand small{letter-spacing:1px;font-weight:400;font-size:10px}
+[data-variant=compact] .ge-nav{font-weight:600;font-size:12px;gap:26px}
+[data-variant=compact] .ge-nav a:last-child{border-bottom:2px solid currentColor}
+
+.ge-hero[data-variant=image-right]{min-height:0;padding:0;overflow:hidden}
+.ge-hero[data-variant=image-right]:before{content:'';position:absolute;left:0;top:0;width:190px;height:150px;background-image:linear-gradient(#20282d09 1px,transparent 1px),linear-gradient(90deg,#20282d09 1px,transparent 1px);background-size:38px 38px;pointer-events:none}
+[data-variant=image-right] .ge-hero-split{display:grid;grid-template-columns:1.08fr 1fr;gap:38px;align-items:center}
+[data-variant=image-right] .ge-hero-content{padding-block:62px 40px;position:relative;z-index:1}
+[data-variant=image-right] h1{font-size:clamp(44px,5.3vw,72px);line-height:1.04;letter-spacing:-.06em;max-width:650px}
+[data-variant=image-right] .ge-eyebrow{font-size:11px;letter-spacing:1.5px;margin-bottom:25px!important}
+[data-variant=image-right] .ge-hero-body{font-size:15px;max-width:410px;margin-top:25px!important}
+[data-variant=image-right] .ge-button-light{background:var(--ge-foreground);color:#fff!important;min-height:50px;margin-top:27px}
+[data-variant=image-right] .ge-hero-foot{margin-top:35px;padding-top:20px;border-top:1px solid var(--ge-border);font-size:9px;letter-spacing:1.5px}
+[data-variant=image-right] .ge-hero-visual{height:560px;margin-right:min(-5vw,-24px);clip-path:polygon(0 12%,100% 0,100% 87%,0 100%);background:#dce1e4}
+[data-variant=image-right] .ge-hero-visual img{width:100%;height:100%;object-fit:cover}
+
+[data-variant=service-grid]>.ge-container>.ge-section-heading{text-align:left;max-width:none;margin:0 0 36px;display:grid;grid-template-columns:1fr 1fr;column-gap:70px;align-items:end}
+[data-variant=service-grid] .ge-section-heading>.ge-eyebrow{grid-column:1/-1;margin-bottom:15px!important}
+[data-variant=service-grid] .ge-section-heading>.ge-intro{margin:0;font-size:14px;max-width:420px}
+[data-variant=service-grid] .ge-menu-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:none;gap:24px}
+[data-variant=service-grid] .ge-menu-item{position:relative;display:flex;align-items:stretch;flex-direction:column;gap:0;padding:0 0 22px;border:1px solid var(--ge-border);border-radius:var(--ge-radius);overflow:hidden}
+[data-variant=service-grid] .ge-menu-photo{width:100%;height:auto;aspect-ratio:1.85;border-radius:0;background:#eef0f2}
+[data-variant=service-grid] .ge-menu-photo:empty{display:none}
+[data-variant=service-grid] .ge-menu-item>div:nth-child(2){padding:24px 24px 18px}
+[data-variant=service-grid] .ge-menu-item h3{font-size:23px;letter-spacing:-.04em}
+[data-variant=service-grid] .ge-menu-item p{font-size:13px;margin-top:12px;line-height:1.75}
+[data-variant=service-grid] .ge-price{margin-top:auto;padding:0 24px;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
+
+[data-variant=framed-split] .ge-split{grid-template-columns:1fr 1.08fr;gap:75px}
+[data-variant=framed-split] .ge-about-photo{padding:24px 0 0 24px}
+[data-variant=framed-split] .ge-about-photo:after{inset:0 35% 20% 0;background:var(--ge-foreground);border:0;border-radius:var(--ge-radius);z-index:0}
+[data-variant=framed-split] .ge-about-photo img{position:relative;z-index:1;aspect-ratio:1;clip-path:polygon(0 0,100% 0,100% 89%,73% 100%,0 100%)}
+[data-variant=framed-split] .ge-about-photo figcaption{position:relative;z-index:1;text-align:right;padding:15px 0 0;background:none;font:600 11px var(--ge-bodyFont);letter-spacing:1.5px;text-transform:uppercase}
+[data-variant=framed-split] h2{font-size:clamp(32px,3.5vw,46px);line-height:1.1}
+[data-variant=framed-split] .ge-intro{font-size:14px;line-height:1.9}
+
+[data-variant=value-columns]>.ge-container>.ge-section-heading{text-align:left;margin:0 0 38px;max-width:700px}
+[data-variant=value-columns] h2{font-size:clamp(30px,3.5vw,46px)}
+[data-variant=value-columns] .ge-highlights-grid{gap:32px}
+[data-variant=value-columns] .ge-highlights-grid article{padding-top:22px;border-top:1px solid #ffffff40}
+[data-variant=value-columns] .ge-number{font-size:15px;font-weight:600;color:inherit;opacity:.6;margin-bottom:18px}
+[data-variant=value-columns] h3{font-size:23px}
+[data-variant=value-columns] .ge-highlights-grid p{font-size:13px;line-height:1.85}
+
+[data-variant=project-grid]>.ge-container>.ge-section-heading{text-align:left;margin:0 0 36px;max-width:680px}
+[data-variant=project-grid] .ge-gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:16px}
+[data-variant=project-grid] .ge-gallery-grid figure{grid-column:auto;grid-row:auto}
+[data-variant=project-grid] .ge-gallery-grid figure img{width:100%;aspect-ratio:1.1}
+[data-variant=project-grid] h2{font-size:clamp(32px,3.8vw,49px)}
+
+[data-variant=ruled-split] .ge-split{grid-template-columns:.85fr 1.15fr;gap:70px;align-items:start}
+[data-variant=ruled-split] h2{font-size:clamp(32px,3.4vw,44px)}
+[data-variant=ruled-split] .ge-faq summary{font-weight:600;font-size:16px;line-height:1.5}
+[data-variant=ruled-split] .ge-faq details{border-color:var(--ge-border);padding:20px 0}
+[data-variant=compact-hours]{border-top:0}
+[data-variant=compact-hours] h2{font-size:clamp(30px,3.3vw,42px)}
+[data-variant=compact-hours] .ge-hours{font-size:13px}
+[data-variant=compact-hours] .ge-hours>div{border-color:var(--ge-border);padding:10px 0}
+
+[data-variant=solid-split] .ge-cta-content{display:flex;align-items:center;justify-content:space-between;text-align:left;max-width:none;gap:70px}
+[data-variant=solid-split] .ge-section-heading{max-width:710px}
+[data-variant=solid-split] h2{font-size:clamp(32px,4vw,50px)}
+[data-variant=solid-split] .ge-intro{margin-inline:0;font-size:14px}
+[data-variant=solid-split] .ge-button{flex-shrink:0;margin:0;max-width:240px}
+[data-variant=office-split] h2{font-size:clamp(32px,3.5vw,46px)}
+[data-variant=office-split] .ge-contact-links{font-size:14px}
+[data-variant=office-split] .ge-location{background-color:#eef0f2;border-color:var(--ge-border);color:var(--ge-foreground);background-image:linear-gradient(34deg,transparent 47%,#fff 47%,#fff 50%,transparent 50%),linear-gradient(120deg,transparent 45%,#fff 45%,#fff 47%,transparent 47%)}
+[data-variant=office-split] .ge-location p{font-weight:600}
+[data-variant=light-columns] .ge-footer{padding-block:48px;flex-wrap:wrap;align-items:flex-start;gap:25px;border-top:1px solid var(--ge-border)}
+[data-variant=light-columns] .ge-footer .ge-brand{font-size:27px;font-weight:700}
+[data-variant=light-columns] .ge-footer>span:last-child{flex-basis:100%;border-top:1px solid var(--ge-border);padding-top:23px}
+
+@media(max-width:900px){
+  [data-variant=compact] .ge-header{gap:18px;flex-wrap:wrap;padding-block:18px}
+  [data-variant=compact] .ge-nav{gap:16px;font-size:11px}
+  [data-variant=image-right] .ge-hero-split{grid-template-columns:1fr 1fr;gap:22px}
+  [data-variant=image-right] .ge-hero-content{padding-block:48px 30px}
+  [data-variant=image-right] h1{font-size:46px}
+  [data-variant=image-right] .ge-hero-visual{height:520px}
+  [data-variant=service-grid] .ge-menu-list{gap:16px}
+  [data-variant=service-grid] .ge-menu-item>div:nth-child(2){padding:19px 17px 15px}
+  [data-variant=service-grid] .ge-menu-item h3{font-size:20px}
+  [data-variant=service-grid] .ge-price{padding-inline:17px}
+  [data-variant=service-grid]>.ge-container>.ge-section-heading{gap:15px 30px}
+  [data-variant=framed-split] .ge-split,[data-variant=ruled-split] .ge-split{gap:35px}
+  [data-variant=solid-split] .ge-cta-content{gap:35px}
+}
+@media(max-width:680px){
+  [data-variant=compact] .ge-header{gap:12px;min-height:83px}
+  [data-variant=compact] .ge-brand{font-size:24px;white-space:normal;max-width:58%}
+  [data-variant=compact] .ge-brand small{font-size:8px;letter-spacing:.5px}
+  [data-variant=compact] .ge-nav{gap:0;font-size:14px}
+  [data-variant=compact] .ge-language select{max-width:75px;font-size:11px}
+  [data-variant=image-right] .ge-hero-split{grid-template-columns:1fr;gap:0}
+  [data-variant=image-right] .ge-hero-content{padding-block:44px 28px}
+  [data-variant=image-right] h1{font-size:clamp(39px,10.5vw,58px);line-height:1.04}
+  [data-variant=image-right] .ge-hero-body{font-size:14px;margin-top:22px!important}
+  [data-variant=image-right] .ge-hero-foot{margin-top:26px;padding-top:16px}
+  [data-variant=image-right] .ge-hero-visual{height:270px;margin-inline:-24px;clip-path:polygon(0 10%,100% 0,100% 100%,0 100%)}
+  [data-variant=service-grid]>.ge-container>.ge-section-heading{display:block;margin-bottom:28px}
+  [data-variant=service-grid] .ge-section-heading>.ge-intro{margin-top:18px}
+  [data-variant=service-grid] .ge-menu-list{grid-template-columns:1fr;gap:20px}
+  [data-variant=service-grid] .ge-menu-photo{aspect-ratio:2}
+  [data-variant=service-grid] .ge-menu-item h3{font-size:24px}
+  [data-variant=service-grid] .ge-menu-item>div:nth-child(2){padding:23px 22px 16px}
+  [data-variant=service-grid] .ge-price{padding-inline:22px}
+  [data-variant=framed-split] .ge-split,[data-variant=ruled-split] .ge-split{grid-template-columns:1fr;gap:32px}
+  [data-variant=framed-split] .ge-about-photo{padding:18px 0 0 18px}
+  [data-variant=value-columns] .ge-highlights-grid{grid-template-columns:1fr;gap:25px}
+  [data-variant=value-columns] .ge-highlights-grid article{display:block;padding-top:20px}
+  [data-variant=value-columns] .ge-number{margin-bottom:12px}
+  [data-variant=value-columns] .ge-highlights-grid p{margin-top:12px}
+  [data-variant=project-grid] .ge-gallery-grid{grid-template-columns:1fr 1fr;gap:10px}
+  [data-variant=project-grid] .ge-gallery-grid figure:first-child{grid-column:1/-1}
+  [data-variant=project-grid] .ge-gallery-grid figure:first-child img{aspect-ratio:1.5}
+  [data-variant=project-grid] .ge-gallery-grid figure:not(:first-child) img{aspect-ratio:1}
+  [data-variant=solid-split] .ge-cta-content{display:block}
+  [data-variant=solid-split] .ge-button{margin-top:28px}
+  [data-variant=light-columns] .ge-footer{gap:22px}
+}

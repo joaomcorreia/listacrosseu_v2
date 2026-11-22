@@ -1,0 +1,9 @@
+/* Sparse imports keep meaningful copy without empty photographic frames. */
+.generated-engine .ge-about-photo:not(:has(img)){display:none}
+.generated-engine .ge-about .ge-split:not(:has(img)){grid-template-columns:1fr;max-width:800px;margin-inline:auto}
+.generated-engine .ge-hero-split:not(:has(img)){grid-template-columns:1fr}
+.generated-engine .ge-hero-visual:not(:has(img)){display:none}
+.generated-engine .ge-menu-photo:not(:has(img)){display:none}
+.generated-engine .ge-menu-item:not(:has(img)){grid-template-columns:1fr auto}
+.generated-engine .ge-brand{white-space:normal;min-width:0;max-width:100%}
+[data-variant=photo-panels] .ge-menu-item:not(:has(img)){min-height:0;padding:28px}

@@ -1,0 +1,1292 @@
+[
+  {
+    "id": "restaurant-editorial-v2",
+    "name": "Restaurant Editorial",
+    "category_terms": [
+      "restaurant",
+      "cafe",
+      "café",
+      "bar",
+      "hospitality"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "editorial"
+      },
+      {
+        "type": "hero",
+        "variant": "photographic"
+      },
+      {
+        "type": "about",
+        "variant": "about-editorial"
+      },
+      {
+        "type": "services",
+        "variant": "services-editorial"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-ledger"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-minimal"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-editorial"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-editorial"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-feature"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-editorial"
+      }
+    ],
+    "pageVariants": {
+      "home": "editorial",
+      "about": "editorial",
+      "services": "editorial",
+      "service": "ledger",
+      "gallery": "feature",
+      "contact": "feature"
+    }
+  },
+  {
+    "id": "studio-business-v2",
+    "name": "Studio Business",
+    "category_terms": [],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "image-right"
+      },
+      {
+        "type": "services",
+        "variant": "services-panels"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-panels"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-panels"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-panels"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-ledger"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-feature"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-panels"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-panels"
+      }
+    ],
+    "pageVariants": {
+      "home": "feature",
+      "about": "feature",
+      "services": "panels",
+      "service": "panels",
+      "gallery": "panels",
+      "contact": "panels"
+    }
+  },
+  {
+    "id": "professional-focus-v2",
+    "name": "Professional Focus",
+    "category_terms": [
+      "accountant",
+      "lawyer",
+      "consultant",
+      "electrician",
+      "cleaner",
+      "agency",
+      "relocation",
+      "services",
+      "professional"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "centered-photo"
+      },
+      {
+        "type": "services",
+        "variant": "services-ledger"
+      },
+      {
+        "type": "about",
+        "variant": "about-ledger"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-feature"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-minimal"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-ledger"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-ledger"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-minimal"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-ledger"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-ledger"
+      }
+    ],
+    "pageVariants": {
+      "home": "ledger",
+      "about": "ledger",
+      "services": "ledger",
+      "service": "feature",
+      "gallery": "minimal",
+      "contact": "ledger"
+    }
+  },
+  {
+    "id": "atelier-boutique-v2",
+    "name": "Atelier Boutique",
+    "category_terms": [
+      "retail",
+      "handmade",
+      "boutique",
+      "fashion",
+      "shop",
+      "artisan"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "stacked-brand"
+      },
+      {
+        "type": "hero",
+        "variant": "inset-window"
+      },
+      {
+        "type": "services",
+        "variant": "services-feature"
+      },
+      {
+        "type": "about",
+        "variant": "about-editorial"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-editorial"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-minimal"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-editorial"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-minimal"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-editorial"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-feature"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-minimal"
+      }
+    ],
+    "pageVariants": {
+      "home": "editorial",
+      "about": "editorial",
+      "services": "feature",
+      "service": "minimal",
+      "gallery": "editorial",
+      "contact": "feature"
+    }
+  },
+  {
+    "id": "garage-works-v2",
+    "name": "Garage Works",
+    "category_terms": [
+      "automotive",
+      "garage",
+      "auto",
+      "tyre",
+      "detailing",
+      "mechanic"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "industrial-nav"
+      },
+      {
+        "type": "hero",
+        "variant": "industrial-split"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-ledger"
+      },
+      {
+        "type": "services",
+        "variant": "services-panels"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-panels"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-panels"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-panels"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-ledger"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-panels"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-ledger"
+      }
+    ],
+    "pageVariants": {
+      "home": "panels",
+      "about": "feature",
+      "services": "panels",
+      "service": "ledger",
+      "gallery": "panels",
+      "contact": "panels"
+    }
+  },
+  {
+    "id": "home-services-v2",
+    "name": "Home Services",
+    "category_terms": [
+      "plumber",
+      "plumbing",
+      "electrician",
+      "electrical",
+      "painter",
+      "painting",
+      "cleaner",
+      "cleaning",
+      "handyman",
+      "hvac",
+      "roofer",
+      "roofing"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "trade-nav"
+      },
+      {
+        "type": "hero",
+        "variant": "service-dispatch"
+      },
+      {
+        "type": "services",
+        "variant": "services-panels"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-panels"
+      },
+      {
+        "type": "about",
+        "variant": "about-ledger"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-minimal"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-panels"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-panels"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-feature"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-panels"
+      }
+    ],
+    "pageVariants": {
+      "home": "feature",
+      "about": "ledger",
+      "services": "panels",
+      "service": "panels",
+      "gallery": "minimal",
+      "contact": "feature"
+    }
+  },
+  {
+    "id": "contractor-construction-v2",
+    "name": "Contractor / Construction",
+    "category_terms": [
+      "construction",
+      "renovation",
+      "builder",
+      "contractor",
+      "installer"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "project-banner"
+      },
+      {
+        "type": "services",
+        "variant": "services-ledger"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-ledger"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-ledger"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-ledger"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-minimal"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-feature"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-ledger"
+      }
+    ],
+    "pageVariants": {
+      "home": "feature",
+      "about": "feature",
+      "services": "ledger",
+      "service": "ledger",
+      "gallery": "feature",
+      "contact": "ledger"
+    }
+  },
+  {
+    "id": "premium-home-service-v2",
+    "name": "Premium Home Service",
+    "category_terms": [
+      "landscaper",
+      "decorator",
+      "interior",
+      "premium maintenance"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "premium-portrait"
+      },
+      {
+        "type": "services",
+        "variant": "services-editorial"
+      },
+      {
+        "type": "about",
+        "variant": "about-editorial"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-minimal"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-feature"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-editorial"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-feature"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-editorial"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-minimal"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-editorial"
+      }
+    ],
+    "pageVariants": {
+      "home": "minimal",
+      "about": "editorial",
+      "services": "editorial",
+      "service": "minimal",
+      "gallery": "feature",
+      "contact": "feature"
+    }
+  },
+  {
+    "id": "beauty-wellness-v2",
+    "name": "Beauty / Wellness",
+    "category_terms": [
+      "salon",
+      "barber",
+      "beauty",
+      "nail",
+      "massage",
+      "skincare",
+      "wellness"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "studio-portrait"
+      },
+      {
+        "type": "services",
+        "variant": "services-feature"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-panels"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-editorial"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-panels"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-panels"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-panels"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-editorial"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-panels"
+      }
+    ],
+    "pageVariants": {
+      "home": "editorial",
+      "about": "feature",
+      "services": "feature",
+      "service": "editorial",
+      "gallery": "panels",
+      "contact": "panels"
+    }
+  },
+  {
+    "id": "cafe-bakery-v2",
+    "name": "Café / Bakery",
+    "category_terms": [
+      "cafe",
+      "bakery",
+      "pastry",
+      "coffee",
+      "breakfast"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "cafe-welcome"
+      },
+      {
+        "type": "services",
+        "variant": "services-panels"
+      },
+      {
+        "type": "about",
+        "variant": "about-editorial"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-editorial"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-panels"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-feature"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-feature"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-panels"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-panels"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-editorial"
+      }
+    ],
+    "pageVariants": {
+      "home": "panels",
+      "about": "editorial",
+      "services": "panels",
+      "service": "panels",
+      "gallery": "editorial",
+      "contact": "feature"
+    }
+  },
+  {
+    "id": "modern-restaurant-v2",
+    "name": "Modern Restaurant",
+    "category_terms": [
+      "bistro",
+      "contemporary dining",
+      "modern restaurant"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "dining-cinema"
+      },
+      {
+        "type": "services",
+        "variant": "services-ledger"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-editorial"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-ledger"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-ledger"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-editorial"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-feature"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-minimal"
+      }
+    ],
+    "pageVariants": {
+      "home": "feature",
+      "about": "feature",
+      "services": "ledger",
+      "service": "editorial",
+      "gallery": "feature",
+      "contact": "ledger"
+    }
+  },
+  {
+    "id": "takeaway-street-food-v2",
+    "name": "Takeaway / Street Food",
+    "category_terms": [
+      "takeaway",
+      "food truck",
+      "burger",
+      "pizza",
+      "kebab",
+      "street food"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "street-counter"
+      },
+      {
+        "type": "services",
+        "variant": "services-panels"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-panels"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-ledger"
+      },
+      {
+        "type": "about",
+        "variant": "about-minimal"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-panels"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-panels"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-minimal"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-panels"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-panels"
+      }
+    ],
+    "pageVariants": {
+      "home": "panels",
+      "about": "minimal",
+      "services": "panels",
+      "service": "ledger",
+      "gallery": "panels",
+      "contact": "panels"
+    }
+  },
+  {
+    "id": "legal-consulting-v2",
+    "name": "Legal / Consulting",
+    "category_terms": [
+      "lawyer",
+      "accountant",
+      "tax adviser",
+      "consultant",
+      "immigration"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "practice-introduction"
+      },
+      {
+        "type": "services",
+        "variant": "services-ledger"
+      },
+      {
+        "type": "about",
+        "variant": "about-ledger"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-ledger"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-ledger"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-ledger"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-minimal"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-ledger"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-ledger"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-ledger"
+      }
+    ],
+    "pageVariants": {
+      "home": "ledger",
+      "about": "ledger",
+      "services": "ledger",
+      "service": "ledger",
+      "gallery": "ledger",
+      "contact": "ledger"
+    }
+  },
+  {
+    "id": "creative-studio-v2",
+    "name": "Creative Studio / Agency",
+    "category_terms": [
+      "designer",
+      "photographer",
+      "marketing studio",
+      "web agency",
+      "architect"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "creative-canvas"
+      },
+      {
+        "type": "services",
+        "variant": "services-minimal"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-feature"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-editorial"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-editorial"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-minimal"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-minimal"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-feature"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-feature"
+      }
+    ],
+    "pageVariants": {
+      "home": "feature",
+      "about": "feature",
+      "services": "minimal",
+      "service": "editorial",
+      "gallery": "feature",
+      "contact": "minimal"
+    }
+  },
+  {
+    "id": "modern-retail-v2",
+    "name": "Modern Retail / Shop",
+    "category_terms": [
+      "specialty retail",
+      "gift shop",
+      "homeware",
+      "local store"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "retail-display"
+      },
+      {
+        "type": "services",
+        "variant": "services-panels"
+      },
+      {
+        "type": "about",
+        "variant": "about-panels"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-panels"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-minimal"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-panels"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-panels"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-panels"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-minimal"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-panels"
+      }
+    ],
+    "pageVariants": {
+      "home": "minimal",
+      "about": "panels",
+      "services": "panels",
+      "service": "minimal",
+      "gallery": "panels",
+      "contact": "panels"
+    }
+  },
+  {
+    "id": "hotel-guesthouse-v2",
+    "name": "Hotel / Guesthouse",
+    "category_terms": [
+      "hotel",
+      "guesthouse",
+      "accommodation",
+      "bnb"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "destination-stay"
+      },
+      {
+        "type": "services",
+        "variant": "services-feature"
+      },
+      {
+        "type": "about",
+        "variant": "about-editorial"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-editorial"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-editorial"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-editorial"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-editorial"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-editorial"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-editorial"
+      }
+    ],
+    "pageVariants": {
+      "home": "editorial",
+      "about": "editorial",
+      "services": "feature",
+      "service": "editorial",
+      "gallery": "feature",
+      "contact": "editorial"
+    }
+  },
+  {
+    "id": "fitness-training-v2",
+    "name": "Fitness / Personal Training",
+    "category_terms": [
+      "gym",
+      "fitness",
+      "trainer",
+      "yoga",
+      "pilates"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "active-studio"
+      },
+      {
+        "type": "services",
+        "variant": "services-panels"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-ledger"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-panels"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-feature"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-ledger"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-panels"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-feature"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-ledger"
+      }
+    ],
+    "pageVariants": {
+      "home": "feature",
+      "about": "feature",
+      "services": "panels",
+      "service": "ledger",
+      "gallery": "panels",
+      "contact": "ledger"
+    }
+  },
+  {
+    "id": "barber-grooming-v2",
+    "name": "Barber / Grooming",
+    "category_terms": [
+      "barber",
+      "grooming"
+    ],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "grooming-editorial"
+      },
+      {
+        "type": "services",
+        "variant": "services-editorial"
+      },
+      {
+        "type": "about",
+        "variant": "about-feature"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-editorial"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-ledger"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-ledger"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-feature"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-ledger"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-editorial"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-feature"
+      }
+    ],
+    "pageVariants": {
+      "home": "editorial",
+      "about": "feature",
+      "services": "editorial",
+      "service": "ledger",
+      "gallery": "editorial",
+      "contact": "feature"
+    }
+  },
+  {
+    "id": "local-business-classic-v2",
+    "name": "Local Business Classic",
+    "category_terms": [],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "classic-welcome"
+      },
+      {
+        "type": "services",
+        "variant": "services-minimal"
+      },
+      {
+        "type": "about",
+        "variant": "about-minimal"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-minimal"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-minimal"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-minimal"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-minimal"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-minimal"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-minimal"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-minimal"
+      }
+    ],
+    "pageVariants": {
+      "home": "minimal",
+      "about": "minimal",
+      "services": "minimal",
+      "service": "minimal",
+      "gallery": "minimal",
+      "contact": "minimal"
+    }
+  },
+  {
+    "id": "modern-local-business-v2",
+    "name": "Modern Local Business",
+    "category_terms": [],
+    "sections": [
+      {
+        "type": "header",
+        "variant": "compact"
+      },
+      {
+        "type": "hero",
+        "variant": "local-modular"
+      },
+      {
+        "type": "services",
+        "variant": "services-feature"
+      },
+      {
+        "type": "about",
+        "variant": "about-panels"
+      },
+      {
+        "type": "highlights",
+        "variant": "highlights-panels"
+      },
+      {
+        "type": "gallery",
+        "variant": "gallery-feature"
+      },
+      {
+        "type": "opening_hours",
+        "variant": "opening_hours-feature"
+      },
+      {
+        "type": "contact",
+        "variant": "contact-panels"
+      },
+      {
+        "type": "faq",
+        "variant": "faq-feature"
+      },
+      {
+        "type": "cta",
+        "variant": "cta-panels"
+      },
+      {
+        "type": "footer",
+        "variant": "footer-feature"
+      }
+    ],
+    "pageVariants": {
+      "home": "panels",
+      "about": "panels",
+      "services": "feature",
+      "service": "panels",
+      "gallery": "feature",
+      "contact": "panels"
+    }
+  }
+]

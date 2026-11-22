@@ -1,0 +1,59 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+<div style="max-width: 75rem">
+  <p>Review one OpenStreetMap source record. No listing is created until final confirmation; creation is unpublished by default.</p>
+  {% if error %}<p class="errornote" role="alert">{{ error }}</p>{% endif %}
+  {% if result %}
+    <div class="module" role="status" style="padding: 1rem">
+      <h2>Listing created</h2>
+      <p><a href="{{ result.admin_url }}">{{ result.name }}</a> (ID {{ result.id }}) — {% if result.published %}published{% else %}unpublished{% endif %}.</p>
+      <p>Source: <a href="{{ result.source_url }}" rel="noopener noreferrer" target="_blank">{{ result.source_id }}</a>. This source is now marked imported; retrying cannot create it again.</p>
+      <p>{% if next_url %}<a class="button" href="{{ next_url }}">Next pending record</a>{% else %}<a class="button" href="{{ queue_url }}">Import queue</a>{% endif %}</p>
+    </div>
+  {% else %}
+    <form method="get" action="{{ one_url }}" class="module" style="padding: 1rem">
+      <h2>1. Load a source record</h2>
+      <label for="source-input">OpenStreetMap URL or source ID</label>
+      <input id="source-input" name="source" type="text" size="60" maxlength="500" required value="{{ source_input }}" placeholder="https://www.openstreetmap.org/node/123456" />
+      <label for="country-id">Country (choose if the source has no country tag)</label>
+      <select id="country-id" name="country_id"><option value="">Use source country tag</option>{% for option in countries %}<option value="{{ option.pk }}" {% if selected_country_id == option.pk %}selected{% endif %}>{{ option.name }}</option>{% endfor %}</select>
+      <label for="city-query">Find city</label>
+      <input id="city-query" name="city_query" type="text" maxlength="80" value="{{ city_query }}" />
+      <button type="submit" class="button">Review record / find cities</button>
+    </form>
+    {% if source %}
+      {% if queue_item and queue_item.status == "pending" %}<p><a href="{% url 'admin:one_record_import_queue_status' queue_item.pk 'skip' %}">Skip this candidate for later</a> · <a href="{{ queue_url }}">Import queue</a></p>{% endif %}
+      <div class="module" style="padding: 1rem">
+        <h2>2. Source record</h2>
+        <p><a href="{{ source.source_url }}" rel="noopener noreferrer" target="_blank">{{ source.source_id }}</a></p>
+        <p><strong>Name:</strong> {{ source.name }} · <strong>Address:</strong> {{ source.address|default:"Not supplied" }} · <strong>Postcode:</strong> {{ source.postal_code|default:"Not supplied" }}</p>
+        <p><strong>Locality:</strong> {{ source.city_name|default:"Not supplied" }} · <strong>Country tag:</strong> {{ source.country_code|default:"Not supplied" }} · <strong>Website:</strong> {{ source.website|default:"Not supplied" }}</p>
+        <p><strong>Coordinates:</strong> {% if source.latitude is not None and source.longitude is not None %}{{ source.latitude }}, {{ source.longitude }}{% else %}Not supplied for this element; none will be invented.{% endif %}</p>
+        <p><small>Source attribution: {{ source.attribution }}</small></p>
+      </div>
+      <div class="module" style="padding: 1rem">
+        <h2>3. Possible existing matches</h2>
+        {% if matches %}<ul>{% for match in matches %}<li><a href="{{ match.admin_url }}">{{ match.name }} (ID {{ match.id }})</a> — {{ match.reason }}{% if match.published %} · published{% endif %}{% if match.tier == "claimed" %} · claimed{% endif %}</li>{% endfor %}</ul>
+        {% else %}<p>No source-ID, name/location, or website-domain match was found at review time. This is not a guarantee of uniqueness; checks run again at confirmation.</p>{% endif %}
+      </div>
+      <form method="post" action="{{ one_url }}" class="module" style="padding: 1rem">
+        {% csrf_token %}
+        {{ form.token }}
+        <input type="hidden" name="city_query" value="{{ city_query }}" />
+        <h2>4. Correct fields and explicitly confirm</h2>
+        {% for field in form %}{% if field.name != "token" and field.name != "city" and field.name != "is_published" and field.name != "acknowledge_matches" and field.name != "confirm_creation" %}
+          <p><label for="{{ field.id_for_label }}">{{ field.label }}</label><br />{{ field }} {% for item in field.errors %}<span class="errornote">{{ item }}</span>{% endfor %}</p>
+        {% endif %}{% endfor %}
+        <p><label for="city-select">City</label><br /><select id="city-select" name="city" autocomplete="off" required>{% if not selected_city_id %}<option value="">Select a matching city</option>{% endif %}{% for option in city_options %}<option value="{{ option.pk }}" {% if selected_city_id == option.pk %}selected{% endif %}>{{ option.name }} ({{ option.pk }})</option>{% endfor %}</select> {% for item in form.city.errors %}<span class="errornote">{{ item }}</span>{% endfor %}</p>
+        {% if city_options %}<p>{{ city_options|length }} matching city option{{ city_options|length|pluralize }} found. Confirm the correct city before creating a listing.</p>
+        {% elif selected_country_id %}<p>No matching city is registered for “{{ city_query }}” in the selected country. {% if city_add_url %}<a href="{{ city_add_url }}" target="_blank" rel="noopener noreferrer">Add this city in a new admin tab</a>; then return here and click <strong>Review record / find cities</strong> again. This review tab and source ID remain open.{% else %}Ask an administrator with City add permission to add it, then search again here. Keep this review tab open.{% endif %}</p>
+        {% else %}<p>Choose a country and search for a city above before confirming. No listing will be created without a valid city.</p>{% endif %}
+        <p><label for="{{ form.is_published.id_for_label }}">{{ form.is_published }} {{ form.is_published.label }}</label><br /><small>Leave unchecked to create an unpublished listing. A checked choice is kept if validation needs correction.</small></p>
+        {% if matches %}<p><label>{{ form.acknowledge_matches }} I reviewed the possible matches and confirm this is a separate business.</label></p>{% endif %}
+        <p><label>{{ form.confirm_creation }} I confirm creation of exactly one listing with the fields shown above.</label> {% for item in form.confirm_creation.errors %}<span class="errornote">{{ item }}</span>{% endfor %}</p>
+        <button class="button default" type="submit">Create one listing</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

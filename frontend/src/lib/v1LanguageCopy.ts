@@ -1,0 +1,19 @@
+const copy = {
+  en: { title: 'MicroSite and website languages', source: 'Source', original: 'Your original text stays unchanged.', add: 'Add language', choose: 'Choose a language…', chooseSource: 'Choose and save the source language before adding a translation.', confirm: 'Add {language}? Translations can be generated later; this does not publish changes.', attention: 'need attention', complete: 'Complete', translating: 'Translating… You can continue editing.', disable: 'Disable {language}' },
+  nl: { title: 'Talen voor MicroSite en website', source: 'Brontaal', original: 'Uw oorspronkelijke tekst blijft ongewijzigd.', add: 'Taal toevoegen', choose: 'Kies een taal…', chooseSource: 'Kies de brontaal en sla deze op voordat u een vertaling toevoegt.', confirm: '{language} toevoegen? Vertalingen kunnen later worden gegenereerd; er wordt niets gepubliceerd.', attention: 'vragen aandacht', complete: 'Voltooid', translating: 'Bezig met vertalen… U kunt verder werken.', disable: '{language} uitschakelen' },
+  pt: { title: 'Idiomas do MicroSite e do website', source: 'Idioma de origem', original: 'O seu texto original mantém-se inalterado.', add: 'Adicionar idioma', choose: 'Escolha um idioma…', chooseSource: 'Escolha e guarde o idioma de origem antes de adicionar uma tradução.', confirm: 'Adicionar {language}? As traducoes podem ser geradas mais tarde; nada sera publicado.', attention: 'requerem atenção', complete: 'Concluído', translating: 'A traduzir… Pode continuar a editar.', disable: 'Desativar {language}' },
+  fr: { title: 'Langues du MicroSite et du site web', source: 'Langue source', original: 'Votre texte original reste inchangé.', add: 'Ajouter une langue', choose: 'Choisir une langue…', chooseSource: 'Choisissez et enregistrez la langue source avant d’ajouter une traduction.', confirm: 'Ajouter {language}? Les traductions pourront etre generees plus tard; rien ne sera publie.', attention: 'à vérifier', complete: 'Terminé', translating: 'Traduction en cours… Vous pouvez continuer.', disable: 'Désactiver {language}' },
+  es: { title: 'Idiomas del MicroSite y del sitio web', source: 'Idioma de origen', original: 'Su texto original permanece intacto.', add: 'Añadir idioma', choose: 'Elija un idioma…', chooseSource: 'Elija y guarde el idioma de origen antes de añadir una traducción.', confirm: 'Anadir {language}? Las traducciones se pueden generar mas tarde; no se publicara nada.', attention: 'requieren atención', complete: 'Completado', translating: 'Traduciendo… Puede seguir editando.', disable: 'Desactivar {language}' },
+  de: { title: 'Sprachen für MicroSite und Website', source: 'Ausgangssprache', original: 'Ihr Originaltext bleibt unverändert.', add: 'Sprache hinzufügen', choose: 'Sprache wählen…', chooseSource: 'Wählen und speichern Sie die Ausgangssprache, bevor Sie eine Übersetzung hinzufügen.', confirm: '{language} hinzufuegen? Uebersetzungen koennen spaeter erstellt werden; es wird nichts veroeffentlicht.', attention: 'benötigen Prüfung', complete: 'Abgeschlossen', translating: 'Übersetzung läuft… Sie können weiterarbeiten.', disable: '{language} deaktivieren' },
+};
+
+const replacementCopy = {
+  change: 'Change language',
+  replaceConfirm: 'Replace {current} with {next}? Existing translations and manual edits will be kept. This does not generate translations or publish changes. You can change the additional language once every 30 days.',
+  eligible: 'One language change is available now.',
+  nextChange: 'Next language change available: {date}.',
+  changeCount: '{count} additional-language change available',
+  creditInfo: 'Changing language costs no credits. AI-generated translations use your existing translation credits; manual entries are free.',
+};
+
+export function v1LanguageCopy(lang: string) { return { ...(copy[lang as keyof typeof copy] || copy.en), ...replacementCopy }; }

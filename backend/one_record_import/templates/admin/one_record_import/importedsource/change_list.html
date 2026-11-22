@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools-items %}
+<li><a href="{% url 'admin:one_record_import_one' %}" class="addlink">Review one OSM business</a></li>
+<li><a href="{% url 'admin:one_record_import_importqueueitem_changelist' %}">Import queue</a></li>
+{{ block.super }}
+{% endblock %}
