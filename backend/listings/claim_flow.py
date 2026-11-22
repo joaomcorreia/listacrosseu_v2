@@ -235,9 +235,9 @@ def save_claimed_draft(business, draft):
     claimed["status"] = "published" if claimed.get("published") else "draft"
     sidebar["_claimed_listing"] = claimed
     business.premium_sidebar = sidebar
-    for field in ("section_1_title", "description_2", "section_2_title", "description_3", "section_3_title"):
-        setattr(business, field, draft.get(field, ""))
-    business.save(update_fields=["premium_sidebar", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title"])
+    # Legacy public listings without a publication snapshot still render model
+    # fields. Editing the private JSON must not change that fallback.
+    business.save(update_fields=["premium_sidebar"])
     return claimed
 
 

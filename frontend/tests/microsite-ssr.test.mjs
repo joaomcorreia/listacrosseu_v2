@@ -95,6 +95,18 @@ test('disabled and empty sections are not emitted into the initial markup', () =
   assert.match(html, />Services</);
 });
 
+test('published formatting, benefits and videos render without loading a player on first paint', () => {
+  const rich = { ...listing, about_rich: '<strong>Published about text</strong>',
+    why_choose_items: [{ id: 'fast_response', title: 'Response time', description: 'Same-day replies' }],
+    microsite_videos: [{ id: 'intro', youtube_id: 'abcdefghijk', title: 'Meet the team' }] };
+  const html = renderToStaticMarkup(React.createElement(Component, { listing: rich }));
+  assert.match(html, /<strong>Published about text<\/strong>/);
+  assert.match(html, /Same-day replies/);
+  assert.match(html, /data-microsite-content-section="videos"/);
+  assert.match(html, /Play Meet the team/);
+  assert.doesNotMatch(html, /<iframe/);
+});
+
 test('section selection keeps enabled navigation order and active state contract', () => {
   const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'nl' }));
   const navKeys = ['Business', 'About', 'Services', 'Why Choose Us', 'Photos', 'Hours', 'FAQ', 'Contact'];

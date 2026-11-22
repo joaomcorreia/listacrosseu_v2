@@ -286,6 +286,15 @@ class BusinessSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["microsite_defaults"] = platform_defaults()
+        # Keep display settings, not private owner drafts or library metadata.
+        sidebar = data.get("premium_sidebar") or {}
+        data["premium_sidebar"] = {k: v for k, v in sidebar.items() if not k.startswith("_")}
+        website = sidebar.get("_website") or {}
+        if isinstance(website, dict) and website.get("published") is True:
+            snapshot = website.get("published_snapshot")
+            slug = snapshot.get("website_slug") if isinstance(snapshot, dict) else None
+            if slug:
+                data["premium_sidebar"]["_website"] = {"published": True, "published_snapshot": {"website_slug": slug}}
         # A claimed presentation overrides the normal Business fields when it
         # exists.  Claimed/public businesses without a snapshot still render
         # their persisted Business fields.
@@ -340,10 +349,6 @@ class BusinessSerializer(serializers.ModelSerializer):
             data["contact_email"] = ""
         if visibility.get("languages", True) is False:
             data["languages"] = []
-        if visibility.get("description", True) is False:
-            data["description"] = ""
-        if visibility.get("business_type", True) is False:
-            data["business_type"] = ""
 
         # Project only the published claimed snapshot; never read the owner draft
         # on a public request. apply_overlay supplies field-level source fallback.
@@ -377,6 +382,11 @@ class BusinessSerializer(serializers.ModelSerializer):
                 "status": status["status"],
             }
 
+        if visibility.get("description", True) is False:
+            data["description"] = ""
+            data["about_rich"] = ""
+        if visibility.get("business_type", True) is False:
+            data["business_type"] = ""
         if data.get("about_rich"):
             from listings.microsite_rich_text import sanitize_about_rich
             data["about_rich"] = sanitize_about_rich(data["about_rich"])[0] if visibility.get("description", True) and instance.tier != "free" else ""
