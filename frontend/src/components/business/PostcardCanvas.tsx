@@ -10,6 +10,7 @@ import { getClaimedListingUiCopy } from '@/i18n/translations';
 import type { ClaimedListingViewData } from './ClaimedListingRenderer';
 import { CategorySelectionFields, type CategoryOption } from './CategoryAutocomplete';
 import { normalizeUserUrl, userLinkAttributes } from '@/components/UserSuppliedLink';
+import { getFlagAssetUrl } from '@/lib/flag-assets';
 
 type CanvasValue = ClaimedListingViewData & { category_id?: number | string | null; additional_category_ids?: Array<number | string>; additional_categories?: Array<{ id?: number; name: string; localized_name?: string }>; category_suggestion?: string; city_id?: number | string | null; visibility: Record<string, boolean> };
 type Props = {
@@ -29,16 +30,16 @@ type Props = {
 export const POSTCARD_CANVAS_WIDTH = 1600;
 export const POSTCARD_CANVAS_HEIGHT = 900;
 
-const FLAG_ASSET_CODES = new Set(['at', 'be', 'bg', 'cy', 'cz', 'de', 'dk', 'ee', 'es', 'eu', 'fi', 'fr', 'gr', 'hr', 'hu', 'ie', 'it', 'lt', 'lu', 'lv', 'mt', 'nl', 'pl', 'pt', 'ro', 'se', 'si', 'sk', 'uk']);
+const FLAG_ASSET_CODES = new Set(['at', 'be', 'bg', 'cy', 'cz', 'de', 'dk', 'ee', 'es', 'eu', 'fi', 'fr', 'gb', 'gr', 'hr', 'hu', 'ie', 'it', 'lt', 'lu', 'lv', 'mt', 'nl', 'pl', 'pt', 'ro', 'se', 'si', 'sk', 'uk']);
 
 function Flag({ countryCode, languageCode, label }: { countryCode?: string; languageCode: string; label: string }) {
   const [failed, setFailed] = useState(false);
   const normalizedCountry = countryCode?.toLowerCase();
-  // The existing English asset is named uk.png while its language mapping is GB.
-  const assetCode = normalizedCountry === 'gb' ? 'uk' : normalizedCountry;
-  const hasAsset = Boolean(assetCode && FLAG_ASSET_CODES.has(assetCode) && !failed);
-  if (!hasAsset) return <span className="rounded border border-white/35 bg-white/10 px-1.5 py-1 text-[10px] font-bold uppercase" title={label} aria-label={label}>{languageCode.toUpperCase()}</span>;
-  return <span className="inline-flex h-6 min-w-7 items-center justify-center overflow-hidden rounded border border-white/35 bg-white/10" title={label} aria-label={label}><img src={`/images/flags/${assetCode}.png`} alt="" className="h-full w-auto object-cover" onError={() => setFailed(true)} /><span className="sr-only">{label}</span></span>;
+  const assetCode = normalizedCountry;
+  const src = assetCode ? getFlagAssetUrl('rectangle-flags', assetCode) : undefined;
+  const hasAsset = Boolean(assetCode && FLAG_ASSET_CODES.has(assetCode) && !failed && src);
+  if (!hasAsset || !src) return <span className="rounded border border-white/35 bg-white/10 px-1.5 py-1 text-[10px] font-bold uppercase" title={label} aria-label={label}>{languageCode.toUpperCase()}</span>;
+  return <span className="inline-flex h-6 min-w-7 items-center justify-center overflow-hidden rounded border border-white/35 bg-white/10" title={label} aria-label={label}><img src={src} alt="" className="h-full w-auto object-cover" onError={() => setFailed(true)} /><span className="sr-only">{label}</span></span>;
 }
 
 function Field({ label, value, field, type = 'text', multiline = false, shown, onChange, onVisibilityChange, showDisplayLabel = true, maxLength }: { label: string; value?: string; field: string; type?: string; multiline?: boolean; shown: boolean; onChange?: Props['onChange']; onVisibilityChange?: (value: boolean) => void; showDisplayLabel?: boolean; maxLength?: number }) {

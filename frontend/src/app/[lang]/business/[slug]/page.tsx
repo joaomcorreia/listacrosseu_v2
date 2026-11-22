@@ -10,21 +10,20 @@ import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
 import type { BusinessDetail } from '@/lib/api';
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import { getBusinessCanonicalPath } from "@/lib/businessUrls";
-import { canonicalBusinessRedirectTarget } from "@/lib/canonical-business-path";
+import { canRenderBusinessLanguage, canonicalBusinessRedirectTarget } from "@/lib/canonical-business-path";
 import { getReadyBusinessLanguagePaths } from "@/lib/ready-business-language-paths";
 import { fetchBusinessDiscovery } from '@/lib/business-discovery';
 import { localizedCountryPath, localizedCityPath } from '@/lib/localized-routes';
+import { businessHreflangLanguages } from '@/lib/business-seo';
 
 type Business = BusinessDetail;
-const BUSINESS_LANGUAGES = ["en", "fr", "de", "es", "pt", "nl"] as const;
-
 async function businessHreflangs(business: Business): Promise<Record<string, string>> {
-  const languages = business.claimed_listing_published ? business.site_languages?.ready || [] : BUSINESS_LANGUAGES;
+  const languages = businessHreflangLanguages(business);
   const entries = await Promise.all(languages.map(async (language) => {
     const localized = await fetchBusiness(business.slug, language);
     return localized ? [language, getBusinessCanonicalPath(localized, language)] as const : null;
   }));
-  return Object.fromEntries(entries.filter((entry): entry is readonly [typeof BUSINESS_LANGUAGES[number], string] => entry !== null));
+  return Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry !== null));
 }
 
 async function fetchBusiness(slug: string, lang = "en"): Promise<Business | null> {
@@ -62,7 +61,7 @@ export default async function BusinessDetailPage({
     notFound();
   }
 
-  if (business.claimed_listing_published && !business.site_languages?.ready?.includes(lang)) {
+  if (!canRenderBusinessLanguage(business, lang)) {
     const sourceLanguage = business.site_languages?.primary;
     const sourcePath = sourceLanguage && business.localized_paths?.[sourceLanguage];
     if (sourcePath?.startsWith(`/${sourceLanguage}/`)) permanentRedirect(sourcePath);

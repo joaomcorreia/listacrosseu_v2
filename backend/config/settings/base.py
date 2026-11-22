@@ -1,8 +1,13 @@
 ﻿import os
+import mimetypes
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from django.core.exceptions import ImproperlyConfigured
+
+# Windows MIME registries may not know WebP; Django media serving uses
+# mimetypes.guess_type(), so register its image type consistently.
+mimetypes.add_type("image/webp", ".webp", strict=True)
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]

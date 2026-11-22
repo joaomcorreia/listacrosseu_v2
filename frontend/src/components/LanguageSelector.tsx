@@ -7,15 +7,11 @@ import { useTranslations } from "@/i18n/translations";
 import { debugWarn } from "@/lib/debug";
 import { resolveBlogDetailTargetUrl } from "@/lib/blogRouting";
 import { switchLocalizedPath } from "@/lib/localized-routes";
+import { getLanguageFlagUrl } from "@/lib/flag-assets";
 
-const FLAG_MAP: Record<string, string> = {
-  en: "/images/flags/lang-flags/uk.png",
-  pt: "/images/flags/lang-flags/pt.png",
-  nl: "/images/flags/lang-flags/nl.png",
-  fr: "/images/flags/lang-flags/fr.png",
-  de: "/images/flags/lang-flags/de.png",
-  es: "/images/flags/lang-flags/es.png",
-};
+const FLAG_MAP: Record<string, string> = Object.fromEntries(
+  ['en', 'pt', 'nl', 'fr', 'de', 'es'].map((code) => [code, getLanguageFlagUrl(code)!]),
+);
 
 type LanguageSelectorProps = {
   className?: string;

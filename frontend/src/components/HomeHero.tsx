@@ -11,6 +11,7 @@ import { localizedCountryPath } from "@/lib/localized-routes";
 import { publicActionHref } from "@/lib/public-actions";
 import DirectorySearchForm from "@/components/DirectorySearchForm";
 import { PUBLIC_API_BASE_URL } from "@/lib/env.public";
+import { getFlagAssetUrl } from "@/lib/flag-assets";
 
 import { DEFAULT_SCENE, STAR_COUNTS, heroTime, resolveScene, timeLabel, type SceneSettings } from "@/lib/hero-scene";
 
@@ -203,7 +204,7 @@ export default function HomeHero() {
               aria-label={`${name}: ${country.business_count.toLocaleString(lang)} published businesses`}
             >
               <span className="hero-map-flag-float" style={{ animationDuration: `${position.duration}s`, animationDelay: `${position.delay}s` }}>
-                <img src={`/images/flags/${code}.png`} alt="" width={30} height={30} />
+                {getFlagAssetUrl('hero-icon-flags', code) || getFlagAssetUrl('rectangle-flags', code) ? <img src={getFlagAssetUrl('hero-icon-flags', code) || getFlagAssetUrl('rectangle-flags', code)} alt="" width={30} height={30} /> : <span aria-hidden="true">{code.toUpperCase()}</span>}
                 <span className="hero-map-flag-tooltip" role="tooltip">{name} · {country.business_count.toLocaleString(lang)}</span>
               </span>
               <span className="hero-map-flag-tooltip" role="tooltip">{name} · {country.business_count.toLocaleString(lang)}</span>

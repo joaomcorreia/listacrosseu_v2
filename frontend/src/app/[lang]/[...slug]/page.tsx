@@ -5,7 +5,7 @@ import { getReadyBusinessLanguagePaths } from "@/lib/ready-business-language-pat
 import { BusinessDetailPageClient } from "@/components/business/BusinessDetailPageClient";
 import Layout from "@/components/Layout";
 import { getBusinessCanonicalPath, matchesCanonicalBusinessLocation } from "@/lib/businessUrls";
-import { canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from "@/lib/canonical-business-path";
+import { canRenderBusinessLanguage, canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from "@/lib/canonical-business-path";
 import DeferredBusinessDiscovery from '@/components/business/DeferredBusinessDiscovery';
 import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
 import { findCountry, localizedLocationAlternates, resolveLocationPath } from '@/lib/location-pages';
@@ -15,6 +15,7 @@ import CountryCategoryServerResults from '@/components/CountryCategoryServerResu
 import CountryPageClient from '@/components/CountryPageClient';
 import { localizedCityPath, localizedCountryPath, localizedSegment } from '@/lib/localized-routes';
 import { PUBLIC_SITE_URL } from '@/lib/env.public';
+import { businessHreflangLanguages, isBusinessIndexable } from '@/lib/business-seo';
 import { localizedResolvedCategoryPath, localizedResolvedCityCategoryPath } from '@/lib/location-pages';
 import LandingPageClient from '@/components/LandingPageClient';
 
@@ -25,7 +26,6 @@ type Props = {
   }>;
 };
 
-const BUSINESS_LANGUAGES = ["en", "fr", "de", "es", "pt", "nl"] as const;
 const LANDING_CATEGORY_SEGMENTS = new Set(["categories", "categorias", "categories", "categorieen", "kategorien"]);
 
 function isLandingPath(segments: string[]) {
@@ -33,7 +33,7 @@ function isLandingPath(segments: string[]) {
 }
 
 async function businessHreflangs(business: Awaited<ReturnType<typeof fetchBusinessDetail>>): Promise<Record<string, string>> {
-  const languages = business.claimed_listing_published ? business.site_languages?.ready || [] : BUSINESS_LANGUAGES;
+  const languages = businessHreflangLanguages(business);
   const entries = await Promise.all(languages.map(async (language) => {
     try {
       const localized = await fetchBusinessDetail({ slug: business.slug, lang: language });
@@ -42,7 +42,7 @@ async function businessHreflangs(business: Awaited<ReturnType<typeof fetchBusine
       return null;
     }
   }));
-  return Object.fromEntries(entries.filter((entry): entry is readonly [typeof BUSINESS_LANGUAGES[number], string] => entry !== null));
+  return Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => entry !== null));
 }
 
 // Helper function to resolve business from URL segments
@@ -221,6 +221,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description,
       images: business.logo_url ? [business.logo_url] : [],
     },
+    ...(isBusinessIndexable(business) ? {} : { robots: { index: false, follow: true } }),
   };
 }
 
@@ -322,7 +323,7 @@ export default async function LocationBusinessPage({ params }: Props) {
     if (redirectTarget) permanentRedirect(redirectTarget);
   }
 
-  if (business.claimed_listing_published && !business.site_languages?.ready?.includes(lang)) {
+  if (!canRenderBusinessLanguage(business, lang)) {
     const sourceLanguage = business.site_languages?.primary;
     const sourcePath = sourceLanguage && business.localized_paths?.[sourceLanguage];
     if (sourcePath?.startsWith(`/${sourceLanguage}/`) && sourcePath !== currentPath) permanentRedirect(sourcePath);

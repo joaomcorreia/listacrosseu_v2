@@ -129,7 +129,7 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
         if (!response.ok) throw new Error('Translation status could not be refreshed.');
         setStatus(await response.json() as Status);
         setEdit(null);
-        setMessage('Saved and published');
+        setMessage('Translation saved to draft.');
         setRefresh(value => value + 1);
         return;
       }

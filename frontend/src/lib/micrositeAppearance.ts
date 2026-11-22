@@ -1,4 +1,8 @@
 export type PublishedMicrositeAppearance = {
+  background_mode?: 'color' | 'image' | 'gradient';
+  gradient_color_1?: string;
+  gradient_color_2?: string;
+  gradient_direction?: 'to right' | 'to bottom' | 'to bottom right';
   background_image?: string;
   background_color?: string;
   overlay_color?: string;
@@ -35,7 +39,7 @@ export const DEFAULT_CLAIMED_CONTACT_BACKGROUND_COLOR = '#0F172A';
 export function resolvePublishedMicrositeAppearance(
   source: AppearanceSource,
   section: string,
-): Required<Pick<PublishedMicrositeAppearance, 'background_image' | 'background_color' | 'overlay_color' | 'overlay_opacity' | 'border_color'>> {
+): PublishedMicrositeAppearance & Required<Pick<PublishedMicrositeAppearance, 'background_image' | 'background_color' | 'overlay_color' | 'overlay_opacity' | 'border_color'>> {
   const selected = source.microsite_appearance?.[section] || {};
   const platform = source.microsite_defaults?.[section] || {};
   const selectedImage = selected.background_image || source.microsite_backgrounds?.[section] || '';
@@ -50,6 +54,7 @@ export function resolvePublishedMicrositeAppearance(
   // must win over a legacy image when no newer image was selected.
   const resolvedImage = selectedImage || (hasSelectedColor ? '' : legacyPublishedImage) || (hasSelectedColor ? '' : platform.background_image) || (section === 'business' ? DEFAULT_CLAIMED_BUSINESS_BACKGROUND : '');
   return {
+    ...(selected.background_mode ? { background_mode: selected.background_mode, gradient_color_1: selected.gradient_color_1, gradient_color_2: selected.gradient_color_2, gradient_direction: selected.gradient_direction } : {}),
     background_image: resolvedImage,
     background_color: validColor(selected.background_color, validColor(platform.background_color, DEFAULT_CLAIMED_CONTACT_BACKGROUND_COLOR)),
     overlay_color: validColor(selected.overlay_color, validColor(platform.overlay_color, validColor(source.overlay_color, '#0F172A'))),

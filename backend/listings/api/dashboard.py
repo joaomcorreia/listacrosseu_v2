@@ -1994,7 +1994,7 @@ def dashboard_payload(business, request):
     claimed = claimed_listing_container(business)
     draft = claimed.get("draft") if isinstance(claimed.get("draft"), dict) else None
     if draft:
-        for field in ("name", "description", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "opening_hours", "faq_items", "section_enabled"):
+        for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "opening_hours", "faq_items", "section_enabled"):
             if field in draft:
                 data[field] = draft[field]
         data["region"] = draft.get("region", "")
@@ -2010,6 +2010,9 @@ def dashboard_payload(business, request):
             data["additional_category_ids"] = draft.get("additional_category_ids", [])
     data["claimed_listing_status"] = claimed.get("status", "draft") if claimed else "draft"
     data["claimed_listing_draft"] = draft or {}
+    if data.get("about_rich"):
+        from listings.microsite_rich_text import sanitize_about_rich
+        data["about_rich"] = sanitize_about_rich(data["about_rich"])[0]
     data["onboarding_source_data"] = business.onboarding_source_data if isinstance(business.onboarding_source_data, dict) else {}
     data["physical_locations"] = [
         {"id": item.id, "country_id": item.country_id, "city_id": item.city_id,
@@ -2184,7 +2187,10 @@ class DashboardClaimedListingDraftView(APIView):
     @transaction.atomic
     def put(self, request, business_id):
         business = _claimed_business_for_private_editing(request, business_id)
-        draft = normalize_claimed_draft(business, request.data)
+        try:
+            draft = normalize_claimed_draft(business, request.data)
+        except ValueError as error:
+            return Response({"detail": str(error)}, status=400)
         # Seed the editor once with removable factual FAQs. Never replace an
         # owner-authored FAQ list, including an empty list saved after every
         # starter suggestion was removed.
@@ -2371,7 +2377,7 @@ class DashboardClaimedListingBackgroundView(APIView):
             return Response({"detail": "Background images must be 10 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
         if upload.content_type not in {"image/png", "image/jpeg", "image/webp"}:
             return Response({"detail": "Upload a PNG, JPEG, or WebP image."}, status=status.HTTP_400_BAD_REQUEST)
-        valid_sections = {"business", "about", "what_we_do", "why_choose", "photos", "hours", "faq", "contact"}
+        valid_sections = {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"}
         if section not in valid_sections:
             return Response({"detail": "Choose a valid MicroSite section."}, status=status.HTTP_400_BAD_REQUEST)
         if section != "business":
@@ -2404,7 +2410,7 @@ class DashboardClaimedListingBackgroundView(APIView):
     def delete(self, request, business_id):
         business = _verified_business(request, business_id)
         section = str(request.query_params.get("section") or "business").strip()
-        valid_sections = {"business", "about", "what_we_do", "why_choose", "photos", "hours", "faq", "contact"}
+        valid_sections = {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"}
         if section not in valid_sections:
             return Response({"detail": "Choose a valid MicroSite section."}, status=status.HTTP_400_BAD_REQUEST)
         if section != "business":

@@ -1,7 +1,7 @@
 // @ts-expect-error Node's native TypeScript runner requires the source extension.
 import { internalPath, localizedAuthPath, localizedDataSourcesPath, localizedPath, reservedApplicationPath } from './localized-routes.ts';
 // @ts-expect-error Node's native TypeScript runner requires the source extension.
-import { canonicalBusinessRedirectTarget } from './canonical-business-path.ts';
+import { canRenderBusinessLanguage, canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from './canonical-business-path.ts';
 
 function assert(condition: boolean, message: string) {
   if (!condition) throw new Error(message);
@@ -22,6 +22,16 @@ assert(internalPath('/nl/bedrijf/test-business') === null, 'Localized Dutch busi
 assert(internalPath('/fr/entreprise/test-business') === null, 'Localized French business canonicals must reach the catch-all route');
 assert(canonicalBusinessRedirectTarget('/nl/bedrijf/test-business', '/nl/bedrijf/test-business') === null, 'A canonical localized business URL must never redirect to itself');
 assert(canonicalBusinessRedirectTarget('/nl/business/test-business', '/nl/bedrijf/test-business') === '/nl/bedrijf/test-business', 'A legacy business URL should redirect to its localized canonical URL');
+
+const boundOfMusic = {
+  canonical_path: '/en/austria/linz/bound-of-music',
+  claimed_listing_published: true,
+  site_languages: { primary: '', enabled: [], ready: [], legacy_language_unknown: true },
+};
+assert(matchesCanonicalBusinessPath(boundOfMusic, 'en', 'austria', 'linz', 'bound-of-music'), 'Bound of Music canonical route should match the public API identity');
+assert(canRenderBusinessLanguage(boundOfMusic, 'en'), 'Legacy Bound of Music English source page must remain reachable without a selected source language');
+assert(!canRenderBusinessLanguage(boundOfMusic, 'nl'), 'An unknown source language must not expose an unready Dutch translation');
+assert(canRenderBusinessLanguage({ claimed_listing_published: true, site_languages: { primary: 'en', enabled: ['en', 'nl'], ready: ['en', 'nl'] } }, 'nl'), 'A ready translated MicroSite language must remain available');
 
 for (const [lang, segment] of canonicalRoutes) {
   const pathname = `/${lang}/${segment}`;

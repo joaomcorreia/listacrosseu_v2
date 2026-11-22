@@ -1,6 +1,9 @@
 """Read-only staff operations reporting for users and their businesses."""
 
 from collections import defaultdict
+from io import BytesIO
+from uuid import uuid4
+from django.core.files.base import ContentFile
 from datetime import datetime, timedelta
 import re
 import unicodedata
@@ -545,6 +548,32 @@ class OperationsCountryMediaView(APIView):
 
 
 class OperationsMicrositeDefaultsView(APIView):
+    def post(self, request):
+        key = request.data.get("section_key")
+        upload = request.FILES.get("image")
+        if key not in SECTION_KEYS or not upload or upload.size > 5 * 1024 * 1024:
+            return Response({"detail": "Choose a section and an image up to 5 MB."}, status=400)
+        try:
+            with Image.open(upload) as image:
+                if image.format not in ("JPEG", "PNG", "WEBP") or image.width * image.height > 16000000:
+                    raise ValueError("Unsupported image")
+                image.thumbnail((2560, 2560))
+                output = BytesIO()
+                image.convert("RGB").save(output, format="WEBP", quality=88)
+        except (ValueError, OSError, Image.DecompressionBombError):
+            return Response({"detail": "Choose a valid JPEG, PNG or WebP image under 16 megapixels."}, status=400)
+        stored = default_storage.save(f"microsite_defaults/{key}_{uuid4().hex}.webp", ContentFile(output.getvalue()))
+        try:
+            with transaction.atomic():
+                row, _ = MicrositeSectionDefault.objects.get_or_create(section_key=key, defaults=BUILT_IN_DEFAULTS[key])
+                row.background_image = default_storage.url(stored)
+                row.save(update_fields=["background_image", "updated_at"])
+        except Exception:
+            default_storage.delete(stored)
+            raise
+        clear_platform_defaults_cache()
+        return Response({"section_key": key, "background_image": row.background_image})
+
     permission_classes = [IsAdminUser]
 
     def get(self, request):

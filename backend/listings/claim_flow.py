@@ -69,7 +69,11 @@ def _safe_hex(value, fallback):
     return value if len(value) == 7 and value[0] == "#" and all(char in "0123456789ABCDEF" for char in value[1:]) else fallback
 
 
+from listings.microsite_video_fields import _normalize_microsite_videos
+from listings.microsite_rich_text import sanitize_about_rich, comparable_text
+
 CLAIMED_LISTING_FIELDS = {
+    "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title",
     "name", "business_type", "description", "address", "address_line1", "postal_code",
     "phone", "email", "contact_email", "whatsapp_number", "website", "owner_name", "languages", "logo_url", "image_url",
     "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "region", "category_id", "additional_category_ids", "city_id", "city_name", "category_suggestion", "visibility", "services", "opening_hours", "faq_items", "section_enabled",
@@ -106,7 +110,7 @@ def normalize_claimed_draft(business, payload):
     gallery_value = payload.get("gallery_images", existing_gallery)
     gallery_images = [str(item).strip() for item in gallery_value if str(item).strip()] if isinstance(gallery_value, list) else []
     background_values = payload.get("microsite_backgrounds", existing_draft.get("microsite_backgrounds", {}))
-    microsite_backgrounds = {str(key): str(value).strip() for key, value in background_values.items() if str(key) in {"business", "about", "what_we_do", "why_choose", "photos", "hours", "faq", "contact"} and str(value).strip()} if isinstance(background_values, dict) else {}
+    microsite_backgrounds = {str(key): str(value).strip() for key, value in background_values.items() if str(key) in {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"} and str(value).strip()} if isinstance(background_values, dict) else {}
     appearance_values = payload.get("microsite_appearance", existing_draft.get("microsite_appearance", {}))
     # Appearance is intentionally sparse: a business stores only explicit
     # overrides and inherits platform defaults at render time. Existing full
@@ -115,9 +119,16 @@ def normalize_claimed_draft(business, payload):
     if isinstance(appearance_values, dict):
         for key, value in appearance_values.items():
             key = str(key)
-            if key not in {"business", "about", "what_we_do", "why_choose", "photos", "hours", "faq", "contact"} or not isinstance(value, dict):
+            if key not in {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"} or not isinstance(value, dict):
                 continue
             override = {}
+            if value.get("background_mode") in ("image", "color", "gradient"):
+                override["background_mode"] = value["background_mode"]
+            for field in ("gradient_color_1", "gradient_color_2"):
+                if value.get(field):
+                    override[field] = _safe_hex(value[field], "#0F172A")
+            if value.get("gradient_direction") in ("to bottom", "to right", "to bottom right"):
+                override["gradient_direction"] = value["gradient_direction"]
             if str(value.get("background_image") or "").strip(): override["background_image"] = str(value["background_image"]).strip()
             if str(value.get("background_color") or "").strip(): override["background_color"] = _safe_hex(value["background_color"], "#0F172A")
             if str(value.get("overlay_color") or "").strip(): override["overlay_color"] = _safe_overlay(value["overlay_color"])
@@ -127,6 +138,11 @@ def normalize_claimed_draft(business, payload):
             # dashboard payload compatibility; it contains no business
             # appearance values and therefore still inherits all defaults.
             if override or key in appearance_values: microsite_appearance[key] = override
+    videos, featured, channel = _normalize_microsite_videos(payload, existing_draft)
+    plain = text_field("description")
+    rich, rich_plain = sanitize_about_rich(text_field("about_rich"))
+    raw_items = payload.get("why_choose_items", existing_draft.get("why_choose_items", []))
+    benefits = {item["id"]: item for item in raw_items if isinstance(item, dict) and isinstance(item.get("id"), str)} if isinstance(raw_items, list) else {}
     stored_background = business.claimed_background_file.url if business.claimed_background_file else ""
     why_description = text_field("description_3")
     if "why_choose_reasons" in payload and not why_description:
@@ -135,7 +151,13 @@ def normalize_claimed_draft(business, payload):
         "source_content_language": str(payload.get("source_content_language", existing_draft.get("source_content_language", "auto")) or "auto").strip().lower(),
         "name": str(payload.get("name") or business.name).strip(),
         "business_type": str(payload.get("business_type") or dashboard.get("business_type") or "").strip(),
-        "description": str(payload.get("description") or business.description or "").strip(),
+        "description": plain,
+        "about_rich": rich if comparable_text(rich_plain) == comparable_text(plain) else "",
+        "why_choose_items": [{"id": key, "title": str(benefits[key].get("title") or "")[:80], "description": str(benefits[key].get("description") or "")[:180]} for key in why_choose_reasons if key in benefits],
+        "microsite_videos": videos,
+        "microsite_featured_video_id": featured,
+        "youtube_channel_url": channel,
+        "videos_section_title": text_field("videos_section_title")[:80],
         # Section 1 remains the legacy description field. New optional
         # sections are independent and are never inferred from old content.
         "section_1_title": text_field("section_1_title"),
@@ -172,7 +194,7 @@ def normalize_claimed_draft(business, payload):
         # who removes every item must not have them reintroduced on the next
         # explicit save.
         "faq_suggestions_seeded": bool(existing_draft.get("faq_suggestions_seeded", False)),
-        "section_enabled": {key: bool(value) for key, value in payload.get("section_enabled", existing_draft.get("section_enabled", {})).items() if key in {"about", "what_we_do", "why_choose", "photos", "hours", "faq", "contact"}} if isinstance(payload.get("section_enabled", existing_draft.get("section_enabled", {})), dict) else {},
+        "section_enabled": {key: bool(value) for key, value in payload.get("section_enabled", existing_draft.get("section_enabled", {})).items() if key in {"about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"}} if isinstance(payload.get("section_enabled", existing_draft.get("section_enabled", {})), dict) else {},
         "microsite_backgrounds": microsite_backgrounds,
         "microsite_appearance": microsite_appearance,
         "overlay_color": _safe_overlay(payload.get("overlay_color")),

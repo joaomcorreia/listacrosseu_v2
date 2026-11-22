@@ -55,7 +55,7 @@ export type BusinessDetail = {
   public_slug?: string;
   tier: "free" | "claimed" | "premium";
   claimed_listing_published?: boolean;
-  site_languages?: { primary: string; enabled: string[]; ready: string[] };
+  site_languages?: { primary: string; enabled: string[]; ready: string[]; legacy_language_unknown?: boolean };
   localized_paths?: Record<string, string>;
   country: BusinessLocation;
   city: BusinessLocation | null;

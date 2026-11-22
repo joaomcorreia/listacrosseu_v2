@@ -2,13 +2,14 @@ from functools import lru_cache
 
 from .models import MicrositeSectionDefault
 
-SECTION_KEYS = ("business", "about", "what_we_do", "why_choose", "photos", "hours", "faq", "contact")
+SECTION_KEYS = ("business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact")
 BUILT_IN_DEFAULTS = {
     "business": {"background_image": "/images/eu-map-default-background.png", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
     "about": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
     "what_we_do": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
     "why_choose": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
     "photos": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
+    "videos": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
     "hours": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
     "faq": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},
     "contact": {"background_image": "", "background_color": "#0F172A", "overlay_color": "#0F172A", "overlay_opacity": 0.72, "border_color": "#2563EB"},

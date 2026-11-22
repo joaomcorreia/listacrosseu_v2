@@ -295,7 +295,7 @@ class BusinessSerializer(serializers.ModelSerializer):
         if claimed_published_at:
             data["claimed_published_at"] = claimed_published_at.isoformat()
         if published:
-            for field in ("name", "description", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "address", "address_line1", "postal_code", "phone", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "business_type", "region", "contact_email", "whatsapp_number", "languages", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "services", "opening_hours", "faq_items", "section_enabled"):
+            for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "address", "address_line1", "postal_code", "phone", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "business_type", "region", "contact_email", "whatsapp_number", "languages", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "services", "opening_hours", "faq_items", "section_enabled"):
                 if field in published:
                     data[field] = published[field]
         if not data.get("languages") and isinstance(instance.spoken_languages, list):
@@ -376,6 +376,10 @@ class BusinessSerializer(serializers.ModelSerializer):
                 "source_language": status["source_language"], "language": language,
                 "status": status["status"],
             }
+
+        if data.get("about_rich"):
+            from listings.microsite_rich_text import sanitize_about_rich
+            data["about_rich"] = sanitize_about_rich(data["about_rich"])[0] if visibility.get("description", True) and instance.tier != "free" else ""
 
         if instance.tier == "free":
             # Unclaimed free listings expose directory discovery data only.

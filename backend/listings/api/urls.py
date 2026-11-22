@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.urls import path
+from .business_media import DashboardBusinessMediaLibraryView
 from listings.card_media import card_media
 from .homepage import HomepageCardsView, HomepageDiscoveryView
 from .business_translations import BusinessTranslationsView, BusinessTranslationCreditsView
@@ -73,6 +74,7 @@ from .operations import OperationsCountryMediaView, OperationsOverviewView, Soci
 
 urlpatterns = [
     path("dashboard/businesses/<int:business_id>/content-translations/", BusinessTranslationsView.as_view(), name="business-content-translations"),
+    path("dashboard/businesses/<int:business_id>/media-library/", DashboardBusinessMediaLibraryView.as_view(), name="dashboard-business-media-library"),
     path("dashboard/businesses/<int:business_id>/translation-credits/", BusinessTranslationCreditsView.as_view(), name="business-translation-credits"),
     path('dashboard/businesses/<int:business_id>/website/create-v2/', GeneratedEngineCreationView.as_view(), name='generated-engine-create'),
     path("dashboard/businesses/<int:business_id>/website/draft-v2/publication/", GeneratedEnginePublicationView.as_view(), name="generated-engine-publication"),

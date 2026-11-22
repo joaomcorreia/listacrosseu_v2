@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "@/components/NavigationLink";
 import { localizedCountryPath } from "@/lib/localized-routes";
+import { getFlagAssetUrl } from "@/lib/flag-assets";
 
 const euCountryCodes = [
   "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI",
@@ -42,7 +43,7 @@ const countryNames: Record<string, string> = {
 
 function FlagItem({ code, lang }: { code: string; lang: string }) {
   const [hasError, setHasError] = useState(false);
-  const imgSrc = `/images/flags/${code.toLowerCase()}.png`;
+  const imgSrc = getFlagAssetUrl('round-flags', code) || getFlagAssetUrl('rectangle-flags', code);
   const countryName = countryNames[code] || code;
   const countrySlug = code.toLowerCase();
 
@@ -53,7 +54,7 @@ function FlagItem({ code, lang }: { code: string; lang: string }) {
       aria-label={`Go to ${countryName}`}
       title={countryName}
     >
-      {!hasError ? (
+      {!hasError && imgSrc ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={imgSrc}

@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import test from 'node:test';
+import ts from 'typescript';
+import vm from 'node:vm';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+const native = createRequire(import.meta.url);
+
+function load(filename) {
+  const compiledModule = { exports: {} };
+  const source = ts.transpileModule(readFileSync(filename, 'utf8'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2020,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const mockedRequire = (name) => {
+    if (name === './MicroSiteFrame') {
+      return {
+        __esModule: true,
+        default: ({ active, sections, onSelect, pageTitle, children }) => React.createElement(
+          'main',
+          { 'data-active-section': active },
+          React.createElement('nav', { 'aria-label': 'MicroSite sections' }, sections.map((section) => React.createElement(
+            'button',
+            { key: section.key, type: 'button', 'aria-current': active === section.key ? 'page' : undefined, onClick: () => onSelect(section.key) },
+            section.label,
+          ))),
+          pageTitle,
+          children,
+        ),
+      };
+    }
+    if (name === '@/lib/spokenLanguages') return { normalizeSpokenLanguages: (value) => value || [], spokenLanguageDetails: () => null, spokenLanguageName: (value) => value };
+    if (name === '@/i18n/translations') return { getMicroSiteUiCopy: () => ({ business: 'Business', about: 'About', whatWeDo: 'Services', whyChoose: 'Why Choose Us', photos: 'Photos', hours: 'Hours', faq: 'FAQ', contact: 'Contact', navigation: 'MicroSite sections', languagesSpoken: 'Languages' }) };
+    if (name === './MicroSiteFlag') return { __esModule: true, default: () => null };
+    if (name === 'lucide-react') return { Mail: () => null, MapPin: () => null, MessageCircle: () => null, Phone: () => null };
+    if (name === '@/lib/micrositeAppearance') return { resolvePublishedMicrositeAppearance: () => ({}) };
+    if (name === 'react/jsx-runtime') return native(name);
+    if (name.startsWith('@/')) return load(resolve('src', name.slice(2)));
+    if (name.startsWith('.')) return load(resolve(dirname(filename), name));
+    return native(name);
+  };
+  vm.runInThisContext(`(function(require,module,exports){${source}\n})`)(mockedRequire, compiledModule, compiledModule.exports);
+  return compiledModule.exports;
+}
+
+const Component = load(resolve('src/components/business/SinglePageClaimedMicroSite.tsx')).default;
+
+const listing = {
+  name: 'Published Test Business',
+  business_type: 'Published business type',
+  description: 'Published about text',
+  section_1_title: 'Published about heading',
+  services: [{ name: 'Published service', description: 'Published service details' }],
+  section_2_title: 'Published services heading',
+  description_3: 'Published why choose text',
+  section_3_title: 'Published why choose heading',
+  gallery_images: ['https://example.test/published-photo.jpg'],
+  opening_hours: [{ day: 'Monday', hours: '09:00–17:00' }],
+  faq_items: [{ question: 'Published question?', answer: 'Published answer.' }],
+  phone: '+32123456789',
+  website: 'https://example.test',
+  section_enabled: { business: true, about: true, what_we_do: true, why_choose: true, photos: true, hours: true, faq: true, contact: true },
+};
+
+test('initial MicroSite HTML includes each enabled published section once; inactive sections are hidden', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'en' }));
+  for (const value of ['Published Test Business', 'Published about text', 'Published service details', 'Published why choose text', 'published-photo.jpg', '09:00–17:00', 'Published question?', 'Published answer.', '123456789']) {
+    assert.ok(html.includes(value), `server markup should include ${value}`);
+  }
+  for (const key of ['business', 'about', 'what_we_do', 'why_choose', 'photos', 'hours', 'faq', 'contact']) {
+    assert.equal((html.match(new RegExp(`data-microsite-content-section="${key}"`, 'g')) || []).length, 1, `${key} appears once`);
+  }
+  assert.match(html, /hidden="" aria-hidden="true" data-microsite-content-section="about"/);
+  assert.match(html, /data-microsite-content-section="business"(?! hidden)/);
+  assert.match(html, /aria-label="MicroSite sections"/);
+  assert.match(html, /aria-current="page">Business</);
+});
+
+test('disabled and empty sections are not emitted into the initial markup', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, {
+    listing: { ...listing, section_enabled: { ...listing.section_enabled, faq: false }, faq_items: [] },
+    lang: 'nl',
+  }));
+  assert.doesNotMatch(html, /data-microsite-content-section="faq"/);
+  assert.doesNotMatch(html, /Published question\?/);
+  assert.match(html, />About</);
+  assert.match(html, />Services</);
+});
+
+test('section selection keeps enabled navigation order and active state contract', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'nl' }));
+  const navKeys = ['Business', 'About', 'Services', 'Why Choose Us', 'Photos', 'Hours', 'FAQ', 'Contact'];
+  let previous = -1;
+  for (const label of navKeys) {
+    const index = html.indexOf(`>${label}</button>`);
+    assert.ok(index > previous, `${label} remains in navigation order`);
+    previous = index;
+  }
+  assert.match(html, /data-active-section="business"/);
+});

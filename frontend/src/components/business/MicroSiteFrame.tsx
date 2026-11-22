@@ -3,13 +3,7 @@
 import { Fragment, type ReactNode } from 'react';
 import UserSuppliedLink from '@/components/UserSuppliedLink';
 
-export type MicroSiteAppearance = {
-  background_image?: string;
-  background_color?: string;
-  overlay_color?: string;
-  overlay_opacity?: number;
-  border_color?: string;
-};
+export type MicroSiteAppearance = import('@/lib/micrositeAppearance').PublishedMicrositeAppearance;
 
 type Section = { key: string; label: string };
 type Props = {
@@ -36,7 +30,9 @@ export default function MicroSiteFrame({ active, sections, appearance, direction
   const next = sections[index + 1];
   const image = appearance.background_image;
   const overlayColor = appearance.overlay_color || '#0F172A';
-  const appearanceBackground = image ? `url(${image})` : undefined;
+  const appearanceBackground = appearance.background_mode === 'gradient'
+    ? `linear-gradient(${appearance.gradient_direction || 'to bottom'}, ${appearance.gradient_color_1 || '#0F172A'}, ${appearance.gradient_color_2 || '#2563EB'})`
+    : appearance.background_mode !== 'color' && image ? `url(${JSON.stringify(image)})` : undefined;
   const stageStyle = {
     backgroundColor: appearance.background_color || '#0F172A',
     backgroundImage: appearanceBackground,

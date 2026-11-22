@@ -10,6 +10,7 @@ import { publicActionHref } from '@/lib/public-actions';
 import AdPlaceholder from '@/components/ads/AdPlaceholder';
 import { debugLog } from '@/lib/debug';
 import { GENERATED_WEBSITES_ENABLED } from '@/lib/env.public';
+import { getFlagAssetUrl } from '@/lib/flag-assets';
 
 interface SectionSettings {
   source?: 'manual' | 'auto';
@@ -307,8 +308,8 @@ export default function ListingsMixedSection({ section, lang = 'en', initialGrou
             <div key={countryData.country.id} className="space-y-8">
               {/* Country header with country code */}
               <h2 className="text-xl md:text-2xl font-bold text-gray-900 mb-6 flex items-center">
-                <span className="text-2xl mr-3">
-                  {getCountryFlag(countryData.country.slug)}
+                <span className="mr-3 inline-flex h-6 w-8 items-center justify-center overflow-hidden rounded bg-slate-100 text-xs font-bold text-slate-600">
+                  {getCountryFlag(countryData.country.slug) ? <img src={getCountryFlag(countryData.country.slug)} alt="" aria-hidden="true" className="h-full w-full object-cover" /> : countryCode(countryData.country.slug)}
                 </span>
                 {countryData.country.name}
               </h2>
@@ -369,9 +370,13 @@ export default function ListingsMixedSection({ section, lang = 'en', initialGrou
 }
 
 // Helper function to get a short country label based on country slug
-function getCountryFlag(countrySlug: string): string {
-  const code = (countrySlug || "").toUpperCase();
-  return code.length > 2 ? code.slice(0, 2) : code;
+function countryCode(countrySlug: string): string {
+  const code = (countrySlug || "").trim().toLowerCase();
+  return code.length > 2 ? code.slice(0, 2).toUpperCase() : code.toUpperCase();
+}
+
+function getCountryFlag(countrySlug: string): string | undefined {
+  return getFlagAssetUrl('rectangle-flags', countryCode(countrySlug));
 }
 
 function getBusinessTier(business: Business): string {

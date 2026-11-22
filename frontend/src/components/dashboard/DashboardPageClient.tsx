@@ -1,17 +1,15 @@
 'use client';
-import DashboardWebsiteHub from '@/components/generated-engine/DashboardWebsiteHub';
-
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Eye, EyeOff, Loader2, LogOut, Menu, Save, X } from 'lucide-react';
+import { Check, Eye, EyeOff, Loader2, Save } from 'lucide-react';
 import { CUSTOMER_GENERATED_WEBSITES_ENABLED, PUBLIC_API_BASE_URL } from '@/lib/env.public';
 import ClaimedListingRenderer from '@/components/business/ClaimedListingRenderer';
 import SpokenLanguagePicker from '@/components/business/SpokenLanguagePicker';
 import SinglePageMicroSiteEditor, { type EditorSaveStatus } from '@/components/dashboard/SinglePageMicroSiteEditor';
+import OwnerDashboardSidebar, { type OwnerMicroSiteSection } from '@/components/dashboard/OwnerDashboardSidebar';
 import DashboardMicroSiteEditor from '@/components/dashboard/DashboardMicroSiteEditor';
 import ClaimedBusinessCard from '@/components/ClaimedBusinessCard';
 import DashboardFooter from '@/components/dashboard/DashboardFooter';
-import ContentTranslationControls from '@/components/dashboard/ContentTranslationControls';
-import GeneratedWebsiteDashboardClient from '@/components/dashboard/GeneratedWebsiteDashboardClient';
+import OwnerLanguagesPage from './OwnerLanguagesPage';
 import GeneratedWebsiteRenderer from '@/components/premium/GeneratedWebsiteRenderer';
 import GeneratedWebsiteCreationExperience from '@/components/premium/GeneratedWebsiteCreationExperience';
 import FreeBusinessOnboardingForm from '@/components/FreeBusinessOnboardingForm';
@@ -22,10 +20,10 @@ import { getDashboardUiCopy, getGeneratedWebsiteUiCopy } from '@/i18n/translatio
 import { resolveBackgroundUploadUrl } from '@/lib/microsite-background';
 
 type Option = { id: number; name: string; localized_name?: string; country?: { id: number } };
-type DashboardPanel = 'overview' | 'claimed-listing' | 'list-business' | 'generated-website' | 'settings' | 'domain-new' | 'domain-connect';
+type DashboardPanel = 'overview' | 'languages' | 'claimed-listing' | 'list-business' | 'generated-website' | 'settings' | 'domain-new' | 'domain-connect';
 type BusinessLimit = { count: number; limit: number; allowed: boolean; exempt?: boolean; error?: string };
 
-export type DashboardBusiness = {
+export type DashboardBusiness = import('@/lib/micrositeVideos').MicroSiteExtras & {
   generated_draft_editor_url?: string;
   id: number;
   name: string;
@@ -264,7 +262,7 @@ function LegacyWebsitePreviewPanel({ business, lang = 'en', createPreview, start
   return <><section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"><div className="max-w-3xl"><p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">Product 2</p>{initial ? <><h2 className="mt-2 text-2xl font-black text-slate-900">Generated Website</h2><p className="mt-2 text-sm leading-6 text-slate-600">Edit your preview, switch between Classic Business and Service Pro, then proceed to payment and publishing.</p><div className="mt-4 grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="text-xs font-bold uppercase tracking-wider text-slate-500">Website 1 Language</p><p className="mt-1 text-lg font-black text-slate-900">€9.95 <span className="text-sm font-semibold">+ VAT / month</span></p></div><div className="rounded-lg border border-slate-200 bg-slate-50 p-3"><p className="text-xs font-bold uppercase tracking-wider text-slate-500">Website 4 Languages</p><p className="mt-1 text-lg font-black text-slate-900">€14.95 <span className="text-sm font-semibold">+ VAT / month</span></p></div></div><button type="button" onClick={startTrial} disabled={creating} className="mt-4 rounded bg-blue-700 px-5 py-3 font-bold text-white disabled:opacity-60">Proceed to Payment and Publish</button></> : <><h2 className="mt-2 text-2xl font-black text-slate-900">Upgrade to a full website</h2><p className="mt-2 text-lg font-bold text-slate-700">Turn your listing into a complete business website.</p><p className="mt-2 text-sm leading-6 text-slate-600">Use the information already in your listing and expand it into a website built around your services, locations and customers.</p></>}</div>{!initial && <div className="mt-6 flex flex-col gap-4 rounded-xl bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-black text-slate-900">Create a private website preview</p><p className="mt-1 text-sm text-slate-600">We will use the information already in your listing. The preview remains editable until payment and publishing.</p></div><button type="button" onClick={createPreview} disabled={creating} className="shrink-0 rounded bg-blue-700 px-5 py-3 font-bold text-white disabled:opacity-60">{creating ? 'Creating preview...' : 'Create my website preview'}</button></div>}</section>{initial && <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><GeneratedWebsiteRenderer initial={initial} businessId={String(business.id)} lang={lang} privatePreview /></section>}</>;
 }
 
-export default function DashboardPageClient({ lang, initialBusinessId, initialPanel = 'overview', passwordSetupRequired = false, generatedEngineEnabled = false }: { lang: string; initialBusinessId?: number; initialPanel?: DashboardPanel; passwordSetupRequired?: boolean; generatedEngineEnabled?: boolean }) {
+export default function DashboardPageClient({ lang, initialBusinessId, initialPanel = 'overview', initialMicroSiteSection = 'business', passwordSetupRequired = false, generatedEngineEnabled = false }: { lang: string; initialBusinessId?: number; initialPanel?: DashboardPanel; initialMicroSiteSection?: OwnerMicroSiteSection; passwordSetupRequired?: boolean; generatedEngineEnabled?: boolean }) {
   const [businesses, setBusinesses] = useState<DashboardBusiness[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [form, setForm] = useState<DashboardBusiness | null>(null);
@@ -276,6 +274,7 @@ export default function DashboardPageClient({ lang, initialBusinessId, initialPa
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [mobileNav, setMobileNav] = useState(false);
+  const [micrositeSection, setMicrositeSection] = useState<OwnerMicroSiteSection>(initialMicroSiteSection);
   const [panel, setPanel] = useState<DashboardPanel>(initialPanel);
   const [setupRequired, setSetupRequired] = useState(passwordSetupRequired);
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '', confirm_password: '' });
@@ -298,13 +297,14 @@ export default function DashboardPageClient({ lang, initialBusinessId, initialPa
         if (!items.length) { setBusinesses([]); setSelectedId(null); setForm(null); setEmptyAccount(true); return; }
         setEmptyAccount(false);
         setBusinesses(items);
-        const initial = items.find((item: DashboardBusiness) => item.id === initialBusinessId) || items[0];
+        const initial = items.find((item: DashboardBusiness) => item.id === initialBusinessId)
+          ?? (initialPanel === 'languages' && initialBusinessId !== undefined ? null : items[0]);
         setSelectedId(initial?.id ?? null);
         setForm(initial ? canonicalDashboardBusiness(initial) : null);
       })
       .catch((reason) => { setAuthenticatedEmail(''); setIsStaff(false); if (reason.message === 'AUTH_REQUIRED') { window.location.href = `/${lang}/login?next=/${lang}/dashboard`; return; } setError(d(lang, 'dashboardLoadError')); })
       .finally(() => setLoading(false));
-  }, [lang, initialBusinessId]);
+  }, [lang, initialBusinessId, initialPanel]);
 
   useEffect(() => {
     Promise.all([fetch(`${PUBLIC_API_BASE_URL}/api/listings/all-categories/`, { cache: 'no-store' }).then((response) => response.json()), fetch(`${PUBLIC_API_BASE_URL}/api/listings/all-cities/`).then((response) => response.json())]).then(([categories, cities]) => { setCategoryOptions(Array.isArray(categories) ? categories : categories.value || categories.results || []); setCityOptions(Array.isArray(cities) ? cities : cities.value || cities.results || []); }).catch(() => undefined);
@@ -331,7 +331,7 @@ export default function DashboardPageClient({ lang, initialBusinessId, initialPa
     const wasPublished = hasPublishedClaimedListing(form);
     setSaving(true); setMessage(''); setError('');
     try {
-      const response = await fetch(`${PUBLIC_API_BASE_URL}/api/dashboard/businesses/${form.id}/claimed-listing/draft/`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfValue || csrfToken() }, body: JSON.stringify({ name: form.name, category_id: form.category_id, country_id: form.country_id || form.country?.id, additional_category_ids: form.additional_category_ids || [], category_suggestion: form.category_suggestion || '', city_id: form.city_id, city_name: form.city_name || '', business_type: form.business_type, phone: form.phone, contact_email: form.contact_email, whatsapp_number: form.whatsapp_number, languages: form.languages || [], description: form.description, section_1_title: form.section_1_title || '', description_2: form.description_2 || '', section_2_title: form.section_2_title || '', description_3: form.description_3 || '', section_3_title: form.section_3_title || '', why_choose_reasons: form.why_choose_reasons || [], owner_name: form.owner_name, email: form.email, website: form.website, logo_url: form.logo_url, image_url: form.image_url, background_image: form.background_image, gallery_images: form.gallery_images || [], about_image: form.about_image || '', about_image_disabled: Boolean(form.about_image_disabled), services: form.services || [], opening_hours: form.opening_hours || [], faq_items: form.faq_items || [], section_enabled: form.section_enabled || {}, microsite_backgrounds: form.microsite_backgrounds || {}, microsite_appearance: form.microsite_appearance || {}, overlay_color: form.overlay_color, overlay_opacity: form.overlay_opacity, accent_color: form.accent_color, card_background_color: form.card_background_color, card_text_color: form.card_text_color, card_secondary_text_color: form.card_secondary_text_color, region: form.region, address: form.address, address_line1: form.address_line1, postal_code: form.postal_code, source_content_language: form.source_content_language || "auto", visibility: form.visibility }) });
+      const response = await fetch(`${PUBLIC_API_BASE_URL}/api/dashboard/businesses/${form.id}/claimed-listing/draft/`, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfValue || csrfToken() }, body: JSON.stringify({ name: form.name, category_id: form.category_id, country_id: form.country_id || form.country?.id, additional_category_ids: form.additional_category_ids || [], category_suggestion: form.category_suggestion || '', city_id: form.city_id, city_name: form.city_name || '', business_type: form.business_type, phone: form.phone, contact_email: form.contact_email, whatsapp_number: form.whatsapp_number, languages: form.languages || [], description: form.description, about_rich: form.about_rich, why_choose_items: form.why_choose_items, microsite_videos: form.microsite_videos, microsite_featured_video_id: form.microsite_featured_video_id, youtube_channel_url: form.youtube_channel_url, videos_section_title: form.videos_section_title, section_1_title: form.section_1_title || '', description_2: form.description_2 || '', section_2_title: form.section_2_title || '', description_3: form.description_3 || '', section_3_title: form.section_3_title || '', why_choose_reasons: form.why_choose_reasons || [], owner_name: form.owner_name, email: form.email, website: form.website, logo_url: form.logo_url, image_url: form.image_url, background_image: form.background_image, gallery_images: form.gallery_images || [], about_image: form.about_image || '', about_image_disabled: Boolean(form.about_image_disabled), services: form.services || [], opening_hours: form.opening_hours || [], faq_items: form.faq_items || [], section_enabled: form.section_enabled || {}, microsite_backgrounds: form.microsite_backgrounds || {}, microsite_appearance: form.microsite_appearance || {}, overlay_color: form.overlay_color, overlay_opacity: form.overlay_opacity, accent_color: form.accent_color, card_background_color: form.card_background_color, card_text_color: form.card_text_color, card_secondary_text_color: form.card_secondary_text_color, region: form.region, address: form.address, address_line1: form.address_line1, postal_code: form.postal_code, source_content_language: form.source_content_language || "auto", visibility: form.visibility }) });
       if (response.ok) { const updated = canonicalDashboardBusiness(await response.json()); setForm(updated); setBusinesses((items) => items.map((item) => item.id === updated.id ? updated : item)); setMessage(wasPublished ? d(lang, 'draftSavedPublish') : d(lang, 'draftSaved')); } else { await response.json().catch(() => ({})); setError(d(lang, 'saveFailed')); throw new Error('DRAFT_SAVE_FAILED'); }
     } finally {
       setSaving(false);
@@ -496,7 +496,25 @@ export default function DashboardPageClient({ lang, initialBusinessId, initialPa
   }
   async function changePassword(event: React.FormEvent) { event.preventDefault(); setMessage(''); setError(''); try { const response = await fetch(`${PUBLIC_API_BASE_URL}/api/dashboard/password/`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfValue || csrfToken() }, body: JSON.stringify(passwords) }); const data = await response.json().catch(() => ({})); if (!response.ok) { setError(typeof data.detail === 'string' ? data.detail : d(lang, 'passwordChangeFailed')); return; } setPasswords({ current_password: '', new_password: '', confirm_password: '' }); setMessage(d(lang, 'passwordChanged')); } catch { setError(d(lang, 'passwordChangeFailed')); } }
 
-  function selectPanel(next: DashboardPanel) { setPanel(next); setMobileNav(false); setMessage(''); setError(''); }
+  function selectPanel(next: DashboardPanel) {
+    if (panel === 'languages' && next !== panel) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('section', next);
+      window.history.replaceState(window.history.state, '', url);
+    }
+    setPanel(next); setMobileNav(false); setMessage(''); setError('');
+  }
+  function changeBusiness(id: number) {
+    if (!businesses.some(item => item.id === id)) return;
+    if (panel === 'languages') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('business', String(id));
+      window.history.replaceState(window.history.state, '', url);
+    }
+    setSelectedId(id);
+    setMobileNav(false);
+    setMessage(''); setError('');
+  }
   async function createWebsitePreview() {
     if (!form || trialStarting) return;
     const firstCreation = !form.generated_website?.website;
@@ -524,9 +542,7 @@ export default function DashboardPageClient({ lang, initialBusinessId, initialPa
 
   const generatedAccess = hasGeneratedWebsiteAccess(form);
   const openListing = () => { if (form && form.is_published) window.open(getBusinessCanonicalPath(form, lang), '_blank', 'noopener,noreferrer'); else if (form) setError(d(lang, 'notPublishedPublic')); };
-  const navButton = (value: DashboardPanel, label: string) => <button type="button" onClick={() => selectPanel(value)} className={`block w-full px-2 py-2 text-left text-sm font-bold uppercase tracking-wider ${panel === value ? 'text-white' : 'text-slate-400 hover:text-white'}`} aria-current={panel === value ? 'page' : undefined}>{label}</button>;
-
-  return <div className="dashboard-shell min-h-screen bg-slate-100 text-slate-900"><button type="button" onClick={() => setMobileNav(!mobileNav)} className="fixed left-4 top-4 z-30 rounded bg-slate-900 p-2 text-white lg:hidden" aria-label={mobileNav ? d(lang, 'mobileMenuClose') : d(lang, 'mobileMenuOpen')}>{mobileNav ? <X /> : <Menu />}</button><aside className={`fixed inset-y-0 left-0 z-20 w-64 bg-neutral-900 px-5 py-8 text-white transition-transform lg:translate-x-0 ${mobileNav ? 'translate-x-0' : '-translate-x-full'}`}><div className="mb-12 text-2xl font-black tracking-wide">{d(lang, 'dashboardTitle')}</div><nav className="space-y-2">{navButton('overview', d(lang, 'overview'))}{businessLimit?.allowed !== false && navButton('list-business', 'List a business')}{!emptyAccount && navButton('claimed-listing', d(lang, 'claimedListing'))}{!emptyAccount && navButton('generated-website', 'Website')}{navButton('settings', 'Settings')}<button type="button" onClick={logout} className="flex w-full items-center gap-2 px-2 py-2 text-left text-sm font-bold uppercase tracking-wider text-slate-400 hover:text-white"><LogOut className="h-4 w-4" />{d(lang, 'logout')}</button></nav></aside><main className={`min-h-screen px-4 py-8 lg:ml-64 lg:px-10 ${panel === 'generated-website' ? 'dashboard-website-main' : ''}`}><div className="mx-auto max-w-6xl">{!generatedEngineEnabled && form?.generated_draft_editor_url && <p className="mb-4"><a className="font-semibold underline" href={form.generated_draft_editor_url}>Open private website draft</a></p>}{businessLimit && !businessLimit.exempt && <p className="mb-4 text-sm font-semibold text-slate-600">Businesses: {businessLimit.count} of {businessLimit.limit}</p>}{businesses.length > 1 && <label className="mb-6 block max-w-sm text-sm font-semibold">{d(lang, 'yourBusiness')}<select value={selectedId || ''} onChange={(event) => setSelectedId(Number(event.target.value))} className="mt-1 block w-full rounded border border-slate-300 bg-white p-2"><option value="">{d(lang, 'selectBusiness')}</option>{businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}{emptyAccount && panel !== 'settings' && panel !== 'list-business' ? <EmptyDashboardState lang={lang} /> : panel === 'settings' ? <SettingsPanel email={authenticatedEmail} onEmailChanged={setAuthenticatedEmail} passwords={passwords} setPasswords={setPasswords} changePassword={changePassword} setup={setupRequired} lang={lang} message={message} error={error} onCancelAccount={() => setConfirmAccountDeletion(true)} isStaff={isStaff} /> : panel === 'list-business' ? <CreateBusinessDashboardPanel lang={lang} canAdd={businessLimit?.allowed !== false} /> : panel === 'claimed-listing' ? <ClaimedListingDashboardPanel form={form} categoryOptions={categoryOptions} cityOptions={cityOptions} updateField={updateField} updateVisibility={updateVisibility} setForm={setForm} setBusinesses={setBusinesses} saveChanges={saveChanges} publishChanges={publishClaimedListing} saving={saving} message={message} error={error} logoUploading={logoUploading} uploadLogo={uploadLogo} removeLogo={removeLogo} uploadBackground={uploadBackground} removeBackground={removeBackground} uploadGallery={uploadGallery} removeGallery={removeGallery} uploadAboutImage={uploadAboutImage} removeAboutImage={removeAboutImage} openListing={openListing} createPreview={createWebsitePreview} startTrial={proceedToPayment} trialStarting={trialStarting} /> : panel === 'generated-website' ? (generatedEngineEnabled && selectedId ? <DashboardWebsiteHub key={selectedId} businessId={selectedId} lang={lang} /> : <GeneratedWebsiteDashboardClient lang={lang} businessId={selectedId ? String(selectedId) : undefined} />) : panel === 'domain-new' ? <DomainComingSoonPanel lang={lang} connect={false} /> : panel === 'domain-connect' ? <DomainComingSoonPanel lang={lang} connect /> : <OverviewPanel lang={lang} form={form} generatedAccess={generatedAccess} setPanel={selectPanel} openListing={openListing} createPreview={createWebsitePreview} startTrial={proceedToPayment} trialStarting={trialStarting} />}</div><DashboardFooter lang={lang} /></main>{confirmAccountDeletion && <DeleteAccountDialog onDelete={deleteAccount} onKeep={() => setConfirmAccountDeletion(false)} deleting={deletingAccount} />}</div>;
+  return <div className="dashboard-shell min-h-screen bg-slate-100 text-slate-900"><OwnerDashboardSidebar lang={lang} businesses={businesses} selectedBusinessId={selectedId} panel={panel} selectedSection={micrositeSection} mobileOpen={mobileNav} onMobileOpenChange={setMobileNav} onBusinessChange={changeBusiness} onPanelChange={(next) => selectPanel(next)} onSectionChange={setMicrositeSection} onLogout={() => { void logout(); }} /><main className={`min-h-screen px-4 py-8 lg:ml-72 lg:px-10 ${panel === 'generated-website' ? 'dashboard-website-main' : ''}`}><div className="mx-auto max-w-[1600px]">{businessLimit && !businessLimit.exempt && <p className="mb-4 text-sm font-semibold text-slate-600">Businesses: {businessLimit.count} of {businessLimit.limit}</p>}{emptyAccount && panel !== 'settings' && panel !== 'list-business' ? <EmptyDashboardState lang={lang} /> : panel === 'settings' ? <SettingsPanel email={authenticatedEmail} onEmailChanged={setAuthenticatedEmail} passwords={passwords} setPasswords={setPasswords} changePassword={changePassword} setup={setupRequired} lang={lang} message={message} error={error} onCancelAccount={() => setConfirmAccountDeletion(true)} isStaff={isStaff} /> : panel === 'list-business' ? <CreateBusinessDashboardPanel lang={lang} canAdd={businessLimit?.allowed !== false} /> : panel === 'languages' ? (selected ? <OwnerLanguagesPage key={selected.id} business={selected} lang={lang} csrfToken={csrfValueOrCookie} onSourceSaved={(language) => setBusinesses(items => items.map(item => item.id === selected.id ? { ...item, source_content_language: language } : item))} /> : <p role="alert">Business unavailable. Select one of your businesses.</p>) : panel === 'claimed-listing' ? <ClaimedListingDashboardPanel key={form?.id} lang={lang} form={form} categoryOptions={categoryOptions} cityOptions={cityOptions} updateField={updateField} updateVisibility={updateVisibility} setForm={setForm} setBusinesses={setBusinesses} saveChanges={saveChanges} publishChanges={publishClaimedListing} saving={saving} message={message} error={error} logoUploading={logoUploading} uploadLogo={uploadLogo} removeLogo={removeLogo} uploadBackground={uploadBackground} removeBackground={removeBackground} uploadGallery={uploadGallery} removeGallery={removeGallery} uploadAboutImage={uploadAboutImage} removeAboutImage={removeAboutImage} openListing={openListing} createPreview={createWebsitePreview} startTrial={proceedToPayment} trialStarting={trialStarting} micrositeSection={micrositeSection} /> : panel === 'generated-website' ? <GeneratedWebsiteComingSoon lang={lang} needsPasswordSetup={setupRequired} /> : panel === 'domain-new' ? <DomainComingSoonPanel lang={lang} connect={false} /> : panel === 'domain-connect' ? <DomainComingSoonPanel lang={lang} connect /> : <OverviewPanel lang={lang} form={form} generatedAccess={generatedAccess} setPanel={selectPanel} openListing={openListing} createPreview={createWebsitePreview} startTrial={proceedToPayment} trialStarting={trialStarting} />}</div><DashboardFooter lang={lang} /></main>{confirmAccountDeletion && <DeleteAccountDialog onDelete={deleteAccount} onKeep={() => setConfirmAccountDeletion(false)} deleting={deletingAccount} />}</div>;
 }
 
 function AccountSettingsPanel({ email, onEmailChanged, passwords, setPasswords, changePassword, setup, lang = 'en', message, error }: { email: string; onEmailChanged: (email: string) => void; passwords: { current_password: string; new_password: string; confirm_password: string }; setPasswords: (value: { current_password: string; new_password: string; confirm_password: string }) => void; changePassword: (event: React.FormEvent) => void; setup?: boolean; lang?: string; message?: string; error?: string }) {
@@ -720,6 +736,7 @@ function LegacyClaimedListingDashboardPanel(props: { form: DashboardBusiness | n
 
 type SinglePageClaimedListingPanelProps = {
   form: DashboardBusiness | null; lang?: string; categoryOptions: Option[];
+  micrositeSection?: OwnerMicroSiteSection;
   cityOptions?: Option[]; updateField?: (field: keyof DashboardBusiness, value: string) => void; updateVisibility?: (field: string, value: boolean) => void;
   setForm: React.Dispatch<React.SetStateAction<DashboardBusiness | null>>;
   setBusinesses: React.Dispatch<React.SetStateAction<DashboardBusiness[]>>;
@@ -762,43 +779,17 @@ function ClaimedListingDashboardPanel(props: SinglePageClaimedListingPanelProps)
   const cardBusiness = { ...props.form, category: cardCategory || props.form.category };
   return <>
     <div className="dashboard-claimed-editor">
-      <SinglePageMicroSiteEditor form={props.form} categories={props.categoryOptions} onChange={(field, value) => props.setForm((current) => current ? { ...current, [field]: value } : current)} onStatusChange={setEditorSaveStatus} onUpload={props.uploadGallery} onRemove={props.removeGallery} onLogoUpload={props.uploadLogo || (() => undefined)} onBackgroundUpload={props.uploadBackground || (() => undefined)} onBackgroundRemove={props.removeBackground} onAboutImageUpload={props.uploadAboutImage} onAboutImageRemove={props.removeAboutImage} uploading={Boolean(props.logoUploading)} />
+      <SinglePageMicroSiteEditor form={props.form} categories={props.categoryOptions} selectedSection={props.micrositeSection} onChange={(field, value) => props.setForm((current) => current ? { ...current, [field]: value } : current)} onRestore={(snapshot) => props.setForm(snapshot)} onStatusChange={setEditorSaveStatus} onUpload={props.uploadGallery} onRemove={props.removeGallery} onLogoUpload={props.uploadLogo || (() => undefined)} onBackgroundUpload={props.uploadBackground || (() => undefined)} onBackgroundRemove={props.removeBackground} onAboutImageUpload={props.uploadAboutImage} onAboutImageRemove={props.removeAboutImage} uploading={Boolean(props.logoUploading)} />
     </div>
     <div className="mt-6 flex flex-wrap justify-end gap-2">
       <span aria-live="polite" className={`self-center text-sm font-bold ${editorSaveStatus === 'error' ? 'text-red-700' : editorSaveStatus === 'unsaved' ? 'text-amber-700' : 'text-slate-600'}`}>{props.saving || editorSaveStatus === 'saving' ? 'Saving...' : editorSaveStatus === 'error' ? 'Save failed' : editorSaveStatus === 'unsaved' ? 'Unsaved changes' : 'Saved'}</span>
-      <button type="button" onClick={() => { void saveEditor(); }} disabled={props.saving} className="cursor-pointer rounded border border-blue-700 bg-white px-4 py-3 font-bold text-blue-700 disabled:cursor-not-allowed disabled:opacity-60">{props.saving ? 'Saving...' : 'Save'}</button>
+      <button type="button" onClick={() => { void saveEditor(); }} disabled={props.saving} className="cursor-pointer rounded border border-blue-700 bg-white px-4 py-3 font-bold text-blue-700 disabled:cursor-not-allowed disabled:opacity-60">{props.saving ? 'Saving...' : 'Save draft'}</button>
       <button type="button" onClick={() => { void props.publishChanges(); }} disabled={props.saving} className="cursor-pointer rounded bg-emerald-700 px-5 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-60">{props.saving ? 'Publishing...' : 'Publish changes'}</button>
       <button type="button" onClick={props.openListing} className="cursor-pointer rounded border border-emerald-700 bg-white px-4 py-3 font-bold text-emerald-800">View live listing</button>
       {hasPublishedClaimedListing(props.form) && <button type="button" onClick={togglePublication} disabled={unpublishing} className="cursor-pointer rounded border border-slate-400 bg-white px-5 py-3 font-bold text-slate-700 disabled:cursor-not-allowed disabled:opacity-60">{unpublishing ? 'Unpublishing...' : 'Unpublish'}</button>}
     </div>
     {(props.message || props.error) && <p aria-live="polite" className={`mt-4 text-sm ${props.error ? 'text-red-700' : 'text-emerald-700'}`}>{props.error || props.message}</p>}
-    <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="microsite-language-editor-title">
-      <h2 id="microsite-language-editor-title" className="text-xl font-black">MicroSite languages and translations</h2>
-      <p className="mt-1 text-sm text-slate-600">Choose the source language and up to two additional languages. Add or edit translations manually; automatic generation is disabled.</p>
-      <div className="mt-4">
-        <ContentTranslationControls key={`microsite-translations-${props.form.id}`} view="page" businessId={props.form.id}
-          sourceLanguage={props.form.source_content_language || 'auto'} uiLang={props.lang || 'en'}
-          dirty={editorSaveStatus !== 'saved' || props.saving} refreshKey={0} csrfToken={csrfValueOrCookie}
-          onSourceChange={async (language, revision) => {
-            const response = await fetch(`${PUBLIC_API_BASE_URL}/api/dashboard/businesses/${props.form!.id}/content-translations/`, {
-              method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfValueOrCookie() },
-              body: JSON.stringify({ action: 'set_source_language', language, revision }),
-            });
-            const payload = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Source language could not be saved.');
-            props.setForm((current) => current ? { ...current, source_content_language: language } : current);
-            setEditorSaveStatus('saved');
-          }}
-          onOwnerTranslationSave={async (edit, revision) => {
-            const response = await fetch(`${PUBLIC_API_BASE_URL}/api/dashboard/businesses/${props.form!.id}/content-translations/`, {
-              method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfValueOrCookie() },
-              body: JSON.stringify({ action: 'edit', ...edit, revision }),
-            });
-            const payload = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(typeof payload.detail === 'string' ? payload.detail : 'Translation could not be saved.');
-          }} />
-      </div>
-    </section>
+    <a className="mt-6 inline-flex min-h-11 items-center font-bold text-blue-800 underline" href={`/${props.lang || 'en'}/dashboard?business=${props.form.id}&section=languages`} onClick={event => { if (editorSaveStatus === 'unsaved' && !window.confirm('Leave without saving your MicroSite draft changes?')) event.preventDefault(); }}>Manage translations</a>
     <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7" aria-labelledby="listacross-preview-card-title">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
         <div className="shrink-0">

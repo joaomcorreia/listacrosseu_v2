@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
-import { normalizeSitemapHosts } from "@/app/sitemap.xml/route";
+import { normalizeSitemapHosts } from "@/lib/sitemap-proxy";
 
 export async function GET() {
   const response = await fetch(`${INTERNAL_BACKEND_URL}/sitemap-blogs.xml`, {
