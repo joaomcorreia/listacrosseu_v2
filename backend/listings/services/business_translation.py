@@ -348,6 +348,69 @@ def _row_status(row):
         for key, cell in cells.items()) else 'done'
 
 
+def _cell_matches_source(cell, row, source, key):
+    if not isinstance(cell, dict) or key not in source['fields']:
+        return False
+    if row.get('source_language') != source['source_language']:
+        return False
+    cell_language = cell.get('source_language')
+    return (cell.get('source') == digest(source['fields'][key])
+            and cell_language in (None, source['source_language']))
+
+
+def _merge_reconciled_channel_cells(previous, current, source):
+    """Seed a stale channel with current-snapshot cells without losing its edits.
+
+    Keep the stale channel hash so ``enqueue`` performs its normal source-change
+    path, releasing old credit reservations and rebuilding eligibility. Cell
+    values are reused only by stable field key; fingerprints decide whether
+    machine output is current. Owner edits remain protected even when stale.
+    """
+    merged = deepcopy(previous)
+    targets = merged.setdefault('targets', {})
+    for language, cells in (current.get('targets') or {}).items():
+        if language not in PUBLIC_TARGETS or language == source['source_language']:
+            continue
+        destination = targets.setdefault(language, {})
+        for key, current_cell in cells.items():
+            if key not in source['fields'] or not isinstance(current_cell, dict):
+                continue
+            previous_cell = destination.get(key)
+            if not isinstance(previous_cell, dict):
+                destination[key] = deepcopy(current_cell)
+                continue
+
+            previous_status = previous_cell.get('status')
+            current_status = current_cell.get('status')
+            previous_valid = _cell_matches_source(previous_cell, previous, source, key)
+            current_valid = _cell_matches_source(current_cell, current, source, key)
+
+            def preserve(cell, is_valid):
+                value = deepcopy(cell)
+                if is_valid:
+                    value.setdefault('source_language', source['source_language'])
+                return value
+
+            # A current owner edit wins. An old owner edit wins over machine
+            # output when it still belongs to this exact source field.
+            if current_status == 'owner-edited' and current_valid:
+                destination[key] = preserve(current_cell, current_valid)
+            elif previous_status == 'owner-edited':
+                if previous_valid or not current_valid:
+                    destination[key] = preserve(previous_cell, previous_valid)
+                else:
+                    destination[key] = preserve(current_cell, current_valid)
+            elif current_valid:
+                destination[key] = preserve(current_cell, current_valid)
+            elif previous_valid:
+                destination[key] = preserve(previous_cell, previous_valid)
+            elif not previous_cell.get('value') and current_cell.get('value'):
+                destination[key] = deepcopy(current_cell)
+            # If neither value matches, retain the stale draft value for owner
+            # review instead of replacing it with another stale machine result.
+    return merged
+
+
 def _fail_language(row, language, error):
     """Exhaust only the attempted target; other locales can keep progressing."""
     row.setdefault('target_errors', {})[language] = error
@@ -438,13 +501,7 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
         matching = next((item for key, item in channels.items()
                          if key != channel and item.get('hash') == source['hash']), None)
         if matching:
-            reused = deepcopy(matching)
-            # Existing owner work in this channel outranks reusable copy.
-            for lang, cells in old.get('targets', {}).items():
-                for key, cell in cells.items():
-                    if cell.get('status') == 'owner-edited':
-                        reused['targets'].setdefault(lang, {})[key] = deepcopy(cell)
-            old = reused
+            old = _merge_reconciled_channel_cells(old, matching, source)
     else:
         old = deepcopy(old)
         for other_channel, other in channels.items():
@@ -767,6 +824,7 @@ def process_one(business_id=None, *, v1_only=False):
             return True
         language = None
         fields = {}
+        oversized_key = None
         if row['source_language']:
             for lang, cells in row['targets'].items():
                 if lang == row['source_language'] or row.get('active_targets') is not None and lang not in row['active_targets']:
@@ -786,11 +844,23 @@ def process_one(business_id=None, *, v1_only=False):
                     language = lang
                     size = 0
                     for key, value in pending.items():
-                        if fields and size + len(value) > 6000:
+                        if size + len(value) > 6000:
+                            if not fields:
+                                oversized_key = key
                             break
                         fields[key] = value
                         size += len(value)
                     break
+        if oversized_key:
+            target_cells = row['targets'][language]
+            target_cells[oversized_key]['status'] = 'failed'
+            row.setdefault('target_errors', {})[language] = 'TranslationFieldTooLong'
+            row['status'] = _row_status(row)
+            state['token'] = ''
+            job.state = state
+            job.status = _job_status(state)
+            job.save(update_fields=['state', 'status', 'updated_at'])
+            return True
         if language and row.setdefault('attempts_by_language', {}).get(language, 0) >= MAX_ATTEMPTS:
             _fail_language(row, language, row.get('target_errors', {}).get(language, 'TranslationRetryRequired'))
             job.state = state
@@ -830,8 +900,9 @@ def process_one(business_id=None, *, v1_only=False):
                     'source_language': expected['source_language'],
                     **translation_target(language),
                     'business_name': expected['business_name'], 'fields': fields})
-                if not isinstance(translated, dict) or not set(translated) <= set(fields) or any(
-                        not isinstance(value, str) or not value.strip() for value in translated.values()):
+                if not isinstance(translated, dict) or set(translated) != set(fields) or any(
+                        not isinstance(value, str) or not value.strip() or len(value) > 5000
+                        for value in translated.values()):
                     raise ValueError('InvalidTranslation')
     except BudgetError:
         error, budget_failed = ('RolloutBudgetStopped' if marker else 'PlatformBudgetStopped'), True

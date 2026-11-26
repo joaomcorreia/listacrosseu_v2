@@ -194,6 +194,7 @@ def review_payload(business, registered_at=None):
                 'key': key, 'source': value,
                 'value': row.get('targets', {}).get(language, {}).get(key, {}).get('value', '') if matches else '',
                 'status': status['targets'].get(language, {}).get(key, 'missing'),
+                'owner_edited': row.get('targets', {}).get(language, {}).get(key, {}).get('status') == 'owner-edited',
                 'queue_status': ('generating' if draft_is_running and active_language == language
                                  and key in active_field_keys else 'queued')
                     if (draft_is_queued and language in active_targets
@@ -490,14 +491,18 @@ class BusinessTranslationsView(APIView):
                             or len(set(requested_fields)) != len(requested_fields)):
                         return Response({'detail': 'Choose one or more fields for the selected language.'}, status=400)
                     current_fields = {field['key']: field for field in by_language.get(language, [])}
-                    allowed_statuses = ({'failed'} if payload['action'] == 'retry' else
+                    allowed_statuses = ({'failed', 'missing', 'stale'} if payload['action'] == 'retry' else
                                         {'generated'} if payload['action'] == 'regenerate' else
                                         {'missing', 'stale'})
                     scoped = []
                     for key in requested_fields:
                         field = current_fields.get(key)
-                        if not field or field['status'] not in allowed_statuses:
+                        if (not field or field['status'] not in allowed_statuses
+                                or field.get('owner_edited') and field['status'] == 'stale'):
                             return Response({'detail': 'A selected field is no longer eligible. Reload translations and try again.'}, status=409)
+                        if (payload['action'] == 'retry' and field['status'] == 'failed'
+                                and not field.get('retryable')):
+                            return Response({'detail': 'A selected failed field is not eligible for retry.'}, status=409)
                         scoped.append(field)
                     field_scope = [field['key'] for field in scoped]
                     scoped_fields_by_target[language] = scoped
@@ -580,6 +585,7 @@ class BusinessTranslationsView(APIView):
                     return Response({'detail': 'Choose an enabled secondary language on a locked MicroSite.'}, status=400)
                 by_language = {item['language']: item['fields'] for item in current['languages']}
                 requested_fields = payload.get('field_keys')
+                current_fields = {field['key']: field for field in by_language.get(language, [])}
                 if requested_fields is None:
                     missing_fields = [field['key'] for field in by_language.get(language, [])
                                       if field['status'] == 'missing']
@@ -589,7 +595,6 @@ class BusinessTranslationsView(APIView):
                             or any(not isinstance(key, str) for key in requested_fields)
                             or len(set(requested_fields)) != len(requested_fields)):
                         return Response({'detail': 'Choose one or more currently missing fields for the selected language.'}, status=400)
-                    current_fields = {field['key']: field for field in by_language.get(language, [])}
                     missing_fields = []
                     for key in requested_fields:
                         field = current_fields.get(key)
@@ -597,8 +602,10 @@ class BusinessTranslationsView(APIView):
                             parts = json.loads(key)
                         except (TypeError, ValueError):
                             parts = []
-                        if not field or field['status'] != 'missing':
-                            return Response({'detail': 'A selected field is no longer missing. Reload translations and try again.'}, status=409)
+                        if (not field or field['status'] not in ('missing', 'stale', 'failed')
+                                or field.get('owner_edited') and field['status'] == 'stale'
+                                or field['status'] == 'failed' and not field.get('retryable')):
+                            return Response({'detail': 'A selected field is no longer eligible for this batch. Reload translations and try again.'}, status=409)
                         missing_fields.append(key)
                 if not missing_fields:
                     return Response(current)
@@ -628,12 +635,20 @@ class BusinessTranslationsView(APIView):
                                          'refresh_quota': quota}, status=429)
                     if not created:
                         return Response(review_payload(business, request.user.date_joined))
+                    selected_failure = any(current_fields[key]['status'] == 'failed'
+                                           for key in missing_fields)
                     enqueue(business, channel='draft', targets=(language,), target_scope=(language,),
+                            retry=selected_failure,
+                            retry_language=language if selected_failure else None,
                             field_scope=missing_fields, refresh_operation_key=operation_key,
                             charge_credits=False)
                 else:
+                    selected_failure = any(current_fields[key]['status'] == 'failed'
+                                           for key in missing_fields)
                     updated = enqueue(
                         business, channel='draft', targets=(language,), target_scope=(language,),
+                        retry=selected_failure,
+                        retry_language=language if selected_failure else None,
                         field_scope=missing_fields, credit_registered_at=request.user.date_joined,
                         credit_operation_key=operation_key,
                     )

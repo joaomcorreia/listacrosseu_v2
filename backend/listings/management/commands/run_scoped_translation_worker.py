@@ -15,7 +15,9 @@ class Command(BaseCommand):
         parser.add_argument("--business-id", type=int, required=True)
         parser.add_argument("--confirm-business-name", required=True)
         parser.add_argument("--target-language", required=True)
-        parser.add_argument("--field-key", required=True)
+        field_scope = parser.add_mutually_exclusive_group(required=True)
+        field_scope.add_argument("--field-key")
+        field_scope.add_argument("--field-keys", nargs="+")
         parser.add_argument("--max-jobs", type=int, default=1)
         parser.add_argument(
             "--execute",
@@ -27,17 +29,19 @@ class Command(BaseCommand):
         business_id = options["business_id"]
         expected_name = options["confirm_business_name"].strip()
         language = public_locale(options["target_language"])
-        field_key = options["field_key"].strip()
+        field_keys = options["field_keys"] or [options["field_key"]]
+        field_keys = [key.strip() for key in field_keys]
         max_jobs = options["max_jobs"]
 
         if business_id < 1:
             raise CommandError("Choose a positive business ID.")
         if not language:
             raise CommandError("Choose a supported target language.")
-        if not field_key:
-            raise CommandError("Choose one canonical translation field key.")
-        if not 1 <= max_jobs <= 3:
-            raise CommandError("--max-jobs must be between 1 and 3.")
+        if (not field_keys or len(field_keys) > 100 or any(not key for key in field_keys)
+                or len(set(field_keys)) != len(field_keys)):
+            raise CommandError("Choose between 1 and 100 unique canonical translation field keys.")
+        if max_jobs != 1:
+            raise CommandError("--max-jobs must be between 1 and 3, and a scoped invocation must use exactly 1.")
 
         try:
             business = Business.objects.only("pk", "name").get(pk=business_id)
@@ -46,10 +50,10 @@ class Command(BaseCommand):
         if business.name != expected_name:
             raise CommandError("Business name confirmation does not match exactly.")
 
-        job, row = self._scoped_job(business_id, language, field_key)
+        job, row = self._scoped_job(business_id, language, field_keys)
         self.stdout.write(
             f"Scoped translation job: business_id={business.pk} name={business.name!r} "
-            f"channel=draft language={language} field_key={field_key} status={job.status}."
+            f"channel=draft language={language} field_count={len(field_keys)} status={job.status}."
         )
         if not options["execute"]:
             self.stdout.write(self.style.WARNING("Preview only; no database or provider action was performed."))
@@ -70,20 +74,11 @@ class Command(BaseCommand):
         if row.get("status") != "pending":
             raise CommandError("The selected draft translation row is not pending.")
 
-        processed = 0
-        for _ in range(max_jobs):
-            if not process_one(business_id=business_id, v1_only=True):
-                break
-            processed += 1
-            refreshed = BusinessTranslation.objects.only("state", "status").get(pk=job.pk)
-            draft = (refreshed.state.get("channels") or {}).get("draft") or {}
-            if refreshed.status not in ("pending", "running") or draft.get("status") != "pending":
-                break
-            self._validate_scope(draft, language, field_key)
+        processed = int(process_one(business_id=business_id, v1_only=True))
 
         self.stdout.write(self.style.SUCCESS(f"Processed {processed} scoped worker job(s)."))
 
-    def _scoped_job(self, business_id, language, field_key):
+    def _scoped_job(self, business_id, language, field_keys):
         try:
             job = BusinessTranslation.objects.only("pk", "business_id", "state", "status").get(
                 business_id=business_id
@@ -101,14 +96,17 @@ class Command(BaseCommand):
         if active_channels != ["draft"]:
             raise CommandError("The job must contain exactly one active draft channel.")
         row = channels["draft"]
-        self._validate_scope(row, language, field_key)
+        self._validate_scope(row, language, field_keys)
         return job, row
 
-    def _validate_scope(self, row, language, field_key):
+    def _validate_scope(self, row, language, field_keys):
         if row.get("active_targets") != [language]:
             raise CommandError("The pending job must target exactly the selected language.")
-        if row.get("active_field_scope") != [field_key]:
-            raise CommandError("The pending job must target exactly the selected field.")
-        cell = ((row.get("targets") or {}).get(language) or {}).get(field_key) or {}
-        if cell.get("status") not in ("missing", "stale"):
-            raise CommandError("The selected field is not awaiting generation.")
+        active_scope = row.get("active_field_scope")
+        if (not isinstance(active_scope, list) or len(active_scope) != len(field_keys)
+                or set(active_scope) != set(field_keys)):
+            raise CommandError("The pending job must target exactly the selected field set.")
+        cells = (row.get("targets") or {}).get(language) or {}
+        if any((cells.get(key) or {}).get("status") not in ("missing", "stale")
+               for key in field_keys):
+            raise CommandError("Every selected field must be awaiting generation.")

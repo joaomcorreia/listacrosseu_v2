@@ -111,3 +111,28 @@ class ScopedTranslationWorkerCommandTests(TestCase):
     def test_worker_invocation_limit_is_bounded(self):
         with self.assertRaisesMessage(CommandError, "between 1 and 3"):
             call_command("run_scoped_translation_worker", max_jobs=4, **self._options())
+
+    @override_settings(
+        STAGING_NOINDEX=True,
+        MICROSITE_TRANSLATION_WORKER_ENABLED=True,
+    )
+    @patch(
+        "listings.management.commands.run_scoped_translation_worker.platform_budget_status",
+        return_value={"blocked": False, "remaining_requests": 1},
+    )
+    @patch("listings.management.commands.run_scoped_translation_worker.suggestions_are_available", return_value=True)
+    @patch("listings.management.commands.run_scoped_translation_worker.process_one", return_value=True)
+    def test_one_invocation_accepts_exact_multi_field_scope_and_calls_worker_once(self, process_one_mock, *_):
+        second_key = '["about","title"]'
+        row = self.job.state["channels"]["draft"]
+        row["active_field_scope"] = [FIELD_KEY, second_key]
+        row["targets"]["nl"][second_key] = {"status": "stale"}
+        self.job.state = {"channels": {"draft": row}}
+        self.job.save(update_fields=["state"])
+        options = self._options()
+        options.pop("field_key")
+        options["field_keys"] = [FIELD_KEY, second_key]
+
+        call_command("run_scoped_translation_worker", execute=True, max_jobs=1, **options)
+
+        process_one_mock.assert_called_once_with(business_id=self.business.pk, v1_only=True)

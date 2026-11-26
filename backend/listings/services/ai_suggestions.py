@@ -357,8 +357,30 @@ def generate_website_translation(context):
     """Explicit translation, sharing credentials, transport and response checks."""
     started = time.monotonic()
     api_key, api_url, model = _get_api_config()
+    field_keys = list(context['fields'])
+    response_schema = {
+        'type': 'object',
+        'properties': {
+            'translations': {
+                'type': 'object',
+                'properties': {key: {'type': 'string'} for key in field_keys},
+                'required': field_keys,
+                'additionalProperties': False,
+            },
+        },
+        'required': ['translations'],
+        'additionalProperties': False,
+    }
     payload = {
         'model': model, 'temperature': 0.2, 'max_tokens': 8000,
+        'response_format': {
+            'type': 'json_schema',
+            'json_schema': {
+                'name': 'microsite_field_translations',
+                'strict': True,
+                'schema': response_schema,
+            },
+        },
         'messages': [
             {'role': 'system', 'content': (
                 'Translate each supplied source field into the requested target language. '

@@ -13,6 +13,8 @@ from listings.models import (
     Business,
     BusinessClaimRequest,
     BusinessTranslation,
+    BusinessTranslationCreditAccount,
+    BusinessTranslationCreditReservation,
     BusinessTranslationRefresh,
     Country,
 )
@@ -341,6 +343,75 @@ class PerFieldTranslationGenerationTests(TestCase):
         self.assertEqual(row["status"], "held")
         self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
         self.assertEqual(len(row["released_refresh_operations"]), 1)
+
+    def test_paid_batch_translation_settles_reservation_after_one_complete_response(self):
+        self.business.tier = "premium"
+        self.business.save(update_fields=["tier"])
+        keys = ['["business","type"]', '["about","body"]']
+        with override_settings(MICROSITE_TRANSLATION_CREDITS_ENABLED=True):
+            queued = self._post("generate_missing", self._review(), keys)
+            self.assertEqual(queued.status_code, 200, queued.data)
+            account = BusinessTranslationCreditAccount.objects.get(business=self.business)
+            reservation = BusinessTranslationCreditReservation.objects.get(business=self.business)
+            reserved = reservation.credits
+            self.assertGreater(reserved, 0)
+
+            calls = []
+
+            def translate_batch(payload):
+                calls.append(payload)
+                return {
+                    keys[0]: "Vertaling van het bedrijf",
+                    keys[1]: "Vertaling van de beschrijving",
+                }
+
+            self._run_worker(translate_batch)
+
+            account.refresh_from_db()
+            reservation.refresh_from_db()
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(set(calls[0]["fields"]), set(keys))
+            self.assertEqual(account.reserved, 0)
+            self.assertEqual(self._fields(self._review())[keys[0]]["status"], "generated")
+            self.assertEqual(self._fields(self._review())[keys[1]]["status"], "generated")
+            expected = (sum(len(self.source["business_type" if key == keys[0] else "description"]) for key in keys) + 99) // 100
+            self.assertEqual(account.consumed, expected)
+            self.assertEqual(reservation.settled_credits, expected)
+            self.assertEqual(reservation.status, "settled")
+
+    def test_paid_failed_translation_releases_customer_credit_reservation(self):
+        self.business.tier = "premium"
+        self.business.save(update_fields=["tier"])
+        key = '["business","type"]'
+        with override_settings(MICROSITE_TRANSLATION_CREDITS_ENABLED=True):
+            queued = self._post("generate_missing", self._review(), [key])
+            self.assertEqual(queued.status_code, 200, queued.data)
+            account = BusinessTranslationCreditAccount.objects.get(business=self.business)
+            reservation = BusinessTranslationCreditReservation.objects.get(business=self.business)
+            self.assertGreater(account.reserved, 0)
+
+            for _ in range(3):
+                self._run_worker(lambda payload: (_ for _ in ()).throw(URLError("mock provider failure")))
+
+            account.refresh_from_db()
+            reservation.refresh_from_db()
+            self.assertEqual(account.reserved, 0)
+            self.assertEqual(account.consumed, 0)
+            self.assertEqual(reservation.settled_credits, 0)
+            self.assertEqual(reservation.status, "released")
+
+            retry = self._post("retry", self._review(), [key])
+            self.assertEqual(retry.status_code, 200, retry.data)
+            account.refresh_from_db()
+            self.assertGreater(account.reserved, 0)
+            self._run_worker(lambda payload: {key: "Vertaling van het bedrijf"})
+            account.refresh_from_db()
+            recovered = BusinessTranslationCreditReservation.objects.filter(
+                business=self.business,
+            ).order_by("-pk").first()
+            self.assertEqual(account.reserved, 0)
+            self.assertGreater(account.consumed, 0)
+            self.assertEqual(recovered.status, "settled")
 
     def test_source_change_marks_generated_field_stale_and_targeted_refresh_updates_it(self):
         key = '["about","body"]'
