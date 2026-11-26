@@ -44,6 +44,36 @@ class LocationFirstBusinessUrlTests(TestCase):
         self.assertEqual(response.json()["id"], self.business.id)
         self.assertEqual(response.json()["public_slug"], "aibs-assurances")
 
+    def test_duplicate_public_slug_resolves_by_country_and_city_ids(self):
+        other_country = Country.objects.create(name="Sweden", code="SE", slug="se")
+        other_city = City.objects.create(country=other_country, name="Gothenburg", slug="gothenburg")
+        other_business = Business.objects.create(
+            name=self.business.name,
+            slug="aibs-assurances-gothenburg-se",
+            country=other_country,
+            city=other_city,
+            category=self.category,
+            is_published=True,
+        )
+
+        ambiguous = self.client.get("/api/listings/businesses/aibs-assurances/")
+        self.assertEqual(ambiguous.status_code, 404)
+        response = self.client.get(
+            "/api/listings/businesses/aibs-assurances/",
+            {"country_id": other_country.id, "city_id": other_city.id, "lang": "en"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], other_business.id)
+
+    def test_location_ids_cannot_be_combined_across_countries(self):
+        other_country = Country.objects.create(name="Sweden", code="SE", slug="se")
+        other_city = City.objects.create(country=other_country, name="Gothenburg", slug="gothenburg")
+        response = self.client.get(
+            f"/api/listings/businesses/{public_business_slug(self.business)}/",
+            {"country_id": self.country.id, "city_id": other_city.id},
+        )
+        self.assertEqual(response.status_code, 404)
+
     def test_same_city_collision_uses_stored_slug(self):
         duplicate = Business.objects.create(
             name="AIBS Assurances",

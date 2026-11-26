@@ -103,6 +103,46 @@ export function localizedCityCategoryPath(lang: string, countrySlug: string, cit
     : `/${code}/${countrySlug}/${citySlug}/${categorySegment}/${categorySlug}`;
 }
 
+export type CanonicalLocationPath = {
+  countrySlug: string;
+  citySlug?: string;
+  categorySlug?: string;
+  parentCategorySlug?: string;
+};
+
+/** Build canonical location/category URLs from localized entity identities. */
+export function canonicalLocalizedLocationPath(lang: string, location: CanonicalLocationPath): string {
+  if (location.categorySlug) {
+    if (location.citySlug) {
+      return localizedCityCategoryPath(
+        lang,
+        location.countrySlug,
+        location.citySlug,
+        location.parentCategorySlug || location.categorySlug,
+        location.parentCategorySlug ? location.categorySlug : undefined,
+      );
+    }
+    return localizedCountryCategoryPath(
+      lang,
+      location.countrySlug,
+      location.parentCategorySlug || location.categorySlug,
+      location.parentCategorySlug ? location.categorySlug : undefined,
+    );
+  }
+  return location.citySlug
+    ? localizedCityPath(lang, location.countrySlug, location.citySlug)
+    : localizedCountryPath(lang, location.countrySlug);
+}
+
+export function comparableRouteValue(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+export function matchesLocalizedRouteValue(value: string, candidates: Array<string | undefined | null>): boolean {
+  const target = comparableRouteValue(value);
+  return candidates.some((candidate) => candidate && comparableRouteValue(candidate) === target);
+}
+
 export function internalPath(pathname: string): string | null {
   const parts = pathname.split('/').filter(Boolean);
   if (parts.length < 2) return null;

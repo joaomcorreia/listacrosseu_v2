@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import test from 'node:test';
@@ -11,8 +11,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 const native = createRequire(import.meta.url);
 
 function load(filename) {
+  const resolvedFilename = existsSync(filename)
+    ? filename
+    : ['.ts', '.tsx', '.js'].map((extension) => `${filename}${extension}`).find(existsSync);
+  if (!resolvedFilename) throw new Error(`Unable to resolve test module: ${filename}`);
   const compiledModule = { exports: {} };
-  const source = ts.transpileModule(readFileSync(filename, 'utf8'), {
+  const source = ts.transpileModule(readFileSync(resolvedFilename, 'utf8'), {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       jsx: ts.JsxEmit.ReactJSX,
@@ -21,6 +25,7 @@ function load(filename) {
     },
   }).outputText;
   const mockedRequire = (name) => {
+    if (name === './MicroSiteLanguageSelector') return { __esModule: true, default: () => null };
     if (name === './MicroSiteFrame') {
       return {
         __esModule: true,
@@ -38,9 +43,9 @@ function load(filename) {
       };
     }
     if (name === '@/lib/spokenLanguages') return { normalizeSpokenLanguages: (value) => value || [], spokenLanguageDetails: () => null, spokenLanguageName: (value) => value };
-    if (name === '@/i18n/translations') return { getMicroSiteUiCopy: () => ({ business: 'Business', about: 'About', whatWeDo: 'Services', whyChoose: 'Why Choose Us', photos: 'Photos', hours: 'Hours', faq: 'FAQ', contact: 'Contact', navigation: 'MicroSite sections', languagesSpoken: 'Languages' }) };
+    if (name === '@/i18n/translations') return { getMicroSiteUiCopy: () => ({ business: 'Business', about: 'About', whatWeDo: 'Services', whyChoose: 'Why Choose Us', products: 'Products', services: 'Services', photos: 'Photos', hours: 'Hours', faq: 'FAQ', contact: 'Contact', navigation: 'MicroSite sections', languagesSpoken: 'Languages', seeMoreVideos: 'See more videos', showLess: 'Show less', previous: 'Previous', next: 'Next', localBusinessServices: 'Local business services' }) };
     if (name === './MicroSiteFlag') return { __esModule: true, default: () => null };
-    if (name === 'lucide-react') return { Mail: () => null, MapPin: () => null, MessageCircle: () => null, Phone: () => null };
+    if (name === 'lucide-react') return { ChevronLeft: () => null, ChevronRight: () => null, Mail: () => null, MapPin: () => null, MessageCircle: () => null, Phone: () => null };
     if (name === '@/lib/micrositeAppearance') return { resolvePublishedMicrositeAppearance: () => ({}) };
     if (name === 'react/jsx-runtime') return native(name);
     if (name.startsWith('@/')) return load(resolve('src', name.slice(2)));
@@ -95,6 +100,23 @@ test('disabled and empty sections are not emitted into the initial markup', () =
   assert.match(html, />Services</);
 });
 
+test('blank gallery values never render empty image sources', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, {
+    listing: { ...listing, gallery_images: ['', '   ', 'https://example.test/valid-photo.jpg'] },
+  }));
+  assert.doesNotMatch(html, /<img[^>]+src=""/);
+  assert.doesNotMatch(html, /<img[^>]+src="\s+"/);
+  assert.match(html, /valid-photo\.jpg/);
+});
+
+test('Operations availability suppresses navigation and initial HTML without changing owner sections', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, {
+    listing: { ...listing, microsite_defaults: { business: { available_to_businesses: false }, faq: { available_to_businesses: false } } },
+  }));
+  assert.match(html, /data-active-section="about"/);
+  assert.doesNotMatch(html, /data-microsite-content-section="(?:business|faq)"|Published question\?/);
+});
+
 test('published formatting, benefits and videos render without loading a player on first paint', () => {
   const rich = { ...listing, about_rich: '<strong>Published about text</strong>',
     why_choose_items: [{ id: 'fast_response', title: 'Response time', description: 'Same-day replies' }],
@@ -105,6 +127,38 @@ test('published formatting, benefits and videos render without loading a player 
   assert.match(html, /data-microsite-content-section="videos"/);
   assert.match(html, /Play Meet the team/);
   assert.doesNotMatch(html, /<iframe/);
+});
+
+test('Videos defaults to the featured video and hides the carousel until expanded', () => {
+  const videos = { ...listing, microsite_videos: [
+    { id: 'featured', youtube_id: 'abcdefghijk', title: 'Featured performance', description: 'Featured video details' },
+    { id: 'second', youtube_id: 'bcdefghijkl', title: 'Second performance', description: 'Second video details' },
+  ], microsite_featured_video_id: 'featured', youtube_channel_url: 'https://www.youtube.com/@cathedralsteel' };
+  const html = renderToStaticMarkup(React.createElement(Component, { listing: videos, lang: 'en' }));
+  assert.match(html, /Featured performance/);
+  assert.match(html, /Featured video details/);
+  assert.match(html, /See more videos/);
+  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(html, /id="microsite-video-carousel"/);
+  assert.doesNotMatch(html, /Second performance/);
+  assert.match(html, /href="https:\/\/www\.youtube\.com\/@cathedralsteel"[^>]*>YouTube channel/);
+  const order = [
+    html.indexOf('Play Featured performance'),
+    html.indexOf('<h3 class="font-bold">Featured performance</h3>'),
+    html.indexOf('See more videos'),
+    html.indexOf('Featured video details'),
+    html.indexOf('YouTube channel'),
+  ];
+  assert.ok(order.every((position, index) => position >= 0 && (index === 0 || position > order[index - 1])), 'video player, title, expansion button, description, and channel link are ordered');
+});
+
+test('single video omits the expansion action and carousel', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing: {
+    ...listing,
+    microsite_videos: [{ id: 'only', youtube_id: 'abcdefghijk', title: 'Only performance', description: 'Only video details' }],
+  } }));
+  assert.match(html, /Only performance/);
+  assert.doesNotMatch(html, /See more videos|Show less|microsite-video-carousel/);
 });
 
 test('section selection keeps enabled navigation order and active state contract', () => {

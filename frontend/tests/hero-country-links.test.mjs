@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';import {resolve,dirname} from 'node:path';import {createRequire} from 'node:module';import vm from 'node:vm';import test from 'node:test';import ts from 'typescript';import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';
 const native=createRequire(import.meta.url);let language='en';
 const countries=[['at','austria'],['be','belgium'],['bg','bulgaria'],['hr','croatia'],['cy','cyprus'],['cz','czech-republic'],['dk','denmark'],['ee','estonia'],['fi','finland'],['fr','france'],['de','germany'],['gr','greece'],['hu','hungary'],['ie','ireland'],['it','italy'],['lv','latvia'],['lt','lithuania'],['lu','luxembourg'],['mt','malta'],['nl','netherlands'],['pl','poland'],['pt','portugal'],['ro','romania'],['sk','slovakia'],['si','slovenia'],['es','spain'],['se','sweden']].map(([code,slug],id)=>({id,code,slug,name:slug,localized_name:'Localized '+slug,localized_slug:'translated-'+slug,business_count:10}));
-function load(path){const filename=path.endsWith('.tsx')||path.endsWith('.ts')?path:path+'.ts';const compiledModule={exports:{}};const src=ts.transpileModule(readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText;
+function load(path){const filename=/\.(tsx?|json)$/.test(path)?path:path+'.ts';if(filename.endsWith('.json'))return JSON.parse(readFileSync(filename,'utf8'));const compiledModule={exports:{}};const src=ts.transpileModule(readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText;
  const require=name=>{
   if(name==='next/navigation')return {useParams:()=>({lang:language})};
   if(name==='@/components/HomepageCountries')return {useHomepageCountries:()=>countries};
@@ -25,6 +25,7 @@ test('country landing hands the resolved canonical slug to the client for every 
  vm.runInThisContext(`(function(require,module,exports){${src}\n})`)(name=>{
   if(name==='@/lib/location-pages')return {findCountry:async()=>country};
   if(name==='@/lib/localized-routes')return load(resolve('src/lib/localized-routes.ts'));
+  if(name==='@/lib/flag-assets')return load(resolve('src/lib/flag-assets.ts'));
   if(name==='@/lib/lang')return load(resolve('src/lib/lang.ts'));
   if(name.startsWith('@/components/'))return {__esModule:true,default:()=>null};
   if(name==='react/jsx-runtime')return native(name);return {};

@@ -1,0 +1,36 @@
+[Unit]
+Description=ListAcrossEU bounded MicroSite translation worker
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/listacrosseu/translation-worker.env
+
+[Service]
+Type=simple
+User=REPLACE_WITH_EXISTING_APP_USER
+Group=REPLACE_WITH_EXISTING_APP_GROUP
+WorkingDirectory=/REPLACE/WITH/EXISTING/LISTACROSSEU/backend
+EnvironmentFile=/etc/listacrosseu/translation-worker.env
+RuntimeDirectory=listacrosseu-translation-worker
+RuntimeDirectoryMode=0750
+ExecStart=/usr/bin/flock --nonblock /run/listacrosseu-translation-worker/worker.lock /REPLACE/WITH/EXISTING/VENV/bin/python manage.py run_microsite_translation_worker --max-jobs 20 --max-runtime-seconds 300 --poll-seconds 2 --idle-timeout-seconds 30
+Restart=on-failure
+RestartSec=30s
+TimeoutStopSec=30s
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=listacrosseu-translation-worker
+
+[Install]
+WantedBy=multi-user.target

@@ -73,6 +73,8 @@ export type BusinessDetail = {
   website: string;
   phone: string;
   description: string;
+  products?: Array<{ id?: string; name?: string; description?: string }>;
+  microsite_services?: Array<{ id?: string; name?: string; description?: string }>;
   section_1_title?: string;
   description_2?: string;
   section_2_title?: string;
@@ -370,12 +372,16 @@ export async function fetchBusinessDetail(params: {
   lang: string;
   countrySlug?: string;
   citySlug?: string;
+  countryId?: number;
+  cityId?: number;
 }): Promise<BusinessDetail> {
   const sp = new URLSearchParams();
   sp.set("lang", params.lang);
   sp.set("include_localized_paths", "1");
   if (params.countrySlug) sp.set("country", params.countrySlug);
   if (params.citySlug) sp.set("city", params.citySlug);
+  if (params.countryId) sp.set("country_id", String(params.countryId));
+  if (params.cityId) sp.set("city_id", String(params.cityId));
 
   const res = await fetch(
     `${API_BASE_URL}/api/listings/businesses/${encodeURIComponent(

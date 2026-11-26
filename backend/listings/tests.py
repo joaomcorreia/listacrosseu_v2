@@ -8,6 +8,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from django.core import mail
+from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.contrib.auth import get_user_model
@@ -34,6 +35,13 @@ def grant_test_paid_entitlement(business):
     website["billing"] = {"paid_entitlement": {"status": "active", "provider": "test-provider", "reference": "test-payment-reference"}}
     business.premium_sidebar = {**(business.premium_sidebar or {}), "_website": website}
     business.save(update_fields=["premium_sidebar"])
+
+
+def valid_image_upload(name="fixture.png", image_format="PNG", size=(16, 12)):
+    image = BytesIO()
+    Image.new("RGB", size, "blue").save(image, format=image_format)
+    content_type = {"PNG": "image/png", "JPEG": "image/jpeg", "WEBP": "image/webp"}[image_format]
+    return SimpleUploadedFile(name, image.getvalue(), content_type=content_type)
 
 
 @override_settings(
@@ -289,6 +297,7 @@ class BusinessAdminVisibilityTests(TestCase):
 @override_settings(GENERATED_WEBSITES_ENABLED=True)
 class DashboardOwnershipTests(CommittedEmailTestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.country = Country.objects.create(name="France", code="FR", slug="fr")
         self.city = City.objects.create(country=self.country, name="Marseille", slug="marseille")
@@ -416,25 +425,30 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
         self.client.force_authenticate(pending_owner)
         response = self.client.get("/api/dashboard/businesses/")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["results"][0]["claim_status"], "pending")
+        self.assertEqual(response.data["results"], [])
 
-    def test_pending_claimant_can_save_private_claimed_draft(self):
+    def test_pending_claimant_cannot_access_shared_claimed_draft(self):
         pending_owner = get_user_model().objects.create_user(
             username="draft-owner@example.com", email="draft-owner@example.com", password="safe-password-123",
         )
-        BusinessClaimRequest.objects.create(
+        claim = BusinessClaimRequest.objects.create(
             listing=self.business, name="Pending Owner", email=pending_owner.email, business_name=self.business.name,
             business_address="1 Main Street", business_post_code="13001", status="pending",
+            private_draft={"description": "A private pending draft."},
         )
         self.client.force_authenticate(pending_owner)
         response = self.client.put(
             f"/api/dashboard/businesses/{self.business.id}/claimed-listing/draft/",
-            {"description": "A private pending draft."}, format="json",
+            {"description": "Attempted public mutation."}, format="json",
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.post(f"/api/dashboard/businesses/{self.business.id}/claimed-listing/publish/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/dashboard/businesses/{self.business.id}/content-translations/").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/dashboard/businesses/{self.business.id}/media-library/").status_code, 404)
         self.business.refresh_from_db()
-        self.assertEqual(self.business.premium_sidebar["_claimed_listing"]["draft"]["description"], "A private pending draft.")
-        self.assertIsNone(self.business.premium_sidebar["_claimed_listing"]["published"])
+        claim.refresh_from_db()
+        self.assertNotIn("_claimed_listing", self.business.premium_sidebar)
+        self.assertEqual(claim.private_draft["description"], "A private pending draft.")
 
     def test_claimed_listing_sections_persist_without_rewriting_legacy_description(self):
         legacy_description = "Legacy description " * 25
@@ -456,8 +470,9 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
         self.assertEqual(response.status_code, 200)
         self.business.refresh_from_db()
         self.assertEqual(self.business.description, legacy_description)
-        self.assertEqual(self.business.description_2, "What we offer in a concise format.")
-        self.assertEqual(self.business.section_3_title, "Why choose us")
+        self.assertEqual(self.business.description_2, "")
+        self.assertEqual(self.business.section_3_title, "")
+        self.assertEqual(response.data["claimed_listing_draft"]["description_2"], "What we offer in a concise format.")
         self.assertEqual(response.data["claimed_listing_draft"]["description_3"], "A clear reason to choose this business.")
 
     def test_optional_claimed_listing_section_limit_is_enforced(self):
@@ -493,7 +508,7 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
         self.client.force_authenticate(self.owner)
         uploaded = self.client.post(
             f"/api/dashboard/businesses/{self.business.id}/claimed-listing/about-image/",
-            {"image": SimpleUploadedFile("about.png", b"not-a-real-image", content_type="image/png")},
+            {"image": valid_image_upload("about.png")},
             format="multipart",
         )
         self.assertEqual(uploaded.status_code, 200)
@@ -509,7 +524,7 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
             f"/api/dashboard/businesses/{self.business.id}/claimed-listing/background/",
             {
                 "section": "faq",
-                "background": SimpleUploadedFile("faq-background.png", b"not-a-real-image", content_type="image/png"),
+                "background": valid_image_upload("faq-background.png"),
             },
             format="multipart",
         )
@@ -524,7 +539,7 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
         for section in ("about", "faq"):
             response = self.client.post(
                 f"/api/dashboard/businesses/{self.business.id}/claimed-listing/background/",
-                {"section": section, "background": SimpleUploadedFile(f"{section}.png", b"image-data", content_type="image/png")},
+                {"section": section, "background": valid_image_upload(f"{section}.png")},
                 format="multipart",
             )
             self.assertEqual(response.status_code, 200)
@@ -1229,6 +1244,7 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
 
 class ClaimVerificationTests(TransactionTestCase):
     def setUp(self):
+        cache.clear()
         country = Country.objects.create(name="Spain", code="ES", slug="es")
         city = City.objects.create(country=country, name="Valencia", slug="valencia")
         category = Category.objects.create(name="Cinemas", slug="cinemas")
@@ -1265,17 +1281,42 @@ class ClaimVerificationTests(TransactionTestCase):
             "business_address": "1 Test Street",
             "business_post_code": "1000",
             "password": "safe-password-123",
+            "draft": {"description": "Draft-only description"},
         }, format="json")
-        self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.data["claim_status"], "pending")
-        self.assertEqual(response.data["business_id"], self.business.id)
-        self.assertTrue(response.data["claim_token"])
-        self.assertEqual(BusinessClaimRequest.objects.filter(listing=self.business, email="local-claim@example.test", status="pending").count(), 1)
+        self.assertEqual(response.status_code, 202)
+        self.assertNotIn("claim_id", response.data)
+        self.assertNotIn("claim_token", response.data)
+        claim = BusinessClaimRequest.objects.get(listing=self.business, email="local-claim@example.test", status="pending")
+        self.assertFalse(claim.owner.has_usable_password())
+        self.assertEqual(claim.private_draft["description"], "Draft-only description")
         self.business.refresh_from_db()
         self.assertEqual(self.business.tier, "free")
+        self.assertNotIn("_claimed_listing", self.business.premium_sidebar)
         public = self.client.get(f"/api/listings/businesses/{self.business.slug}/")
         self.assertEqual(public.status_code, 200)
         self.assertFalse(public.data["claimed_listing_published"])
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_unverified_claim_category_change_is_private_until_publish(self):
+        alternate = Category.objects.create(name="Private proposed category", slug="private-proposed-category")
+        original_category_id = self.business.category_id
+        payload = {
+            "listing_id": self.business.id, "name": "Category owner", "email": "category-owner@example.test",
+            "business_name": self.business.name, "business_address": "1 Test Street", "business_post_code": "1000",
+            "password": "safe-password-123", "draft": {"description": "Private category draft", "category_id": alternate.id},
+        }
+        response = self.client.post("/api/claims", payload, format="json")
+        self.assertEqual(response.status_code, 202)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.category_id, original_category_id)
+        claim = BusinessClaimRequest.objects.get(listing=self.business, email="category-owner@example.test")
+        self.assertEqual(claim.private_draft["category_id"], alternate.id)
+        self.assertNotIn("_claimed_listing", self.business.premium_sidebar)
+        token = AccountVerificationToken.objects.get(user__email="category-owner@example.test")
+        self.assertEqual(self.client.get(f"/api/account/verify/?token={token.token}").status_code, 200)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.category_id, original_category_id)
+        self.assertEqual(self.business.premium_sidebar["_claimed_listing"]["draft"]["category_id"], alternate.id)
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_claim_multipart_media_and_string_services_seed_claimed_draft(self):
@@ -1297,14 +1338,8 @@ class ClaimVerificationTests(TransactionTestCase):
             "background": SimpleUploadedFile("background.jpg", b"background", content_type="image/jpeg"),
             "gallery": SimpleUploadedFile("gallery.png", b"gallery", content_type="image/png"),
         }, format="multipart")
-        self.assertEqual(response.status_code, 201)
-        self.business.refresh_from_db()
-        draft = self.business.premium_sidebar["_claimed_listing"]["draft"]
-        self.assertEqual([item["name"] for item in draft["services"]], ["Service one", "Service two"])
-        self.assertEqual(draft["languages"], ["en", "pt"])
-        self.assertTrue(draft["logo_url"])
-        self.assertTrue(draft["background_image"])
-        self.assertEqual(len(draft["gallery_images"]), 1)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(BusinessClaimRequest.objects.filter(listing=self.business).count(), 1)
 
     def test_verified_owner_blocks_second_claim(self):
         BusinessClaimRequest.objects.create(
@@ -1317,7 +1352,8 @@ class ClaimVerificationTests(TransactionTestCase):
             "business_name": self.business.name, "business_address": "1 Test Street", "business_post_code": "1000",
             "password": "safe-password-123",
         }, format="json")
-        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.status_code, 202)
+        self.assertNotIn("claim_status", response.data)
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", FRONTEND_SITE_URL="https://staging.listacross.eu")
     def test_claim_account_verification_associates_the_selected_business(self):
@@ -1325,11 +1361,14 @@ class ClaimVerificationTests(TransactionTestCase):
             "listing_id": self.business.id, "name": "Flow Owner", "email": "flow-owner@example.test",
             "business_name": self.business.name, "business_address": "1 Test Street", "business_post_code": "1000", "password": "safe-password-123",
         }, format="json")
-        self.assertEqual(started.status_code, 201)
+        self.assertEqual(started.status_code, 202)
         account_token = AccountVerificationToken.objects.get(user__email="flow-owner@example.test")
         verified = self.client.get(f"/api/account/verify/?token={account_token.token}")
         self.assertEqual(verified.status_code, 200)
         self.assertEqual(verified.data["business_id"], self.business.id)
+        owner = get_user_model().objects.get(email="flow-owner@example.test")
+        self.assertFalse(owner.has_usable_password())
+        self.assertEqual(self.client.post("/api/dashboard/password/", {"new_password": "safe-password-123", "confirm_password": "safe-password-123"}, format="json").status_code, 200)
         logged_in = self.client.post("/api/dashboard/auth/", {"email": "flow-owner@example.test", "password": "safe-password-123"}, format="json")
         self.assertEqual(logged_in.status_code, 200)
         self.assertEqual(self.client.get("/api/dashboard/businesses/").data["results"][0]["id"], self.business.id)
@@ -1337,6 +1376,7 @@ class ClaimVerificationTests(TransactionTestCase):
 
 class ClaimedListingFlowTests(TestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.country = Country.objects.create(name="Testland", code="TL", slug="testland")
         self.city = City.objects.create(country=self.country, name="Testville", slug="testville")
@@ -1437,7 +1477,7 @@ class ClaimedListingFlowTests(TestCase):
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", FRONTEND_SITE_URL="https://staging.listacross.eu")
     def test_draft_stays_private_until_publish_then_public_presentation_changes(self):
         started = self.client.post("/api/claims", self._claim_payload(), format="json")
-        self.assertEqual(started.status_code, 201)
+        self.assertEqual(started.status_code, 202)
         token = AccountVerificationToken.objects.get(user__email="claim-owner@example.test")
         self.assertEqual(self.client.get(f"/api/account/verify/?token={token.token}").status_code, 200)
         owner = get_user_model().objects.get(email="claim-owner@example.test")
@@ -1561,7 +1601,7 @@ class ClaimedListingFlowTests(TestCase):
     @override_settings(GENERATED_WEBSITES_ENABLED=False)
     def test_claimed_listing_publish_route_is_not_gated_by_generated_websites(self):
         started = self.client.post("/api/claims", self._claim_payload("publish-when-websites-disabled@example.test"), format="json")
-        self.assertEqual(started.status_code, 201)
+        self.assertEqual(started.status_code, 202)
         token = AccountVerificationToken.objects.get(user__email="publish-when-websites-disabled@example.test")
         self.assertEqual(self.client.get(f"/api/account/verify/?token={token.token}").status_code, 200)
         owner = get_user_model().objects.get(email="publish-when-websites-disabled@example.test")
@@ -1722,6 +1762,7 @@ class ClaimedListingFlowTests(TestCase):
 @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend", FRONTEND_SITE_URL="https://staging.listacross.eu")
 class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.country = Country.objects.create(name="Italy", code="IT", slug="it")
         self.city = City.objects.create(country=self.country, name="Rome", slug="rome")
@@ -1736,15 +1777,13 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
             "contact_email": "italian-flow@example.com", "business_type": "Italian restaurant",
         }
         created = self.client.post("/api/dashboard/create-business/", payload, format="json")
-        self.assertEqual(created.status_code, 201)
-        self.assertEqual(created.data["claim_status"], "pending")
-        self.assertEqual(created.data["account_state"], "verification_sent")
-        created_business = Business.objects.get(pk=created.data["id"])
+        self.assertEqual(created.status_code, 202)
+        self.assertEqual(created.data, {"account_state": "verification_pending", "email": payload["contact_email"]})
+        created_business = Business.objects.get(name=payload["name"])
         self.assertFalse(created_business.is_published)
         self.assertEqual(created_business.business_contact_email, payload["contact_email"])
         self.assertIn(self.client.get("/api/dashboard/businesses/").status_code, (401, 403))
 
-        self.assertTrue(created.data["account_created"])
         self.assertEqual(len(mail.outbox), 1)
         token = AccountVerificationToken.objects.get(user__email=payload["contact_email"])
 
@@ -1880,8 +1919,8 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
             "contact_email": user.email, "business_type": "Restaurant",
         }
         created = self.client.post("/api/dashboard/create-business/", payload, format="json")
-        self.assertEqual(created.status_code, 409)
-        self.assertEqual(created.data["code"], "ACCOUNT_SIGN_IN_REQUIRED")
+        self.assertEqual(created.status_code, 202)
+        self.assertEqual(created.data, {"account_state": "verification_pending", "email": user.email})
         self.assertEqual(get_user_model().objects.filter(email__iexact=user.email).count(), 1)
         self.assertFalse(AccountVerificationToken.objects.filter(user=user).exists())
         self.assertFalse(Business.objects.filter(name=payload["name"]).exists())
@@ -1901,9 +1940,8 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
             "description": "A fictional listing for an unverified account.",
             "contact_email": user.email,
         }, format="json")
-        self.assertEqual(response.status_code, 201)
-        self.assertFalse(response.data["account_created"])
-        self.assertEqual(response.data["account_state"], "verification_resent")
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(response.data, {"account_state": "verification_pending", "email": user.email})
         self.assertTrue(AccountVerificationToken.objects.filter(user=user, used_at__isnull=True).exists())
         self.assertEqual(mail.outbox[-1].to, [user.email])
         self.assertIn("confirm", mail.outbox[-1].subject.lower())
@@ -1947,7 +1985,7 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
         self.assertEqual(City.objects.filter(country=bulgaria, name="Kardzhali").count(), 1)
         dashboard = self.client.get("/api/dashboard/businesses/")
         self.assertEqual(dashboard.status_code, 200)
-        self.assertEqual(dashboard.data["results"][0]["city_name"], "Kardzhali")
+        self.assertEqual(dashboard.data["results"], [])
 
     def test_free_text_city_with_a_suggested_category_creates_a_pending_review_listing(self):
         bulgaria = Country.objects.create(name="Bulgaria", code="BG", slug="bulgaria")
@@ -1967,8 +2005,11 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
         self.assertEqual(response.status_code, 201, response.data)
         business = Business.objects.get(pk=response.data["id"])
         self.assertEqual(business.city.name, "Kardzhali")
-        self.assertEqual(business.category.name, "Gaming arcade")
+        self.assertIn(business.category.slug if business.category_id else None, {"uncategorized", None})
         self.assertEqual(business.onboarding_source_data["city_name"], "Kardzhali")
+        self.assertFalse(CategorySuggestion.objects.filter(listing=business).exists())
+        token = AccountVerificationToken.objects.get(claim__listing=business)
+        self.assertEqual(self.client.get(f"/api/account/verify/?token={token.token}").status_code, 200)
         self.assertEqual(CategorySuggestion.objects.get(listing=business).proposed_name, "Gaming arcade")
 
     def test_free_text_city_reuses_case_and_spacing_equivalent_city(self):
@@ -2121,6 +2162,7 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
 
 class CategorySuggestionFlowTests(CommittedEmailTestCase):
     def setUp(self):
+        cache.clear()
         self.client = APIClient()
         self.country = Country.objects.create(name="Fictional Category Country", code="ZZ", slug="fictional-category-country")
         self.city = City.objects.create(country=self.country, name="Fictional Category City", slug="fictional-category-city")
@@ -2167,11 +2209,18 @@ class CategorySuggestionFlowTests(CommittedEmailTestCase):
         }, format="json")
         self.assertEqual(created.status_code, 201)
         listing = Business.objects.get(pk=created.data["id"])
+        self.assertFalse(Category.objects.filter(slug="musical-instrument-repair").exists())
+        self.assertFalse(CategorySuggestion.objects.filter(listing=listing).exists())
+        self.assertIn(listing.category.slug if listing.category_id else None, {"uncategorized", None})
+        self.assertFalse(listing.is_published)
+        token = AccountVerificationToken.objects.get(claim__listing=listing)
+        self.assertEqual(self.client.get(f"/api/account/verify/?token={token.token}").status_code, 200)
         suggestion = CategorySuggestion.objects.get(listing=listing)
         self.assertEqual(suggestion.status, "pending")
-        self.assertEqual(listing.category.name, "Musical Instrument Repair")
+        listing.refresh_from_db()
+        self.assertIn(listing.category.slug if listing.category_id else None, {"uncategorized", None})
         self.assertFalse(listing.is_published)
-        self.assertIn("Musical Instrument Repair", Category.objects.values_list("name", flat=True))
+        self.assertNotIn("Musical Instrument Repair", Category.objects.values_list("name", flat=True))
 
         self._approve(suggestion, name="Musical Instrument Repair", slug="musical-instrument-repair")
         suggestion.refresh_from_db(); listing.refresh_from_db()
@@ -2202,10 +2251,15 @@ class CategorySuggestionFlowTests(CommittedEmailTestCase):
         }, format="json")
         self.assertEqual(response.status_code, 201)
         listing = Business.objects.get(pk=response.data["id"])
+        self.assertFalse(CategorySuggestion.objects.filter(listing=listing).exists())
+        self.assertIn(listing.category.slug if listing.category_id else None, {"uncategorized", None})
+        token = AccountVerificationToken.objects.get(claim__listing=listing)
+        self.assertEqual(self.client.get(f"/api/account/verify/?token={token.token}").status_code, 200)
         suggestion = CategorySuggestion.objects.get(listing=listing)
         self.assertEqual(suggestion.proposed_name, "Gaming")
         self.assertEqual(suggestion.status, "pending")
-        self.assertEqual(listing.category.name, "Gaming")
+        listing.refresh_from_db()
+        self.assertIn(listing.category.slug if listing.category_id else None, {"uncategorized", None})
         self.assertFalse(listing.is_published)
 
     def test_admin_can_approve_existing_category_or_reject_without_creating_category(self):

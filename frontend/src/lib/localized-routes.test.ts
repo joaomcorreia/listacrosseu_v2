@@ -1,7 +1,7 @@
 // @ts-expect-error Node's native TypeScript runner requires the source extension.
 import { internalPath, localizedAuthPath, localizedDataSourcesPath, localizedPath, reservedApplicationPath } from './localized-routes.ts';
 // @ts-expect-error Node's native TypeScript runner requires the source extension.
-import { canRenderBusinessLanguage, canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from './canonical-business-path.ts';
+import { canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from './canonical-business-path.ts';
 
 function assert(condition: boolean, message: string) {
   if (!condition) throw new Error(message);
@@ -29,9 +29,6 @@ const boundOfMusic = {
   site_languages: { primary: '', enabled: [], ready: [], legacy_language_unknown: true },
 };
 assert(matchesCanonicalBusinessPath(boundOfMusic, 'en', 'austria', 'linz', 'bound-of-music'), 'Bound of Music canonical route should match the public API identity');
-assert(canRenderBusinessLanguage(boundOfMusic, 'en'), 'Legacy Bound of Music English source page must remain reachable without a selected source language');
-assert(!canRenderBusinessLanguage(boundOfMusic, 'nl'), 'An unknown source language must not expose an unready Dutch translation');
-assert(canRenderBusinessLanguage({ claimed_listing_published: true, site_languages: { primary: 'en', enabled: ['en', 'nl'], ready: ['en', 'nl'] } }, 'nl'), 'A ready translated MicroSite language must remain available');
 
 for (const [lang, segment] of canonicalRoutes) {
   const pathname = `/${lang}/${segment}`;

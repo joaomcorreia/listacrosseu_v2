@@ -1,0 +1,391 @@
+from contextlib import nullcontext
+from copy import deepcopy
+from urllib.error import URLError
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from listings.models import (
+    Business,
+    BusinessClaimRequest,
+    BusinessTranslation,
+    BusinessTranslationRefresh,
+    Country,
+)
+from listings.services.business_translation import apply_overlay, enqueue, process_one, saved_snapshot
+from listings.services.translation_refresh import reserve_refresh
+from listings.services.translation_provider_budget import BudgetError
+
+
+@override_settings(
+    STAGING_NOINDEX=True,
+    MICROSITE_TRANSLATION_GENERATION_ENABLED=True,
+    MICROSITE_TRANSLATION_WORKER_ENABLED=True,
+    MICROSITE_TRANSLATION_CREDITS_ENABLED=False,
+)
+class PerFieldTranslationGenerationTests(TestCase):
+    def setUp(self):
+        throttle = patch(
+            "listings.api.business_translations.TranslationMutationThrottle.allow_request",
+            return_value=True,
+        )
+        throttle.start()
+        self.addCleanup(throttle.stop)
+        self.owner = get_user_model().objects.create_user("field-translation-owner")
+        self.source = {
+            "name": "Translation Fixture",
+            "source_content_language": "en",
+            "business_type": "Furniture removals",
+            "description": "We move homes safely across the region.",
+            "about_rich": "<p>We move <strong>homes</strong> safely across the region.</p>",
+            "section_1_title": "About our team",
+            "section_2_title": "What we do",
+            "description_2": "Careful local and international removals.",
+            "section_3_title": "Why choose us",
+            "description_3": "Experienced, careful and responsive.",
+            "services": [
+                {"id": "packing", "name": "Packing", "description": "Careful packing service."},
+            ],
+            "why_choose_items": [
+                {"id": "careful", "title": "Careful work", "description": "We protect every item."},
+            ],
+            "faq_items": [
+                {"id": "coverage", "question": "Where do you work?", "answer": "Across Belgium."},
+            ],
+        }
+        self.business = Business.objects.create(
+            name=self.source["name"],
+            country=Country.objects.create(name="Belgium"),
+            tier="claimed",
+            is_published=True,
+            premium_sidebar={
+                "_claimed_listing": {
+                    "draft": deepcopy(self.source),
+                    "published": deepcopy(self.source),
+                    "site_languages": {"primary": "en", "enabled": ["en", "nl"]},
+                },
+            },
+        )
+        BusinessClaimRequest.objects.create(
+            listing=self.business,
+            owner=self.owner,
+            name="Owner",
+            email="owner@example.invalid",
+            business_name=self.business.name,
+            business_address="Test address",
+            business_post_code="1000",
+            status="verified",
+        )
+        self.client = APIClient()
+        self.client.force_authenticate(self.owner)
+        self.url = f"/api/dashboard/businesses/{self.business.pk}/content-translations/"
+
+    def _review(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200, response.data)
+        return response.data
+
+    def _fields(self, review, language="nl"):
+        return {
+            field["key"]: field
+            for row in review["languages"]
+            if row["language"] == language
+            for field in row["fields"]
+        }
+
+    def _post(self, action, review, keys, operation=None):
+        return self.client.post(
+            self.url,
+            {
+                "action": action,
+                "language": "nl",
+                "field_keys": keys,
+                "operation_id": str(operation or uuid4()),
+                "revision": review["revision"],
+            },
+            format="json",
+        )
+
+    def _run_worker(self, provider):
+        with (
+            patch(
+                "listings.services.translation_provider_budget.platform_budget",
+                side_effect=lambda: nullcontext(),
+            ),
+            patch(
+                "listings.services.business_translation.generate_website_translation",
+                side_effect=provider,
+            ) as mocked,
+        ):
+            self.assertTrue(process_one(self.business.pk, v1_only=True))
+        return mocked
+
+    def test_bulk_generation_covers_supported_fields_and_keeps_results_private(self):
+        review = self._review()
+        fields = self._fields(review)
+        expected = {
+            '["business","type"]',
+            '["about","body"]',
+            '["about","rich"]',
+            '["about","title"]',
+            '["services","title"]',
+            '["services","body"]',
+            '["services","items","packing","title"]',
+            '["services","items","packing","body"]',
+            '["highlights","title"]',
+            '["highlights","body"]',
+            '["highlights","items","careful","title"]',
+            '["highlights","items","careful","body"]',
+            '["faq","items","coverage","title"]',
+            '["faq","items","coverage","body"]',
+        }
+        self.assertTrue(expected <= set(fields))
+        response = self._post("generate_missing", review, sorted(expected))
+        self.assertEqual(response.status_code, 200, response.data)
+
+        def provider(payload):
+            translated = {}
+            for key, value in payload["fields"].items():
+                translated[key] = (
+                    "<p><strong>NL</strong> Veilige inhoud</p><script>bad()</script>"
+                    if key == '["about","rich"]'
+                    else f"NL: {value}"
+                )
+            return translated
+
+        mocked = self._run_worker(provider)
+        self.assertEqual(set(mocked.call_args.args[0]["fields"]), expected)
+        completed = self._fields(self._review())
+        for key in expected:
+            self.assertEqual(completed[key]["status"], "generated")
+            self.assertTrue(completed[key]["value"])
+        self.assertNotIn("<script", completed['["about","rich"]']["value"])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+
+        job = BusinessTranslation.objects.get(business=self.business)
+        published = saved_snapshot(self.business, "published")
+        public_result = apply_overlay(published, job.state, "nl", channel="published")
+        self.assertEqual(public_result["description"], self.source["description"])
+        self.assertNotIn("published", job.state.get("channels", {}))
+
+    def test_owner_edits_are_never_bulk_generated_or_regenerated(self):
+        review = self._review()
+        key = '["about","body"]'
+        saved = self.client.post(
+            self.url,
+            {
+                "action": "edit",
+                "language": "nl",
+                "key": key,
+                "value": "Handmatige vertaling",
+                "revision": review["revision"],
+            },
+            format="json",
+        )
+        self.assertEqual(saved.status_code, 200, saved.data)
+        edited = self._review()
+        self.assertEqual(self._fields(edited)[key]["status"], "owner-edited")
+        rejected = self._post("regenerate", edited, [key])
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(self._fields(self._review())[key]["value"], "Handmatige vertaling")
+
+    def test_generated_field_can_be_explicitly_regenerated_and_request_is_idempotent(self):
+        key = '["about","body"]'
+        first_review = self._review()
+        operation = uuid4()
+        first = self._post("generate_missing", first_review, [key], operation)
+        duplicate = self._post("generate_missing", first_review, [key], operation)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(duplicate.status_code, 200, duplicate.data)
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+        self._run_worker(lambda payload: {key: "Eerste vertaling"})
+
+        generated = self._review()
+        self.assertEqual(self._fields(generated)[key]["status"], "generated")
+        regenerated = self._post("regenerate", generated, [key])
+        self.assertEqual(regenerated.status_code, 200, regenerated.data)
+        self._run_worker(lambda payload: {key: "Nieuwe vertaling"})
+        completed = self._fields(self._review())[key]
+        self.assertEqual(completed["status"], "generated")
+        self.assertEqual(completed["value"], "Nieuwe vertaling")
+
+    def test_individual_queue_reports_queued_then_generating_and_preserves_other_output(self):
+        about_key = '["about","body"]'
+        type_key = '["business","type"]'
+        first = self._post("generate_missing", self._review(), [about_key])
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(self._fields(self._review())[about_key]["queue_status"], "queued")
+
+        def translate_about(payload):
+            self.assertEqual(set(payload["fields"]), {about_key})
+            self.assertEqual(self._fields(self._review())[about_key]["queue_status"], "generating")
+            return {about_key: "About translation"}
+
+        self._run_worker(translate_about)
+        about_value = self._fields(self._review())[about_key]["value"]
+        self.assertEqual(self._fields(self._review())[about_key]["status"], "generated")
+
+        second = self._post("generate_missing", self._review(), [type_key])
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(self._fields(self._review())[type_key]["queue_status"], "queued")
+
+        def translate_type(payload):
+            self.assertEqual(set(payload["fields"]), {type_key})
+            self.assertEqual(self._fields(self._review())[type_key]["queue_status"], "generating")
+            return {type_key: "Type translation"}
+
+        self._run_worker(translate_type)
+        fields = self._fields(self._review())
+        self.assertEqual(fields[about_key]["value"], about_value)
+        self.assertEqual(fields[type_key]["status"], "generated")
+        self.assertIsNone(fields[type_key]["queue_status"])
+
+    def test_deferred_legacy_row_does_not_block_later_v1_work(self):
+        BusinessTranslation.objects.create(
+            business=self.business,
+            status="pending",
+            state={
+                "channels": {
+                    "draft": {"status": "done"},
+                    "published": {"status": "pending", "draft_only_deferred": True},
+                }
+            },
+        )
+        other = Business.objects.create(
+            name="Second fixture",
+            country=self.business.country,
+            tier="claimed",
+            premium_sidebar={"_claimed_listing": {
+                "draft": deepcopy(self.source),
+                "published": deepcopy(self.source),
+                "site_languages": {"primary": "en", "enabled": ["en", "nl"]},
+            }},
+        )
+        key = '["about","body"]'
+        with transaction.atomic():
+            enqueue(
+                other,
+                channel="draft",
+                targets=("nl",),
+                target_scope=("nl",),
+                field_scope=[key],
+                charge_credits=False,
+            )
+
+        with (
+            patch("listings.services.translation_provider_budget.platform_budget", side_effect=lambda: nullcontext()),
+            patch("listings.services.business_translation.generate_website_translation", return_value={key: "Nederlandse vertaling"}) as mocked,
+        ):
+            self.assertTrue(process_one(v1_only=True))
+        self.assertEqual(mocked.call_args.args[0]["fields"], {key: self.source["description"]})
+        self.assertEqual(BusinessTranslation.objects.get(business=other).state["channels"]["draft"]["status"], "done")
+
+    def test_provider_failure_becomes_retryable_and_retry_succeeds(self):
+        key = '["faq","items","coverage","body"]'
+        queued = self._post("generate_missing", self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        for _ in range(3):
+            self._run_worker(lambda payload: (_ for _ in ()).throw(URLError("mock failure")))
+        failed = self._review()
+        cell = self._fields(failed)[key]
+        self.assertEqual(cell["status"], "failed")
+        self.assertTrue(cell["retryable"])
+
+        retry = self._post("retry", failed, [key])
+        self.assertEqual(retry.status_code, 200, retry.data)
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
+        self._run_worker(lambda payload: {key: "In heel België."})
+        completed = self._fields(self._review())[key]
+        self.assertEqual(completed["status"], "generated")
+        self.assertEqual(completed["value"], "In heel België.")
+
+    def test_uncertain_provider_failure_refunds_refresh_and_keeps_operation_idempotent(self):
+        key = '["business","type"]'
+        operation = uuid4()
+        queued = self._post("generate_missing", self._review(), [key], operation)
+        self.assertEqual(queued.status_code, 200, queued.data)
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+
+        self._run_worker(lambda payload: (_ for _ in ()).throw(URLError("mock connection reset")))
+
+        job = BusinessTranslation.objects.get(business=self.business)
+        row = job.state["channels"]["draft"]
+        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["target_errors"]["nl"], "ProviderNetworkError")
+        self.assertNotIn("refresh_operation_key", row)
+        self.assertIn(str(operation), row["operation_keys"])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
+
+        duplicate = self._post("generate_missing", self._review(), [key], operation)
+        self.assertEqual(duplicate.status_code, 200, duplicate.data)
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
+
+    def test_budget_rejection_refunds_refresh_without_calling_provider(self):
+        key = '["business","type"]'
+        queued = self._post("generate_missing", self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+
+        with (
+            patch("listings.services.translation_provider_budget.platform_budget", side_effect=BudgetError("mock budget stop")),
+            patch("listings.services.business_translation.generate_website_translation") as provider,
+        ):
+            self.assertTrue(process_one(self.business.pk, v1_only=True))
+        provider.assert_not_called()
+        job = BusinessTranslation.objects.get(business=self.business)
+        row = job.state["channels"]["draft"]
+        self.assertEqual(row["status"], "held")
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
+        self.assertEqual(len(row["released_refresh_operations"]), 1)
+
+    def test_source_change_marks_generated_field_stale_and_targeted_refresh_updates_it(self):
+        key = '["about","body"]'
+        queued = self._post("generate_missing", self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        self._run_worker(lambda payload: {key: "Eerste vertaling"})
+
+        sidebar = deepcopy(self.business.premium_sidebar)
+        sidebar["_claimed_listing"]["draft"]["description"] = "Updated source description."
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=["premium_sidebar"])
+
+        stale = self._review()
+        stale_field = self._fields(stale)[key]
+        self.assertEqual(stale_field["status"], "stale")
+        self.assertEqual(stale_field["value"], "Eerste vertaling")
+
+        refreshed = self._post("translate", stale, [key])
+        self.assertEqual(refreshed.status_code, 200, refreshed.data)
+        self._run_worker(lambda payload: {key: "Bijgewerkte vertaling"})
+        completed = self._fields(self._review())[key]
+        self.assertEqual(completed["status"], "generated")
+        self.assertEqual(completed["value"], "Bijgewerkte vertaling")
+
+    def test_free_microsite_language_and_monthly_refresh_limits_are_enforced(self):
+        review = self._review()
+        enabled = self.client.post(
+            self.url,
+            {"action": "enable", "language": "pt", "revision": review["revision"]},
+            format="json",
+        )
+        self.assertEqual(enabled.status_code, 200, enabled.data)
+        current = self._review()
+        rejected_language = self.client.post(
+            self.url,
+            {"action": "enable", "language": "fr", "revision": current["revision"]},
+            format="json",
+        )
+        self.assertEqual(rejected_language.status_code, 400, rejected_language.data)
+
+        for _ in range(5):
+            reserve_refresh(self.business, str(uuid4()), self.owner.date_joined)
+        exhausted = self._post(
+            "generate_missing",
+            self._review(),
+            ['["about","body"]'],
+        )
+        self.assertEqual(exhausted.status_code, 429, exhausted.data)

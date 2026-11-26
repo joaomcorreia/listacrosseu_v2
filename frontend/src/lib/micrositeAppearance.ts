@@ -1,4 +1,10 @@
 export type PublishedMicrositeAppearance = {
+  available_to_businesses?: boolean;
+  heading_color?: string;
+  body_text_color?: string;
+  /** Legacy single color retained for older settings and owner overrides. */
+  text_color?: string;
+  border_width?: number;
   background_mode?: 'color' | 'image' | 'gradient';
   gradient_color_1?: string;
   gradient_color_2?: string;
@@ -54,7 +60,16 @@ export function resolvePublishedMicrositeAppearance(
   // must win over a legacy image when no newer image was selected.
   const resolvedImage = selectedImage || (hasSelectedColor ? '' : legacyPublishedImage) || (hasSelectedColor ? '' : platform.background_image) || (section === 'business' ? DEFAULT_CLAIMED_BUSINESS_BACKGROUND : '');
   return {
-    ...(selected.background_mode ? { background_mode: selected.background_mode, gradient_color_1: selected.gradient_color_1, gradient_color_2: selected.gradient_color_2, gradient_direction: selected.gradient_direction } : {}),
+    background_mode: selected.background_mode || (platform.background_mode
+      ? selectedImage ? 'image' : hasSelectedColor ? 'color' : legacyPublishedImage ? 'image' : platform.background_mode
+      : undefined),
+    gradient_color_1: selected.gradient_color_1 || platform.gradient_color_1,
+    gradient_color_2: selected.gradient_color_2 || platform.gradient_color_2,
+    gradient_direction: selected.gradient_direction || platform.gradient_direction,
+    border_width: selected.border_width ?? platform.border_width,
+    text_color: selected.text_color || platform.text_color,
+    heading_color: validColor(selected.heading_color, validColor(selected.text_color, validColor(platform.heading_color, validColor(platform.text_color, '#FFFFFF')))),
+    body_text_color: validColor(selected.body_text_color, validColor(selected.text_color, validColor(platform.body_text_color, validColor(platform.text_color, '#FFFFFF')))),
     background_image: resolvedImage,
     background_color: validColor(selected.background_color, validColor(platform.background_color, DEFAULT_CLAIMED_CONTACT_BACKGROUND_COLOR)),
     overlay_color: validColor(selected.overlay_color, validColor(platform.overlay_color, validColor(source.overlay_color, '#0F172A'))),

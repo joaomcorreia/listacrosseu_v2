@@ -1,0 +1,181 @@
+from copy import deepcopy
+from io import StringIO
+from unittest.mock import patch
+
+from django.core.management import call_command, CommandError
+from django.test import TestCase, override_settings
+
+from listings.models import Business, BusinessTranslation, Country
+from listings.services.business_translation import process_one
+
+
+class AutomaticTranslationWorkerTests(TestCase):
+    def setUp(self):
+        self.business = Business.objects.create(
+            name="Worker fixture", country=Country.objects.create(name="Worker country")
+        )
+        self.state = {
+            "channels": {
+                "draft": {
+                    "status": "pending",
+                    "active_targets": ["pt"],
+                    "active_field_scope": ['["about","body"]'],
+                    "attempts_by_language": {},
+                    "target_errors": {},
+                }
+            }
+        }
+        self.job = BusinessTranslation.objects.create(
+            business=self.business, state=deepcopy(self.state), status="pending"
+        )
+
+    def _run_settings(self):
+        return override_settings(
+            MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True,
+            MICROSITE_TRANSLATION_GENERATION_ENABLED=True,
+            MICROSITE_TRANSLATION_WORKER_ENABLED=True,
+            STAGING_NOINDEX=True,
+        )
+
+    @override_settings(MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=False)
+    @patch("listings.management.commands.run_microsite_translation_worker.process_one")
+    def test_worker_is_disabled_by_default(self, process_one):
+        with self.assertRaisesMessage(CommandError, "Automatic translation processing is disabled"):
+            call_command("run_microsite_translation_worker", stdout=StringIO())
+        process_one.assert_not_called()
+
+    @patch("listings.management.commands.run_microsite_translation_worker.time.sleep")
+    @patch("listings.management.commands.run_microsite_translation_worker.platform_budget_status")
+    @patch("listings.management.commands.run_microsite_translation_worker.suggestions_are_available", return_value=True)
+    @patch("listings.management.commands.run_microsite_translation_worker.process_one")
+    def test_worker_obeys_batch_cap_and_applies_retry_backoff(
+        self, process_one, _credential, budget, sleep
+    ):
+        budget.return_value = {"blocked": False, "remaining_requests": 2}
+
+        def fail_once_per_batch(*, v1_only):
+            self.assertTrue(v1_only)
+            job = BusinessTranslation.objects.get(pk=self.job.pk)
+            state = job.state
+            row = state["channels"]["draft"]
+            attempt = row.setdefault("attempts_by_language", {}).get("pt", 0) + 1
+            row["attempts_by_language"]["pt"] = attempt
+            row.setdefault("target_errors", {})["pt"] = "ProviderNetworkError"
+            job.state = state
+            job.save(update_fields=["state", "updated_at"])
+            return True
+
+        process_one.side_effect = fail_once_per_batch
+        with self._run_settings():
+            call_command(
+                "run_microsite_translation_worker",
+                max_jobs=2,
+                max_runtime_seconds=10,
+                poll_seconds=0.25,
+                idle_timeout_seconds=1,
+                stdout=StringIO(),
+            )
+
+        self.assertEqual(process_one.call_count, 2)
+        sleep.assert_called_once_with(5)
+
+    def test_batch_limit_is_hard_bounded(self):
+        with self._run_settings(), patch(
+            "listings.management.commands.run_microsite_translation_worker.suggestions_are_available",
+            return_value=True,
+        ), patch(
+            "listings.management.commands.run_microsite_translation_worker.platform_budget_status",
+            return_value={"blocked": False, "remaining_requests": 1},
+        ), patch(
+            "listings.management.commands.run_microsite_translation_worker.process_one",
+            return_value=True,
+        ) as process_one:
+            call_command(
+                "run_microsite_translation_worker",
+                max_jobs=1,
+                max_runtime_seconds=10,
+                poll_seconds=0.25,
+                idle_timeout_seconds=1,
+                stdout=StringIO(),
+            )
+        process_one.assert_called_once_with(v1_only=True)
+
+    def test_exhausted_provider_budget_stops_before_worker_call(self):
+        with self._run_settings(), patch(
+            "listings.management.commands.run_microsite_translation_worker.suggestions_are_available",
+            return_value=True,
+        ), patch(
+            "listings.management.commands.run_microsite_translation_worker.platform_budget_status",
+            return_value={"blocked": False, "remaining_requests": 0},
+        ), patch(
+            "listings.management.commands.run_microsite_translation_worker.process_one"
+        ) as process_one:
+            call_command(
+                "run_microsite_translation_worker",
+                max_jobs=1,
+                max_runtime_seconds=10,
+                poll_seconds=0.25,
+                idle_timeout_seconds=1,
+                stdout=StringIO(),
+            )
+        process_one.assert_not_called()
+
+    @override_settings(
+        STAGING_NOINDEX=False,
+        MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True,
+        MICROSITE_TRANSLATION_GENERATION_ENABLED=True,
+        MICROSITE_TRANSLATION_WORKER_ENABLED=True,
+        MICROSITE_TRANSLATION_PRODUCTION_WORKER_AUTHORIZED=False,
+    )
+    @patch("listings.management.commands.run_microsite_translation_worker.process_one")
+    def test_production_worker_requires_its_separate_authorization(self, process_one):
+        with self.assertRaisesMessage(CommandError, "explicit production authorization"):
+            call_command("run_microsite_translation_worker", stdout=StringIO())
+        process_one.assert_not_called()
+
+    @override_settings(
+        STAGING_NOINDEX=False,
+        MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True,
+        MICROSITE_TRANSLATION_GENERATION_ENABLED=True,
+        MICROSITE_TRANSLATION_WORKER_ENABLED=True,
+        MICROSITE_TRANSLATION_PRODUCTION_WORKER_AUTHORIZED=True,
+    )
+    @patch("listings.management.commands.run_microsite_translation_worker.time.sleep")
+    @patch("listings.management.commands.run_microsite_translation_worker.platform_budget_status")
+    @patch("listings.management.commands.run_microsite_translation_worker.suggestions_are_available", return_value=True)
+    @patch("listings.management.commands.run_microsite_translation_worker.process_one", return_value=True)
+    def test_authorized_production_worker_uses_production_budget(
+        self, process_one, _credential, budget, _sleep
+    ):
+        budget.return_value = {"blocked": False, "remaining_requests": 1}
+        with patch(
+            "listings.management.commands.run_microsite_translation_worker._next_worker_candidate",
+            return_value={"pk": self.job.pk, "state": {"channels": {}}},
+        ), patch.object(BusinessTranslation.objects, "only") as only_mock:
+            only_mock.return_value.get.return_value.state = {"channels": {}}
+            call_command(
+                "run_microsite_translation_worker",
+                max_jobs=1,
+                max_runtime_seconds=10,
+                poll_seconds=0.25,
+                idle_timeout_seconds=1,
+                stdout=StringIO(),
+            )
+        budget.assert_called_once_with("production")
+        process_one.assert_called_once_with(v1_only=True)
+
+    def test_production_budget_defaults_to_zero(self):
+        from django.conf import settings
+        self.assertEqual(settings.TRANSLATION_PLATFORM_BUDGETS["production"]["max_requests"], 0)
+        self.assertEqual(settings.TRANSLATION_PLATFORM_BUDGETS["production"]["max_cost_usd"], "0.00")
+
+    @override_settings(
+        STAGING_NOINDEX=False,
+        MICROSITE_TRANSLATION_WORKER_ENABLED=True,
+        MICROSITE_TRANSLATION_PRODUCTION_WORKER_AUTHORIZED=False,
+    )
+    def test_service_layer_fails_closed_without_production_authorization(self):
+        self.assertFalse(process_one(business_id=self.business.pk, v1_only=True))
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.status, "pending")
+

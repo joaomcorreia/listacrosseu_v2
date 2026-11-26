@@ -150,9 +150,113 @@ class ListAcrossEUSocialSettings(models.Model):
         return "ListAcrossEU social networks"
 
 
+class BusinessPublicationSettings(models.Model):
+    """Private Operations controls for new business submissions and notices."""
+
+    manual_approval_required = models.BooleanField(default=False)
+    notify_new_account = models.BooleanField(default=False)
+    notify_business_submission = models.BooleanField(default=False)
+    notify_suspicious_registration = models.BooleanField(default=False)
+    admin_recipient = models.EmailField(blank=True, default="")
+    updated_by = models.ForeignKey(
+        "auth.User", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="business_publication_settings_updates",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Business publication settings"
+        verbose_name_plural = "Business publication settings"
+
+
+class BusinessSubmissionReview(models.Model):
+    """Approval requirement and staff decision for one new-business claim."""
+
+    STATUS_CHOICES = (
+        ("pending", "Pending approval"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+        ("not_required", "Approval not required"),
+    )
+
+    claim = models.OneToOneField(
+        "BusinessClaimRequest", on_delete=models.CASCADE,
+        related_name="submission_review",
+    )
+    requires_approval = models.BooleanField(default=False)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="not_required", db_index=True)
+    reviewed_by = models.ForeignKey(
+        "auth.User", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="business_submission_reviews",
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=500, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class BusinessApprovalAudit(models.Model):
+    actor = models.ForeignKey(
+        "auth.User", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="business_approval_audits",
+    )
+    claim = models.ForeignKey(
+        "BusinessClaimRequest", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="approval_audits",
+    )
+    action = models.CharField(max_length=40)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+
+class OperationsNotificationDelivery(models.Model):
+    EVENT_CHOICES = (
+        ("account_registration", "Account registration"),
+        ("business_submission", "Business submission"),
+        ("suspicious_registration", "Registration requiring review"),
+    )
+    STATUS_CHOICES = (
+        ("queued", "Queued"),
+        ("sending", "Sending"),
+        ("sent", "Sent"),
+        ("failed", "Failed"),
+    )
+
+    idempotency_key = models.CharField(max_length=180, unique=True)
+    event_type = models.CharField(max_length=32, choices=EVENT_CHOICES)
+    recipient = models.EmailField()
+    claim = models.ForeignKey(
+        "BusinessClaimRequest", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="admin_notifications",
+    )
+    user = models.ForeignKey(
+        "auth.User", null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="admin_notifications",
+    )
+    status = models.CharField(max_length=8, choices=STATUS_CHOICES, default="queued")
+    error_type = models.CharField(max_length=100, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+
 class MicrositeSectionDefault(models.Model):
     """Platform appearance defaults inherited by claimed microsite sections."""
 
+    background_mode = models.CharField(max_length=12, blank=True, null=True)
+    gradient_color_1 = models.CharField(max_length=7, blank=True, null=True)
+    gradient_color_2 = models.CharField(max_length=7, blank=True, null=True)
+    gradient_direction = models.CharField(max_length=20, blank=True, null=True)
+    border_width = models.PositiveSmallIntegerField(blank=True, null=True)
+    text_color = models.CharField(max_length=7, blank=True, null=True)
+    heading_color = models.CharField(max_length=7, blank=True, null=True)
+    body_text_color = models.CharField(max_length=7, blank=True, null=True)
+    available_to_businesses = models.BooleanField(default=True)
     section_key = models.CharField(max_length=40, unique=True)
     background_image = models.CharField(max_length=500, blank=True)
     background_color = models.CharField(max_length=7, blank=True)
@@ -163,6 +267,16 @@ class MicrositeSectionDefault(models.Model):
 
     class Meta:
         ordering = ["section_key"]
+
+
+class MicrositePageOrderSettings(models.Model):
+    """Global ordering for registered MicroSite pages."""
+
+    page_order = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "MicroSite page order settings"
 
     def __str__(self):
         return f"Microsite default: {self.section_key}"
@@ -589,6 +703,7 @@ class BusinessClaimRequest(models.Model):
         default="pending",
     )
     verified_at = models.DateTimeField(null=True, blank=True)
+    private_draft = models.JSONField(default=dict, blank=True)
     
     # Tracking
     created_at = models.DateTimeField(auto_now_add=True)
@@ -642,6 +757,8 @@ class RegistrationGuard(models.Model):
     """Serialize submissions and throttle recovery without storing addresses."""
     email_key = models.CharField(max_length=64, primary_key=True)
     resend_requested_at = models.DateTimeField(null=True, blank=True)
+    rate_window_started_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    rate_count = models.PositiveIntegerField(default=0)
 
 
 class ClaimWelcomeDelivery(models.Model):
@@ -816,3 +933,83 @@ class TranslationProviderRequest(models.Model):
     error_code = models.CharField(max_length=80, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     completed_at = models.DateTimeField(null=True)
+
+
+class StaffMFAState(models.Model):
+    """Per-staff MFA activation and session invalidation version."""
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="staff_mfa_state",
+    )
+    enabled = models.BooleanField(default=False)
+    security_version = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class StaffTOTPDevice(models.Model):
+    """One encrypted, independently enrolled staff authenticator device."""
+    state = models.ForeignKey(
+        StaffMFAState,
+        on_delete=models.CASCADE,
+        related_name="devices",
+    )
+    device_name = models.CharField(max_length=80, blank=True, default="")
+    secret_ciphertext = models.BinaryField(blank=True, null=True)
+    encryption_key_version = models.PositiveSmallIntegerField(blank=True, null=True)
+    confirmed = models.BooleanField(default=False)
+    last_accepted_counter = models.BigIntegerField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(secret_ciphertext__isnull=True, encryption_key_version__isnull=True)
+                    | Q(secret_ciphertext__isnull=False, encryption_key_version__isnull=False)
+                ),
+                name="staff_mfa_ciphertext_version_pair",
+            ),
+        ]
+
+
+class StaffMFARecoveryCode(models.Model):
+    """One-way recovery-code hash; consumption is a conditional atomic update."""
+    state = models.ForeignKey(
+        StaffMFAState,
+        on_delete=models.CASCADE,
+        related_name="recovery_codes",
+    )
+    code_hash = models.CharField(max_length=128)
+    created_at = models.DateTimeField(auto_now_add=True)
+    used_at = models.DateTimeField(blank=True, null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=("state", "used_at"), name="staff_mfa_recovery_used_idx")]
+
+
+class StaffMFARecoveryEvent(models.Model):
+    """Secret-free audit record for a local staff MFA recovery operation."""
+    ACTION_CHOICES = (("emergency_reset", "Emergency MFA reset"),)
+    REASON_CHOICES = (
+        ("lost_devices", "Lost all authenticator devices"),
+        ("lost_recovery_codes", "Lost all recovery codes"),
+        ("suspected_compromise", "Suspected authenticator compromise"),
+    )
+
+    target_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="staff_mfa_recovery_events",
+    )
+    target_username = models.CharField(max_length=150)
+    operator_os_user = models.CharField(max_length=150)
+    action = models.CharField(max_length=32, choices=ACTION_CHOICES)
+    reason_code = models.CharField(max_length=32, choices=REASON_CHOICES)
+    security_version_before = models.PositiveIntegerField()
+    security_version_after = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]

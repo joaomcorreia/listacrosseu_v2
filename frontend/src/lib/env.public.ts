@@ -1,3 +1,5 @@
+import { resolveBackendUrl } from "@/lib/backend-url";
+
 const isDevelopment = process.env.NODE_ENV !== "production";
 
 function normalizeBaseUrl(value: string): string {
@@ -27,7 +29,7 @@ export const PUBLIC_SITE_URL = requirePublicEnv(
 const CONFIGURED_API_BASE_URL = requirePublicEnv(
   process.env.NEXT_PUBLIC_API_BASE_URL,
   "NEXT_PUBLIC_API_BASE_URL",
-  "http://127.0.0.1:8000",
+  resolveBackendUrl(),
 );
 
 // Cross-origin public applications, such as Generated Website subdomains,
@@ -58,18 +60,22 @@ export const PUBLIC_CLAIM_CTA_ENABLED =
     ? process.env.NEXT_PUBLIC_ENABLE_PUBLIC_CLAIM_CTA === "1"
     : process.env.NODE_ENV !== "production";
 
+const featureFlagEnabled = (value: string | undefined) =>
+  value === "1" || value === "true";
+
 export const GENERATED_WEBSITES_ENABLED =
-  process.env.NEXT_PUBLIC_GENERATED_WEBSITES_ENABLED !== undefined
-    ? process.env.NEXT_PUBLIC_GENERATED_WEBSITES_ENABLED === "1" || process.env.NEXT_PUBLIC_GENERATED_WEBSITES_ENABLED === "true"
-    : false;
+  process.env.NODE_ENV === "production"
+    ? featureFlagEnabled(process.env.NEXT_PUBLIC_PRODUCTION_GENERATED_WEBSITES_ENABLED)
+    : featureFlagEnabled(process.env.NEXT_PUBLIC_GENERATED_WEBSITES_ENABLED);
 
 // The generator remains available to the application and existing drafts, but
 // customer dashboard access is deliberately disabled for the v2 release.
 // Keep this as a separate gate so the feature can be re-enabled for v3 without
 // removing the generator implementation or data.
 export const CUSTOMER_GENERATED_WEBSITES_ENABLED =
-  process.env.NEXT_PUBLIC_CUSTOMER_GENERATED_WEBSITES_ENABLED === "1" ||
-  process.env.NEXT_PUBLIC_CUSTOMER_GENERATED_WEBSITES_ENABLED === "true";
+  process.env.NODE_ENV === "production"
+    ? featureFlagEnabled(process.env.NEXT_PUBLIC_PRODUCTION_CUSTOMER_GENERATED_WEBSITES_ENABLED)
+    : featureFlagEnabled(process.env.NEXT_PUBLIC_CUSTOMER_GENERATED_WEBSITES_ENABLED);
 
 export const GOOGLE_SITE_VERIFICATION =
   process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim() || "";

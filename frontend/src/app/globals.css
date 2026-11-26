@@ -18,6 +18,15 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+.microsite-video-carousel {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.microsite-video-carousel::-webkit-scrollbar {
+  display: none;
+}
+
 .generated-template-preview-image {
   transform: translateY(0);
 }

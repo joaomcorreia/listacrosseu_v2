@@ -25,7 +25,6 @@ export default function WebsiteEditor({ initial, initialRevision, loadError, tra
   const [drawer,setDrawer]=useState('');
   const [settingsOpen,setSettingsOpen]=useState(false);
   const [hintDismissed,setHintDismissed]=useState(true);
-  useEffect(()=>{if(window.innerWidth<600)setWidth(390);else if(window.innerWidth<1000)setWidth(768);setHintDismissed(localStorage.getItem('ge-editor-hint-dismissed')==='1');const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){setDrawer('');setSettingsOpen(false);}};window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[]);
   const [publication, setPublication] = useState(initialPublication);
   const [site, setSite] = useState(initial);
   const [revision, setRevision] = useState(initialRevision);
@@ -34,6 +33,7 @@ export default function WebsiteEditor({ initial, initialRevision, loadError, tra
   const [selected, setSelected] = useState('hero');
   const [target, setTarget] = useState<TextTarget>({ sectionId: 'hero', field: 'title' });
   const [width, setWidth] = useState(1280);
+  useEffect(()=>{if(window.innerWidth<600)setWidth(390);else if(window.innerWidth<1000)setWidth(768);setHintDismissed(localStorage.getItem('ge-editor-hint-dismissed')==='1');const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'){setDrawer('');setSettingsOpen(false);}};window.addEventListener('keydown',escape);return()=>window.removeEventListener('keydown',escape);},[]);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);

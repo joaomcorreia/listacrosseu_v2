@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
+import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
 
 async function loadPublishedWebsite(slug: string) {
-  const backend = (process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_BASE_URL || 'http://127.0.0.1:8020').replace(/\/+$/, '');
-  const response = await fetch(`${backend}/api/listings/generated-websites/${encodeURIComponent(slug)}/`, { cache: 'no-store' }).catch(() => null);
+  const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/generated-websites/${encodeURIComponent(slug)}/`, { cache: 'no-store' }).catch(() => null);
   if (!response?.ok) return null;
   return response.json().catch(() => null);
 }

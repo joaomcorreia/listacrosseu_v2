@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { PUBLIC_API_BASE_URL } from "@/lib/env.public";
 import { djangoMutationFetch } from "@/lib/django-mutation";
+import ImageUploadButton from "@/components/ImageUploadButton";
 
 type CountryMedia = { id: number; name: string; code?: string; image_url?: string | null };
 
@@ -48,7 +49,7 @@ export default function CountryMediaManager() {
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {countries.map((country) => <article key={country.id} className="rounded-lg border border-slate-200 p-3"><div className="mb-3 flex h-28 items-center justify-center overflow-hidden rounded bg-slate-100">{country.image_url ? ( // eslint-disable-next-line @next/next/no-img-element
         <img src={country.image_url} alt={`${country.name} current`} className="h-full w-full object-cover" />
-      ) : <span className="text-4xl text-slate-400" aria-hidden="true">🌍</span>}</div><div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold text-slate-900">{country.name}</h3><p className="text-xs text-slate-500">{country.code || ""}</p></div><label className="cursor-pointer rounded border border-slate-300 px-2 py-1 text-xs font-semibold hover:bg-slate-50">{country.image_url ? "Replace image" : "Upload image"}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy === country.id} onChange={(event) => { void upload(country, event.target.files?.[0]); event.currentTarget.value = ""; }} /></label></div>{country.image_url && <button type="button" disabled={busy === country.id} onClick={() => { void remove(country); }} className="mt-3 text-xs font-semibold text-red-700 hover:underline disabled:opacity-50">Remove image</button>}</article>)}
+      ) : <span className="text-4xl text-slate-400" aria-hidden="true">🌍</span>}</div><div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-semibold text-slate-900">{country.name}</h3><p className="text-xs text-slate-500">{country.code || ""}</p></div><ImageUploadButton label={`${country.name} flag`} hasImage={Boolean(country.image_url)} disabled={busy === country.id} accept="image/jpeg,image/png,image/webp" onFile={(file) => void upload(country, file)} /></div>{country.image_url && <button type="button" disabled={busy === country.id} onClick={() => { void remove(country); }} className="mt-3 text-xs font-semibold text-red-700 hover:underline disabled:opacity-50">Remove image</button>}</article>)}
     </div>
   </section>;
 }

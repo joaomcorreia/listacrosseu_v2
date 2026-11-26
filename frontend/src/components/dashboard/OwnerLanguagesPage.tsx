@@ -29,7 +29,7 @@ export default function OwnerLanguagesPage({ business, lang, csrfToken, onSource
       <p className="break-words text-sm font-bold text-blue-800">{business.name}</p>
       <h1 className="text-2xl font-black">MicroSite translations</h1>
       <p className="mt-2 text-sm text-slate-700">Manage the original language and up to two additional languages. Save translations manually, then publish from the MicroSite editor.</p>
-      <a className="inline-flex min-h-11 items-center font-bold text-blue-800 underline" href={`/${lang}/dashboard?business=${business.id}&section=claimed-listing`}>Back to MicroSite editor</a>
+      <a className="inline-flex min-h-11 items-center font-bold text-blue-800 underline" href={`/${lang}/dashboard?business=${business.id}&section=edit-microsite`}>Back to MicroSite editor</a>
     </header>
     <ContentTranslationControls view="page" businessId={business.id} sourceLanguage={business.source_content_language || 'auto'}
       uiLang={lang} dirty={false} refreshKey={0} csrfToken={csrfToken}

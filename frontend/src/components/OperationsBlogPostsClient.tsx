@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { OperationsNavigation } from '@/components/OperationsAreaClient';
 import { djangoMutationFetch } from '@/lib/django-mutation';
 import { PUBLIC_API_BASE_URL } from '@/lib/env.public';
+import ImageUploadButton from '@/components/ImageUploadButton';
 
 type Post = { id: number; title: string; slug: string; hero_image_url: string; thumbnail_url: string };
 type Page = { count: number; next: string | null; previous: string | null; results: Post[] };
@@ -59,9 +60,7 @@ function PostImageCard({ post, lang, onSaved }: { post: Post; lang: string; onSa
     </div>
     <h2 className="text-lg font-bold">{post.title}</h2>
     <p className="mb-3 break-all text-xs text-slate-500">#{post.id} · {post.slug}</p>
-    <label className="block text-sm font-semibold">{post.hero_image_url ? 'Replace Image' : 'Upload Image'}
-      <input aria-label={`${post.hero_image_url ? 'Replace' : 'Upload'} image for ${post.title}`} type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} className="mt-2 block w-full text-sm" onChange={(event) => { select(event.target.files?.[0]); event.target.value = ''; }} />
-    </label>
+    <ImageUploadButton label={post.title} hasImage={Boolean(post.hero_image_url)} disabled={busy} selectedFileName={file?.name} onFile={select} />
     {file && <div className="mt-3 flex gap-3"><button disabled={busy} onClick={() => void save()} className="rounded bg-blue-700 px-3 py-2 font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save Image'}</button><button disabled={busy} onClick={() => setFile(null)} className="text-sm underline">Cancel</button></div>}
     {post.hero_image_url && !file && <button disabled={busy} onClick={() => { if (window.confirm(`Remove the featured image from “${post.title}”? The post will be kept.`)) void save(true); }} className="mt-3 text-sm font-semibold text-red-700 underline disabled:opacity-50">Remove Image</button>}
     {message && <p role="status" className="mt-3 text-sm text-green-700">{message}</p>}

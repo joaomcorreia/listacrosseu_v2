@@ -6,6 +6,7 @@ import { normalizeLang, SUPPORTED_LANGS } from "@/lib/lang";
 import { useTranslations } from "@/i18n/translations";
 import { debugWarn } from "@/lib/debug";
 import { resolveBlogDetailTargetUrl } from "@/lib/blogRouting";
+import { resolveCanonicalLocalizedUrl } from "@/lib/canonical-url-resolver";
 import { switchLocalizedPath } from "@/lib/localized-routes";
 import { getLanguageFlagUrl } from "@/lib/flag-assets";
 
@@ -17,18 +18,12 @@ type LanguageSelectorProps = {
   className?: string;
   buttonClassName?: string;
   menuClassName?: string;
-  microsite?: boolean;
-  micrositeLanguages?: string[];
-  micrositeLanguagePaths?: Record<string, string>;
 };
 
 export default function LanguageSelector({
   className = "",
   buttonClassName = "",
   menuClassName = "",
-  microsite = false,
-  micrositeLanguages = [],
-  micrositeLanguagePaths = {},
 }: LanguageSelectorProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -41,11 +36,6 @@ export default function LanguageSelector({
   const t = useTranslations(current);
 
   async function changeLang(lang: string) {
-    if (microsite) {
-      const target = micrositeLanguagePaths[lang];
-      if (target && micrositeLanguages.includes(lang)) router.push(target);
-      return;
-    }
     const newSegments = [...segments];
 
     const isBlogDetail = newSegments.length >= 3 && newSegments[1] === "blog";
@@ -62,65 +52,19 @@ export default function LanguageSelector({
         debugWarn("Unable to read blog post id for language switch.", storageError);
       }
 
-      const targetUrl = await resolveBlogDetailTargetUrl({
-        currentLang: current,
-        currentSlug,
-        targetLang: lang,
-        storedId: currentId,
-      });
-      router.push(targetUrl);
+      const targetUrl = await resolveBlogDetailTargetUrl({ currentLang: current, currentSlug, targetLang: lang, storedId: currentId });
+      router.push(`${targetUrl}${window.location.search}${window.location.hash}`);
       return;
     }
 
-    // Location-first pages need identity-based translation: the target locale
-    // may use a different country/city slug, so never translate these segments
-    // by string manipulation alone.
-    if (newSegments.length >= 2 && !["categories", "categorias", "categorieen", "kategorien"].includes(newSegments[2] || "")) {
-      try {
-        const [countryResponse, cityResponse] = await Promise.all([
-          fetch(`/api/listings/countries/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" }),
-          fetch(`/api/listings/cities/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" }),
-        ]);
-        if (countryResponse.ok && cityResponse.ok) {
-          const countries = await countryResponse.json() as Array<{ id: number; slug?: string; localized_slug?: string }>;
-          const cities = await cityResponse.json() as Array<{ country?: { id?: number }; slug?: string; localized_slug?: string }>;
-          const country = countries.find((item) => item.slug === newSegments[1] || item.localized_slug === newSegments[1]);
-          if (country) {
-            const city = newSegments[2]
-              ? cities.find((item) => item.country?.id === country.id && (item.slug === newSegments[2] || item.localized_slug === newSegments[2]))
-              : null;
-            if (!city) {
-              router.push(`/${normalizeLang(lang)}/${country.localized_slug || country.slug}`);
-              return;
-            }
-            router.push(`/${normalizeLang(lang)}/${country.localized_slug || country.slug}/${city.localized_slug || city.slug}`);
-            return;
-          }
-        }
-      } catch (error) {
-        debugWarn("Unable to resolve localized location URL.", error);
-      }
+    try {
+      const targetPath = await resolveCanonicalLocalizedUrl(pathname, lang);
+      router.push(`${targetPath}${window.location.search}${window.location.hash}`);
+    } catch (error) {
+      debugWarn("Unable to resolve the canonical route for the selected language.", error);
+      const fallback = switchLocalizedPath(pathname, lang);
+      router.push(`${fallback}${window.location.search}${window.location.hash}`);
     }
-
-    const isCityPage = newSegments.length >= 3 && ["cities", "cidades", "steden", "villes", "staedte", "ciudades"].includes(newSegments[1]);
-    if (isCityPage) {
-      const citySlug = newSegments.slice(2).join("/");
-      try {
-        const response = await fetch(`/api/listings/cities/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" });
-        if (response.ok) {
-          const cities = await response.json() as Array<{ slug?: string; localized_slug?: string }>;
-          const city = cities.find((item) => item.slug === citySlug || item.localized_slug === citySlug);
-          if (city) {
-            router.push(`/${normalizeLang(lang)}/${["en", "pt", "nl", "fr", "de", "es"].includes(normalizeLang(lang)) ? ({ en: "cities", pt: "cidades", nl: "steden", fr: "villes", de: "staedte", es: "ciudades" } as Record<string, string>)[normalizeLang(lang)] : "cities"}/${city.localized_slug || city.slug}`);
-            return;
-          }
-        }
-      } catch (error) {
-        debugWarn("Unable to resolve localized city URL.", error);
-      }
-    }
-
-    router.push(switchLocalizedPath(pathname, lang));
   }
 
   const currentLabel = t.language.options[current] || current.toUpperCase();
@@ -149,10 +93,10 @@ export default function LanguageSelector({
 
       {open && (
         <div
-          className={`absolute right-0 mt-2 w-44 rounded-md border border-slate-200 bg-white shadow-lg z-50 ${menuClassName}`}
+          className={`absolute right-0 z-[70] mt-2 w-44 rounded-md border border-slate-200 bg-white shadow-lg ${menuClassName}`}
           role="listbox"
         >
-          {SUPPORTED_LANGS.filter((code) => !microsite || micrositeLanguages.includes(code)).map((code) => {
+          {SUPPORTED_LANGS.map((code) => {
             const label = t.language.options[code] || code.toUpperCase();
             const flag = FLAG_MAP[code] || FLAG_MAP.en;
             return (

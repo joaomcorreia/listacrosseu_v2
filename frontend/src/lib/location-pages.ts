@@ -1,13 +1,13 @@
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
-import { localizedCityCategoryPath, localizedCityPath, localizedCountryCategoryPath, localizedCountryPath } from "@/lib/localized-routes";
+import { canonicalLocalizedLocationPath, matchesLocalizedRouteValue, comparableRouteValue } from "@/lib/localized-routes";
+import { normalizeLang } from "@/lib/lang";
 
 function comparable(value: string): string {
-  return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return comparableRouteValue(value);
 }
 
 export function matchesLocalizedValue(value: string, candidates: Array<string | undefined | null>): boolean {
-  const target = comparable(value);
-  return candidates.some((candidate) => candidate && comparable(candidate) === target);
+  return matchesLocalizedRouteValue(value, candidates);
 }
 
 export function matchesCategoryValue(value: string, candidates: Array<string | undefined | null>): boolean {
@@ -53,22 +53,46 @@ async function fetchList<T>(path: string): Promise<T[]> {
   return response.json() as Promise<T[]>;
 }
 
+const ROUTE_LANGUAGES = ["en", "pt", "de", "nl", "fr", "es"];
+
+async function findAcrossLocalizedLists<T extends { id: number }>(
+  lang: string,
+  load: (language: string) => Promise<T[]>,
+  matches: (item: T) => boolean,
+): Promise<T | null> {
+  const preferred = await load(normalizeLang(lang));
+  const direct = preferred.find(matches);
+  if (direct) return direct;
+  const remaining = ROUTE_LANGUAGES.filter((language) => language !== normalizeLang(lang));
+  const lists = await Promise.all(remaining.map(load));
+  const match = lists.flat().find(matches);
+  if (!match) return null;
+  return preferred.find((item) => item.id === match.id) || match;
+}
+
 export async function findCountry(value: string, lang: string): Promise<LocationCountry | null> {
-  const countries = await fetchList<LocationCountry>(`/api/listings/countries/?lang=${encodeURIComponent(lang)}`);
-  return countries.find((item) => matchesLocalizedValue(value, [item.slug, item.localized_slug, item.name, item.localized_name, item.code])) || null;
+  return findAcrossLocalizedLists(
+    lang,
+    (language) => fetchList<LocationCountry>(`/api/listings/countries/?lang=${encodeURIComponent(language)}`),
+    (item) => matchesLocalizedValue(value, [item.slug, item.localized_slug, item.name, item.localized_name, item.code]),
+  );
 }
 
 export async function findCity(value: string, lang: string, country?: LocationCountry | null): Promise<LocationCity | null> {
-  const cities = await fetchList<LocationCity>(`/api/listings/cities/?lang=${encodeURIComponent(lang)}`);
-  return cities.find((item) =>
-    matchesLocalizedValue(value, [item.slug, item.localized_slug, item.name, item.localized_name]) &&
-    (!country || item.country?.id === country.id || item.country?.slug === country.slug),
-  ) || null;
+  return findAcrossLocalizedLists(
+    lang,
+    (language) => fetchList<LocationCity>(`/api/listings/cities/?${new URLSearchParams({ lang: language, ...(country ? { country: country.code || country.slug } : {}) })}`),
+    (item) => matchesLocalizedValue(value, [item.slug, item.localized_slug, item.name, item.localized_name]) &&
+      (!country || item.country?.id === country.id || item.country?.slug === country.slug),
+  );
 }
 
 export async function findCategory(value: string, lang: string): Promise<LocationCategory | null> {
-  const categories = await fetchList<LocationCategory>(`/api/listings/categories/?lang=${encodeURIComponent(lang)}`);
-  return categories.find((item) => matchesCategoryValue(value, [item.slug, item.localized_slug, item.name, item.localized_name])) || null;
+  return findAcrossLocalizedLists(
+    lang,
+    (language) => fetchList<LocationCategory>(`/api/listings/categories/?lang=${encodeURIComponent(language)}`),
+    (item) => matchesCategoryValue(value, [item.slug, item.localized_slug, item.name, item.localized_name]),
+  );
 }
 
 const CITY_CATEGORY_ALIAS_CONNECTORS: Record<string, string[]> = {
@@ -140,34 +164,56 @@ export async function localizedLocationAlternates(location: Awaited<ReturnType<t
   if (!location) return {};
   const languages = ["en", "pt", "nl", "fr", "de", "es"];
   const entries = await Promise.all(languages.map(async (language) => {
-    const country = (await fetchList<LocationCountry>(`/api/listings/countries/?lang=${language}`)).find((item) => item.id === location.country.id);
+    const [countryList, cityList, categoryList] = await Promise.all([
+      fetchList<LocationCountry>(`/api/listings/countries/?lang=${language}`),
+      location.kind === "city" || location.kind === "city-category"
+        ? fetchList<LocationCity>(`/api/listings/cities/?${new URLSearchParams({ lang: language, country: location.country.code || location.country.slug })}`)
+        : Promise.resolve([] as LocationCity[]),
+      location.kind === "country-category" || location.kind === "city-category"
+        ? fetchList<LocationCategory>(`/api/listings/categories/?lang=${language}`)
+        : Promise.resolve([] as LocationCategory[]),
+    ]);
+    const country = countryList.find((item) => item.id === location.country.id);
     if (!country) return null;
     const countrySlug = country.localized_slug || country.slug;
-    if (location.kind === "country") return [language, localizedCountryPath(language, countrySlug)] as const;
     const city = (location.kind === "city" || location.kind === "city-category")
-      ? (await fetchList<LocationCity>(`/api/listings/cities/?lang=${language}`)).find((item) => item.id === location.city.id)
+      ? cityList.find((item) => item.id === location.city.id)
       : null;
     const category = (location.kind === "country-category" || location.kind === "city-category")
-      ? (await fetchList<LocationCategory>(`/api/listings/categories/?lang=${language}`)).find((item) => item.id === location.category.id)
+      ? categoryList.find((item) => item.id === location.category.id)
       : null;
-    if (location.kind === "city" && city) return [language, localizedCityPath(language, countrySlug, city.localized_slug || city.slug)] as const;
-    if (location.kind === "country-category" && category) return [language, localizedResolvedCategoryPath(language, countrySlug, category)] as const;
-    if (location.kind === "city-category" && city && category) return [language, localizedResolvedCityCategoryPath(language, countrySlug, city.localized_slug || city.slug, category)] as const;
-    return null;
+    if ((location.kind === "city" || location.kind === "city-category") && !city) return null;
+    if ((location.kind === "country-category" || location.kind === "city-category") && !category) return null;
+    const categorySlug = category ? (language === "en" ? category.slug : category.localized_slug || category.slug) : undefined;
+    const parentCategorySlug = category?.parent_id
+      ? (language === "en" ? category.parent_slug || undefined : category.parent_localized_slug || category.parent_slug || undefined)
+      : undefined;
+    const path = canonicalLocalizedLocationPath(language, {
+      countrySlug,
+      citySlug: city ? city.localized_slug || city.slug : undefined,
+      categorySlug,
+      parentCategorySlug,
+    });
+    return [language, path] as const;
   }));
   return Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => Boolean(entry)));
 }
 
 export function localizedResolvedCategoryPath(lang: string, countrySlug: string, category: LocationCategory) {
   const canonicalSlug = lang === "en" ? category.slug : (category.localized_slug || category.slug);
-  return category.parent_id
-    ? localizedCountryCategoryPath(lang, countrySlug, category.parent_localized_slug || category.parent_slug || "", canonicalSlug)
-    : localizedCountryCategoryPath(lang, countrySlug, canonicalSlug);
+  return canonicalLocalizedLocationPath(lang, {
+    countrySlug,
+    categorySlug: canonicalSlug,
+    parentCategorySlug: category.parent_id ? (category.parent_localized_slug || category.parent_slug || "") : undefined,
+  });
 }
 
 export function localizedResolvedCityCategoryPath(lang: string, countrySlug: string, citySlug: string, category: LocationCategory) {
   const canonicalSlug = lang === "en" ? category.slug : (category.localized_slug || category.slug);
-  return category.parent_id
-    ? localizedCityCategoryPath(lang, countrySlug, citySlug, category.parent_localized_slug || category.parent_slug || "", canonicalSlug)
-    : localizedCityCategoryPath(lang, countrySlug, citySlug, canonicalSlug);
+  return canonicalLocalizedLocationPath(lang, {
+    countrySlug,
+    citySlug,
+    categorySlug: canonicalSlug,
+    parentCategorySlug: category.parent_id ? (category.parent_localized_slug || category.parent_slug || "") : undefined,
+  });
 }

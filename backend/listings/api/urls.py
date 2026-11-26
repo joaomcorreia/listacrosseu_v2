@@ -4,6 +4,7 @@ from .business_media import DashboardBusinessMediaLibraryView
 from listings.card_media import card_media
 from .homepage import HomepageCardsView, HomepageDiscoveryView
 from .business_translations import BusinessTranslationsView, BusinessTranslationCreditsView
+from .staff_mfa import StaffMFAEnrollmentView, StaffMFAChallengeView, StaffMFARecoveryVerificationView
 
 from .views import (
     BusinessDetail,
@@ -70,9 +71,13 @@ from .generated_engine_ai import GeneratedEngineSuggestionView, GeneratedEngineT
 from .generated_engine_creation import GeneratedEngineCreationView
 from .generated_engine_publication import GeneratedEnginePublicationView, GeneratedEnginePublishedView
 from .operations import OperationsCountryMediaView, OperationsOverviewView, SocialNetworksView, OperationsMicrositeDefaultsView, OperationsUncategorizedView
+from .operations_approvals import OperationsBusinessApprovalQueueView, OperationsBusinessPublicationSettingsView
 
 
 urlpatterns = [
+    path("security/mfa/enroll/", StaffMFAEnrollmentView.as_view(), name="staff-mfa-enroll"),
+    path("security/mfa/challenge/", StaffMFAChallengeView.as_view(), name="staff-mfa-challenge"),
+    path("security/mfa/recovery/verify/", StaffMFARecoveryVerificationView.as_view(), name="staff-mfa-recovery-verify"),
     path("dashboard/businesses/<int:business_id>/content-translations/", BusinessTranslationsView.as_view(), name="business-content-translations"),
     path("dashboard/businesses/<int:business_id>/media-library/", DashboardBusinessMediaLibraryView.as_view(), name="dashboard-business-media-library"),
     path("dashboard/businesses/<int:business_id>/translation-credits/", BusinessTranslationCreditsView.as_view(), name="business-translation-credits"),
@@ -90,6 +95,8 @@ urlpatterns = [
     path("operations/countries/media/", OperationsCountryMediaView.as_view(), name="operations-country-media"),
     path("operations/countries/<int:country_id>/media/", OperationsCountryMediaView.as_view(), name="operations-country-media-detail"),
     path("operations/microsite-defaults/", OperationsMicrositeDefaultsView.as_view(), name="operations-microsite-defaults"),
+    path("operations/business-publication-settings/", OperationsBusinessPublicationSettingsView.as_view(), name="operations-business-publication-settings"),
+    path("operations/business-approvals/", OperationsBusinessApprovalQueueView.as_view(), name="operations-business-approvals"),
     path("dashboard/auth/", DashboardAuthView.as_view(), name="dashboard-auth"),
     path("account/verify/", AccountVerificationView.as_view(), name="account-verify"),
     path("account/resend-verification/", AccountVerificationResendView.as_view(), name="account-resend-verification"),

@@ -70,6 +70,8 @@ SCALARS = {
 }
 COLLECTIONS = {
     'services': ('services', {'name': 'title', 'description': 'body'}),
+    'products': ('products', {'name': 'title', 'description': 'body'}),
+    'microsite_services': ('services', {'name': 'title', 'description': 'body'}),
     'why_choose_items': ('highlights', {'title': 'title', 'description': 'body'}),
     'faq_items': ('faq', {'question': 'title', 'answer': 'body'}),
     'microsite_videos': ('videos', {'title': 'title', 'description': 'body'}),
@@ -364,6 +366,27 @@ def _job_status(state):
         'failed' if any(row['status'] == 'failed' for row in rows) else 'done')
 
 
+def _next_worker_candidate(business_id=None, *, v1_only=False):
+    """Skip fresh leases and legacy/deferred rows a V1 worker cannot claim."""
+    query = BusinessTranslation.objects.filter(
+        Q(status='pending') | Q(status='running', updated_at__lt=timezone.now()-LEASE)
+    )
+    if business_id is not None:
+        query = query.filter(business_id=business_id)
+    now = timezone.now()
+    for item in query.order_by('updated_at', 'pk').values(
+            'pk', 'business_id', 'status', 'updated_at', 'state').iterator(chunk_size=100):
+        if item['status'] == 'running' and item['updated_at'] > now - LEASE:
+            continue
+        channels = (item['state'] or {}).get('channels') or {}
+        if any(channel.get('status') == 'pending'
+               and not channel.get('draft_only_deferred')
+               and (not v1_only or bool(channel.get('active_targets')))
+               for channel in channels.values()):
+            return item
+    return None
+
+
 def _hold_source_language_conflict(row):
     """Pause V1 work without spending credits while owner language evidence conflicts."""
     from .translation_credits import release_job
@@ -380,8 +403,9 @@ def _hold_source_language_conflict(row):
 
 @transaction.atomic
 def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_TARGETS, owner_targets=None,
-            retry=False, retry_language=None, promote_draft_owner_edits=False, target_scope=None,
-            field_scope=None, credit_registered_at=None, credit_operation_key=None, charge_credits=True, queue_work=True):
+            retry=False, retry_language=None, regenerate=False, promote_draft_owner_edits=False, target_scope=None,
+            field_scope=None, credit_registered_at=None, credit_operation_key=None, refresh_operation_key=None,
+            charge_credits=True, queue_work=True):
     """Queue persisted content only. owner_targets maps language -> canonical fields.
 
     An explicit retry resets exhausted budgets. Repeated identical saves do not.
@@ -397,11 +421,14 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
     if not set(targets) <= set(PUBLIC_TARGETS):
         raise ValueError('Unsupported public target language.')
     if retry_language is not None and (not retry or retry_language not in PUBLIC_TARGETS):
-        raise ValueError('Choose a supported language to retry.')
+        if not regenerate or retry_language not in PUBLIC_TARGETS:
+            raise ValueError('Choose a supported language to retry or regenerate.')
     source = extract_source(snapshot, source_language)
     scoped_fields = None if field_scope is None else tuple(dict.fromkeys(field_scope))
     if scoped_fields is not None and (not scoped_fields or not set(scoped_fields) <= set(source['fields'])):
         raise ValueError('Choose one or more existing translation fields.')
+    if regenerate and (scoped_fields is None or retry_language is None):
+        raise ValueError('Choose generated fields and a target language to regenerate.')
     job, _ = BusinessTranslation.objects.select_for_update().get_or_create(business=business)
     state = deepcopy(job.state)
     channels = state.setdefault('channels', {})
@@ -439,7 +466,7 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
     row = {**source, 'language_override': normalize_language(source_language), 'targets': {},
            'attempts': 0, 'attempts_by_language': {}, 'target_errors': {},
            'batches': 0, 'error': '', 'status': 'pending'} if changed else deepcopy(old)
-    if retry:
+    if retry or regenerate:
         row.update(attempts=0, batches=0, error='')
         if retry_language:
             row.setdefault('attempts_by_language', {}).pop(retry_language, None)
@@ -475,6 +502,11 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
                 previous.setdefault('source_language', old['source_language'])
             if previous.get('status') == 'owner-edited':
                 cells[key] = previous
+            elif (regenerate and lang == retry_language and key in scoped_fields
+                  and previous.get('status') == 'generated'):
+                # Explicit regeneration may replace only machine output. Owner
+                # edits are handled above and remain immutable to generation.
+                cells[key] = {**previous, 'status': 'stale'}
             elif (not changed and previous.get('status') == 'failed'
                   and (not retry or retry_language is not None and lang != retry_language)):
                 cells[key] = previous
@@ -532,7 +564,7 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
     if not queue_work:
         row['active_field_scope'] = []
         row['status'] = _row_status(row)
-    if (not changed and not retry and old.get('status') == 'failed'
+    if (not changed and not retry and not regenerate and old.get('status') == 'failed'
             and row.get('active_targets') == old.get('active_targets') and _pending(row)):
         # A repeated identical save is not an implicit retry of failed cells.
         row['status'] = 'failed'
@@ -541,16 +573,20 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
     existing = channels.get(channel, {})
     marker = existing.get('rollout')
     row.pop('rollout', None)
-    if marker and existing.get('hash') == source['hash'] and not owner_targets and not retry:
+    if marker and existing.get('hash') == source['hash'] and not owner_targets and not retry and not regenerate:
         row['rollout'] = deepcopy(marker)
         if existing.get('status') == 'held':
             row['status'] = 'held'
-    if credit_operation_key:
-        operation = str(credit_operation_key)
+    for operation_key in (credit_operation_key, refresh_operation_key):
+        if not operation_key:
+            continue
+        operation = str(operation_key)
         operations = [value for value in row.get('operation_keys', []) if isinstance(value, str)]
         if operation not in operations:
             operations.append(operation)
         row['operation_keys'] = operations[-20:]
+    if refresh_operation_key:
+        row['refresh_operation_key'] = str(refresh_operation_key)
     conflict = source_language_conflict(business) if channel == 'draft' else None
     if conflict:
         _hold_source_language_conflict(row)
@@ -679,11 +715,12 @@ def process_one(business_id=None, *, v1_only=False):
     from django.conf import settings
     if not getattr(settings, "MICROSITE_TRANSLATION_WORKER_ENABLED", False):
         return False
+    if settings.STAGING_NOINDEX is not True and not getattr(
+        settings, "MICROSITE_TRANSLATION_PRODUCTION_WORKER_AUTHORIZED", False
+    ):
+        return False
     """One leased provider batch, bounded even when workers crash repeatedly."""
-    query = BusinessTranslation.objects.filter(Q(status='pending') | Q(status='running', updated_at__lt=timezone.now()-LEASE))
-    if business_id is not None:
-        query = query.filter(business_id=business_id)
-    candidate = query.order_by('updated_at', 'pk').values('pk', 'business_id').first()
+    candidate = _next_worker_candidate(business_id, v1_only=v1_only)
     if not candidate:
         return False
     with transaction.atomic():
@@ -763,6 +800,12 @@ def process_one(business_id=None, *, v1_only=False):
         token = uuid.uuid4().hex
         state['token'] = token
         state['active_channel'] = channel
+        if language:
+            state['active_language'] = language
+            state['active_field_keys'] = list(fields)
+        else:
+            state.pop('active_language', None)
+            state.pop('active_field_keys', None)
         row['attempts'] += 1
         row['batches'] += 1
         if language:
@@ -800,9 +843,10 @@ def process_one(business_id=None, *, v1_only=False):
             error = 'ProviderNetworkError'
         else:
             error = type(exc).__name__
-        logger.warning('business_translation_provider_failure business_id=%s channel=%s language=%s units=%s error=%s retryable=%s',
+        diagnostic = getattr(exc, 'diagnostic_code', '')
+        logger.warning('business_translation_provider_failure business_id=%s channel=%s language=%s units=%s error=%s diagnostic=%s retryable=%s',
                        business_id or candidate['business_id'], channel, language,
-                       ','.join(sorted({json.loads(key)[0] for key in fields})), error,
+                       ','.join(sorted({json.loads(key)[0] for key in fields})), error, diagnostic,
                        error in ('ProviderHTTP429', 'ProviderNetworkError', 'TimeoutError', 'URLError'))
     with transaction.atomic():
         business = Business.objects.select_for_update().get(pk=candidate['business_id'])
@@ -886,6 +930,17 @@ def process_one(business_id=None, *, v1_only=False):
                            ','.join(sorted({json.loads(key)[0] for key in fields})), failure,
                            row['attempts_by_language'][language],
                            failure in ('ProviderHTTP429', 'ProviderNetworkError', 'TimeoutError', 'URLError'))
+        refresh_operation = row.get('refresh_operation_key')
+        if refresh_operation and accepted:
+            row.pop('refresh_operation_key', None)
+        elif refresh_operation and (error or language):
+            from .translation_refresh import release_refresh
+            release_refresh(business, refresh_operation)
+            row.pop('refresh_operation_key', None)
+            released = [value for value in row.get('released_refresh_operations', []) if isinstance(value, str)]
+            if refresh_operation not in released:
+                released.append(refresh_operation)
+            row['released_refresh_operations'] = released[-20:]
         row['error'] = row.get('error', '') if row['status'] == 'failed' else (error if not language else '')
         if budget_failed or marker and marker.get('action') == 'detect-only':
             row['status'] = 'held'
@@ -910,6 +965,8 @@ def process_one(business_id=None, *, v1_only=False):
                 row.get('credit_reservations_by_target', {}).pop(language, None)
                 row.get('credit_fields_by_target', {}).pop(language, None)
         state['token'] = ''
+        state.pop('active_language', None)
+        state.pop('active_field_keys', None)
         if marker:
             from .translation_rollout import record_changes
             state = record_changes(marker['run_id'], business.pk, before_state, state)

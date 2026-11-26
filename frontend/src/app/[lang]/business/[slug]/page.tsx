@@ -10,8 +10,7 @@ import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
 import type { BusinessDetail } from '@/lib/api';
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import { getBusinessCanonicalPath } from "@/lib/businessUrls";
-import { canRenderBusinessLanguage, canonicalBusinessRedirectTarget } from "@/lib/canonical-business-path";
-import { getReadyBusinessLanguagePaths } from "@/lib/ready-business-language-paths";
+import { canonicalBusinessRedirectTarget } from "@/lib/canonical-business-path";
 import { fetchBusinessDiscovery } from '@/lib/business-discovery';
 import { localizedCountryPath, localizedCityPath } from '@/lib/localized-routes';
 import { businessHreflangLanguages } from '@/lib/business-seo';
@@ -61,19 +60,11 @@ export default async function BusinessDetailPage({
     notFound();
   }
 
-  if (!canRenderBusinessLanguage(business, lang)) {
-    const sourceLanguage = business.site_languages?.primary;
-    const sourcePath = sourceLanguage && business.localized_paths?.[sourceLanguage];
-    if (sourcePath?.startsWith(`/${sourceLanguage}/`)) permanentRedirect(sourcePath);
-    notFound();
-  }
-
   const canonicalPath = getBusinessCanonicalPath(business, lang);
   const redirectTarget = canonicalBusinessRedirectTarget(`/${lang}/business/${slug}`, canonicalPath);
   if (redirectTarget) permanentRedirect(redirectTarget);
 
   const discovery = await fetchBusinessDiscovery(business, lang);
-  const micrositeLanguagePaths = await getReadyBusinessLanguagePaths(business);
 
   const baseUrl = PUBLIC_SITE_URL;
   const breadcrumbs = [
@@ -107,8 +98,7 @@ export default async function BusinessDetailPage({
       <TopHeader />
       <Layout withTopHeader
         microsite={Boolean(business.claimed_listing_published)}
-        micrositeLanguages={business.site_languages?.ready || []}
-        micrositeLanguagePaths={micrositeLanguagePaths}>
+      >
         <BusinessDetailPageClient business={business} lang={lang} discovery={discovery} />
       </Layout>
     </>

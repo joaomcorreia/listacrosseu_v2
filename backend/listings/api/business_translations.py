@@ -152,6 +152,17 @@ def review_payload(business, registered_at=None):
     # captured an explicit target scope. Do not present such a row as queued
     # work that the V1 worker can actually claim.
     explicit_active_targets = row.get('active_targets')
+    draft_is_running = bool(
+        matches and job and job.status == 'running'
+        and state.get('active_channel') == 'draft'
+        and job.updated_at > timezone.now() - LEASE
+    )
+    draft_is_queued = bool(
+        matches and job and job.status in ('pending', 'running')
+        and row.get('status') == 'pending' and not row.get('draft_only_deferred')
+    )
+    active_language = state.get('active_language') if draft_is_running else None
+    active_field_keys = set(state.get('active_field_keys') or []) if draft_is_running else set()
     queue_eligible = not bool(
         matches and job and job.status == 'pending' and config.get('locked')
         and (not isinstance(explicit_active_targets, list)
@@ -183,6 +194,13 @@ def review_payload(business, registered_at=None):
                 'key': key, 'source': value,
                 'value': row.get('targets', {}).get(language, {}).get(key, {}).get('value', '') if matches else '',
                 'status': status['targets'].get(language, {}).get(key, 'missing'),
+                'queue_status': ('generating' if draft_is_running and active_language == language
+                                 and key in active_field_keys else 'queued')
+                    if (draft_is_queued and language in active_targets
+                        and (row.get('active_field_scope') is None
+                             or key in row.get('active_field_scope', []))
+                        and status['targets'].get(language, {}).get(key, 'missing') in ('missing', 'stale'))
+                    else None,
                 'retryable': retryable_translation_error(row.get('target_errors', {}).get(language, '')),
             } for key, value in source['fields'].items()],
         } for language in PUBLIC_TARGETS if language != status['source_language']],
@@ -260,11 +278,11 @@ class BusinessTranslationsView(APIView):
         from .dashboard import _claimed_business_for_private_editing
         owned = _claimed_business_for_private_editing(request, business_id)
         action = request.data.get('action') if isinstance(request.data, dict) else None
-        if action in ('refresh', 'retry', 'translate', 'generate_missing') and not getattr(
+        if action in ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate') and not getattr(
                 settings, 'MICROSITE_TRANSLATION_GENERATION_ENABLED', False):
             return Response({'detail': 'MicroSite translation generation is disabled.'}, status=503)
         lock = refresh_request_lock(owned.pk) if action in (
-            'refresh', 'retry', 'translate', 'generate_missing', 'confirm_source_language') else nullcontext()
+            'refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'confirm_source_language') else nullcontext()
         with lock:
             return self._post_owned(request, owned.pk)
 
@@ -273,19 +291,19 @@ class BusinessTranslationsView(APIView):
         from .dashboard import _claimed_business_for_private_editing
         payload = request.data
         action = payload.get('action') if isinstance(payload, dict) else None
-        if connection.vendor == 'sqlite' and action in ('refresh', 'retry', 'translate', 'generate_missing', 'confirm_source_language'):
+        if connection.vendor == 'sqlite' and action in ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'confirm_source_language'):
             # SQLite ignores SELECT FOR UPDATE. Acquire its writer reservation
             # before any reads in this transaction; this no-op update changes
             # no business data and serializes quota decisions in file databases.
             Business.objects.filter(pk=business_id).update(slug=F('slug'))
         owned = _claimed_business_for_private_editing(request, business_id)
         business = Business.objects.select_for_update().get(pk=owned.pk)
-        actions = ('refresh', 'retry', 'translate', 'generate_missing', 'edit', 'enable', 'disable', 'replace_language', 'confirm_source_language', 'set_source_language')
+        actions = ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'edit', 'enable', 'disable', 'replace_language', 'confirm_source_language', 'set_source_language')
         if not isinstance(payload, dict) or payload.get('action') not in actions:
             return Response({'detail': 'Choose a supported translation action.'}, status=400)
         current = review_payload(business, request.user.date_joined)
         operation_key = None
-        if payload['action'] in ('refresh', 'retry', 'translate', 'generate_missing'):
+        if payload['action'] in ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate'):
             try:
                 operation_key = _refresh_operation_key(payload, business)
             except ValueError as error:
@@ -446,7 +464,7 @@ class BusinessTranslationsView(APIView):
                 business.save(update_fields=['premium_sidebar'])
                 if payload['action'] == 'disable':
                     enqueue(business, channel='draft', targets=())
-            elif payload['action'] in ('refresh', 'retry', 'translate'):
+            elif payload['action'] in ('refresh', 'retry', 'translate', 'regenerate'):
                 if current['source_language_conflict']:
                     return Response({**current, 'detail': 'Review the existing source text and confirm its language before translating.'}, status=409)
                 config = current['site_languages']
@@ -454,9 +472,9 @@ class BusinessTranslationsView(APIView):
                 if payload['action'] == 'translate' and (language not in PUBLIC_TARGETS
                         or language == config['primary'] or language not in config['enabled']):
                     return Response({'detail': 'Choose an enabled secondary language to translate.'}, status=400)
-                if payload['action'] == 'retry' and payload.get('language') and (not language
+                if payload['action'] in ('retry', 'regenerate') and (not language
                         or language == config['primary'] or language not in config['enabled']):
-                    return Response({'detail': 'Choose an enabled secondary language to retry.'}, status=400)
+                    return Response({'detail': 'Choose an enabled secondary language to retry or regenerate.'}, status=400)
                 targets = (language,) if language else tuple(
                     item for item in config['enabled'] if item != config['primary'] and item in PUBLIC_TARGETS)
                 if not targets:
@@ -472,8 +490,9 @@ class BusinessTranslationsView(APIView):
                             or len(set(requested_fields)) != len(requested_fields)):
                         return Response({'detail': 'Choose one or more fields for the selected language.'}, status=400)
                     current_fields = {field['key']: field for field in by_language.get(language, [])}
-                    allowed_statuses = {'missing'} if payload['action'] == 'generate_missing' else (
-                        {'failed'} if payload['action'] == 'retry' else {'missing', 'stale'})
+                    allowed_statuses = ({'failed'} if payload['action'] == 'retry' else
+                                        {'generated'} if payload['action'] == 'regenerate' else
+                                        {'missing', 'stale'})
                     scoped = []
                     for key in requested_fields:
                         field = current_fields.get(key)
@@ -492,7 +511,10 @@ class BusinessTranslationsView(APIView):
                     any(field['status'] == 'failed'
                         for field in actionable[target]) for target in targets)
                 if not changed and not failed_retry:
-                    return Response(current)
+                    if payload['action'] != 'regenerate' or not any(
+                            any(field['status'] == 'generated' for field in actionable[target])
+                            for target in targets):
+                        return Response(current)
                 job = BusinessTranslation.objects.filter(business=business).first()
                 draft_row = (job.state.get('channels', {}).get('draft', {}) if job else {})
                 if draft_row.get('rollout'):
@@ -517,7 +539,9 @@ class BusinessTranslationsView(APIView):
                         return Response(current)
                     updated = enqueue(
                         business, channel='draft', targets=targets, target_scope=targets,
-                        retry=failed_retry, retry_language=language if failed_retry and language else None,
+                        retry=failed_retry,
+                        retry_language=language if (failed_retry or payload['action'] == 'regenerate') else None,
+                        regenerate=payload['action'] == 'regenerate',
                         field_scope=field_scope,
                         credit_registered_at=request.user.date_joined,
                         credit_operation_key=operation_key,
@@ -540,8 +564,11 @@ class BusinessTranslationsView(APIView):
                     if not created:
                         return Response(review_payload(business, request.user.date_joined))
                     enqueue(business, channel='draft', targets=targets, target_scope=targets,
-                            retry=failed_retry, retry_language=language if failed_retry and language else None,
+                            retry=failed_retry,
+                            retry_language=language if (failed_retry or payload['action'] == 'regenerate') else None,
+                            regenerate=payload['action'] == 'regenerate',
                             field_scope=field_scope,
+                            refresh_operation_key=operation_key,
                             charge_credits=business.tier not in FREE_MICROSITE_TIERS)
             elif payload['action'] == 'generate_missing':
                 if current['source_language_conflict']:
@@ -602,7 +629,8 @@ class BusinessTranslationsView(APIView):
                     if not created:
                         return Response(review_payload(business, request.user.date_joined))
                     enqueue(business, channel='draft', targets=(language,), target_scope=(language,),
-                            field_scope=missing_fields, charge_credits=False)
+                            field_scope=missing_fields, refresh_operation_key=operation_key,
+                            charge_credits=False)
                 else:
                     updated = enqueue(
                         business, channel='draft', targets=(language,), target_scope=(language,),

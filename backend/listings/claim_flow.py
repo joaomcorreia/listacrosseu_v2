@@ -5,6 +5,8 @@ from django.conf import settings
 from listings.email_delivery import email_url, send_mail
 from django.db import transaction
 from django.utils import timezone
+from listings.models import CategorySuggestion
+from listings.microsite_defaults import normalize_page_order
 
 
 DEFAULT_VISIBILITY = {
@@ -64,6 +66,27 @@ def _normalize_services(value):
     return services
 
 
+def _normalize_microsite_cards(value):
+    """Normalize reusable business-level MicroSite catalog copy."""
+    if not isinstance(value, list):
+        return []
+    from uuid import uuid4
+
+    cards = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        cards.append({
+            "id": str(item.get("id") or uuid4()),
+            "name": name[:120],
+            "description": str(item.get("description") or "").strip()[:350],
+        })
+    return cards
+
+
 def _safe_hex(value, fallback):
     value = str(value or "").strip().upper()
     return value if len(value) == 7 and value[0] == "#" and all(char in "0123456789ABCDEF" for char in value[1:]) else fallback
@@ -78,6 +101,7 @@ CLAIMED_LISTING_FIELDS = {
     "phone", "email", "contact_email", "whatsapp_number", "website", "owner_name", "languages", "logo_url", "image_url",
     "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "region", "category_id", "additional_category_ids", "city_id", "city_name", "category_suggestion", "visibility", "services", "opening_hours", "faq_items", "section_enabled",
     "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "country_id",
+    "products", "microsite_services",
     "source_content_language",
 }
 
@@ -88,10 +112,11 @@ def claimed_listing_container(business):
     return value if isinstance(value, dict) else {}
 
 
-def normalize_claimed_draft(business, payload):
+def normalize_claimed_draft(business, payload, *, existing_draft=None):
     payload = payload if isinstance(payload, dict) else {}
     dashboard = (business.premium_sidebar or {}).get("_dashboard", {}) if isinstance(business.premium_sidebar, dict) else {}
-    existing_draft = claimed_listing_container(business).get("draft", {})
+    if existing_draft is None:
+        existing_draft = claimed_listing_container(business).get("draft", {})
     existing_gallery = existing_draft.get("gallery_images", []) if isinstance(existing_draft, dict) else []
     def text_field(name, fallback=""):
         value = payload[name] if name in payload else existing_draft.get(name, getattr(business, name, fallback))
@@ -110,7 +135,7 @@ def normalize_claimed_draft(business, payload):
     gallery_value = payload.get("gallery_images", existing_gallery)
     gallery_images = [str(item).strip() for item in gallery_value if str(item).strip()] if isinstance(gallery_value, list) else []
     background_values = payload.get("microsite_backgrounds", existing_draft.get("microsite_backgrounds", {}))
-    microsite_backgrounds = {str(key): str(value).strip() for key, value in background_values.items() if str(key) in {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"} and str(value).strip()} if isinstance(background_values, dict) else {}
+    microsite_backgrounds = {str(key): str(value).strip() for key, value in background_values.items() if str(key) in {"business", "about", "what_we_do", "why_choose", "products", "services", "photos", "videos", "hours", "faq", "contact"} and str(value).strip()} if isinstance(background_values, dict) else {}
     appearance_values = payload.get("microsite_appearance", existing_draft.get("microsite_appearance", {}))
     # Appearance is intentionally sparse: a business stores only explicit
     # overrides and inherits platform defaults at render time. Existing full
@@ -119,9 +144,16 @@ def normalize_claimed_draft(business, payload):
     if isinstance(appearance_values, dict):
         for key, value in appearance_values.items():
             key = str(key)
-            if key not in {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"} or not isinstance(value, dict):
+            if key not in {"business", "about", "what_we_do", "why_choose", "products", "services", "photos", "videos", "hours", "faq", "contact"} or not isinstance(value, dict):
                 continue
             override = {}
+            if type(value.get("border_width")) is int and 0 <= value["border_width"] <= 16:
+                override["border_width"] = value["border_width"]
+            if value.get("text_color"):
+                override["text_color"] = _safe_hex(value["text_color"], "#FFFFFF")
+            for color_field in ("heading_color", "body_text_color"):
+                if value.get(color_field):
+                    override[color_field] = _safe_hex(value[color_field], "#FFFFFF")
             if value.get("background_mode") in ("image", "color", "gradient"):
                 override["background_mode"] = value["background_mode"]
             for field in ("gradient_color_1", "gradient_color_2"):
@@ -186,6 +218,8 @@ def normalize_claimed_draft(business, payload):
         "background_image": str(stored_background or payload.get("background_image") or business.image_url or "").strip(),
         "gallery_images": gallery_images,
         "services": _normalize_services(payload.get("services", existing_draft.get("services", dashboard.get("services", [])))),
+        "products": _normalize_microsite_cards(payload.get("products", existing_draft.get("products", []))),
+        "microsite_services": _normalize_microsite_cards(payload.get("microsite_services", existing_draft.get("microsite_services", []))),
         "about_image": str(payload.get("about_image", existing_draft.get("about_image", "")) or "").strip(),
         "about_image_disabled": bool(payload.get("about_image_disabled", existing_draft.get("about_image_disabled", False))),
         "opening_hours": [{"day": str(item.get("day") or "").strip()[:30], "hours": str(item.get("hours") or "").strip()[:100]} for item in payload.get("opening_hours", existing_draft.get("opening_hours", dashboard.get("opening_hours", []))) if isinstance(item, dict) and str(item.get("day") or "").strip() and str(item.get("hours") or "").strip()][:7] if isinstance(payload.get("opening_hours", existing_draft.get("opening_hours", dashboard.get("opening_hours", []))), list) else [],
@@ -194,7 +228,7 @@ def normalize_claimed_draft(business, payload):
         # who removes every item must not have them reintroduced on the next
         # explicit save.
         "faq_suggestions_seeded": bool(existing_draft.get("faq_suggestions_seeded", False)),
-        "section_enabled": {key: bool(value) for key, value in payload.get("section_enabled", existing_draft.get("section_enabled", {})).items() if key in {"about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"}} if isinstance(payload.get("section_enabled", existing_draft.get("section_enabled", {})), dict) else {},
+        "section_enabled": {key: bool(value) for key, value in payload.get("section_enabled", existing_draft.get("section_enabled", {})).items() if key in {"about", "what_we_do", "why_choose", "products", "services", "photos", "videos", "hours", "faq", "contact"}} if isinstance(payload.get("section_enabled", existing_draft.get("section_enabled", {})), dict) else {},
         "microsite_backgrounds": microsite_backgrounds,
         "microsite_appearance": microsite_appearance,
         "overlay_color": _safe_overlay(payload.get("overlay_color")),
@@ -214,6 +248,11 @@ def normalize_claimed_draft(business, payload):
             for key, default in DEFAULT_VISIBILITY.items()
         } if isinstance(payload.get("visibility"), dict) else dict(DEFAULT_VISIBILITY),
     }
+    if "microsite_page_order" in payload:
+        if isinstance(payload.get("microsite_page_order"), list):
+            draft["microsite_page_order"] = normalize_page_order(payload["microsite_page_order"])
+    elif isinstance(existing_draft, dict) and isinstance(existing_draft.get("microsite_page_order"), list):
+        draft["microsite_page_order"] = normalize_page_order(existing_draft["microsite_page_order"])
     return draft
 
 
@@ -239,6 +278,31 @@ def save_claimed_draft(business, draft):
     # fields. Editing the private JSON must not change that fallback.
     business.save(update_fields=["premium_sidebar"])
     return claimed
+
+
+def promote_verified_claim_draft(claim):
+    """Move a per-claim draft onto the business only after verification."""
+    if claim.status != "verified" or not isinstance(claim.private_draft, dict) or not claim.private_draft:
+        return False
+    business = claim.listing
+    draft = deepcopy(claim.private_draft)
+    suggestion = str(draft.get("category_suggestion") or "").strip()
+    if suggestion:
+        from listings.category_suggestions import ensure_category_suggestion, resolve_category_term
+
+        category = resolve_category_term(suggestion)
+        if category and category.is_public:
+            draft["category_id"] = category.pk
+            draft["category_suggestion"] = ""
+        else:
+            ensure_category_suggestion(
+                proposed_name=suggestion,
+                listing=business,
+                user=claim.owner,
+                email=claim.email,
+            )
+    save_claimed_draft(business, draft)
+    return True
 
 
 def public_claimed_presentation(business):
@@ -299,12 +363,30 @@ def approve_claim_for_publication(claim):
     business = claim.listing
     if business is None:
         raise ValueError("This claim is not linked to a business.")
+    from listings.business_approvals import submission_publication_block_reason
+    from listings.models import Business, BusinessSubmissionReview
+
+    review = BusinessSubmissionReview.objects.select_for_update().filter(claim_id=claim.pk).first()
+    if review:
+        business = Business.objects.select_for_update().get(pk=business.pk)
+        claim.listing = business
+        reason = submission_publication_block_reason(claim)
+        if reason:
+            raise ValueError(reason)
+    claim.status = "verified"
+    claim.verified_at = claim.verified_at or timezone.now()
+    claim.save(update_fields=["status", "verified_at"])
+    promote_verified_claim_draft(claim)
     claimed = dict(claimed_listing_container(business))
     draft = claimed.get("draft") if isinstance(claimed.get("draft"), dict) else None
     if not draft:
         draft = normalize_claimed_draft(business, {})
     else:
         draft = _without_account_identity(draft)
+    if str(draft.get("category_suggestion") or "").strip() and CategorySuggestion.objects.filter(
+        listing=business, status="pending", proposed_name__iexact=str(draft["category_suggestion"]).strip(),
+    ).exists():
+        raise ValueError("The requested category must be approved before publishing this claim.")
     draft["name"] = str(draft.get("name") or business.name or "").strip()
     draft["description"] = str(draft.get("description") or business.description or "").strip()
     if not draft["name"]:
@@ -321,9 +403,6 @@ def approve_claim_for_publication(claim):
     business.tier = "claimed"
     business.is_published = True
     business.save(update_fields=["premium_sidebar", "tier", "is_published"])
-    claim.status = "verified"
-    claim.verified_at = claim.verified_at or timezone.now()
-    claim.save(update_fields=["status", "verified_at"])
     return business
 
 

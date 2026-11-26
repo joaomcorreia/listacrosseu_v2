@@ -59,13 +59,6 @@ export default function ListYourBusinessModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Partial<ListBusinessFormData>>({});
 
-  // Load categories on mount
-  useEffect(() => {
-    if (isOpen) {
-      loadCategories();
-    }
-  }, [isOpen]);
-
   const loadCategories = async () => {
     try {
       const categoryData = await fetchCategories(lang);
@@ -80,6 +73,13 @@ export default function ListYourBusinessModal({
       ]);
     }
   };
+
+  // Load categories on mount
+  useEffect(() => {
+    if (isOpen) {
+      loadCategories();
+    }
+  }, [isOpen]);
 
   // Reset form when modal closes
   useEffect(() => {

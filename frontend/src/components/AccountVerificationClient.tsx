@@ -16,6 +16,7 @@ export default function AccountVerificationClient({ lang }: { lang: string }) {
   const [businessId, setBusinessId] = useState<number | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
   const [passwordSetupRequired, setPasswordSetupRequired] = useState(false);
+  const [staffMfaRequired, setStaffMfaRequired] = useState(false);
   const [message, setMessage] = useState('');
 
   const verificationRequest = useRef<{ token: string; result: Promise<Response> } | null>(null);
@@ -32,15 +33,15 @@ export default function AccountVerificationClient({ lang }: { lang: string }) {
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.detail || copy.failed);
         if (cancelled) return;
-        setEmail(data.email || ''); setBusinessId(data.business_id || null); setAuthenticated(Boolean(data.authenticated)); setPasswordSetupRequired(Boolean(data.password_setup_required)); setState('success');
+        setEmail(data.email || ''); setBusinessId(data.business_id || null); setAuthenticated(Boolean(data.authenticated)); setPasswordSetupRequired(Boolean(data.password_setup_required)); setStaffMfaRequired(Boolean(data.staff_mfa_required)); setState('success');
       })
       .catch((error) => { if (cancelled) return; setState('error'); setMessage(error instanceof Error ? error.message : copy.failed); });
     return () => { cancelled = true; };
   }, [token, copy.failed, copy.missingToken]);
 
   const next = businessId ? `/${lang}/dashboard?business=${businessId}${passwordSetupRequired ? '&setup=password' : ''}` : `/${lang}/dashboard${passwordSetupRequired ? '?setup=password' : ''}`;
-  const continuation = authenticated ? next : `/${lang}/login?next=${encodeURIComponent(next)}`;
-  const continuationLabel = authenticated && passwordSetupRequired ? t.forms.claimForm.actions.createPassword : authenticated ? t.nav.dashboard : t.nav.login;
+  const continuation = authenticated ? staffMfaRequired ? `/${lang}/staff-mfa` : next : `/${lang}/login?next=${encodeURIComponent(next)}`;
+  const continuationLabel = authenticated && staffMfaRequired ? 'Continue to staff MFA' : authenticated && passwordSetupRequired ? t.forms.claimForm.actions.createPassword : authenticated ? t.nav.dashboard : t.nav.login;
   const successMessage = businessId ? copy.success : 'Your email address is verified.';
   const title = state === 'success' ? successMessage : state === 'loading' ? copy.loading : copy.failed;
 

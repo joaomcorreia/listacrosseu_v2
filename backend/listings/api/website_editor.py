@@ -1,7 +1,6 @@
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from copy import deepcopy
 from django.conf import settings
-from django.core.cache import cache
 from django.core.mail import EmailMessage
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
@@ -15,6 +14,7 @@ from rest_framework.views import APIView
 
 from .dashboard import _ensure_website_slug, _save_website, _verified_business, _website_attribution_eligible, _website_draft, _website_has_paid_entitlement, _website_response
 from listings.models import Business
+from listings.verification_funnel import allow_generated_website_contact
 
 
 def make_preview_token(business):
@@ -146,13 +146,15 @@ class PublicGeneratedWebsiteContactView(APIView):
         form_config = source.get("contact_form") if isinstance(source.get("contact_form"), dict) else {}
         recipient = str(form_config.get("recipient_email") or "").strip()
         if not form_config.get("enabled", True) or not recipient:
-            return Response({"detail": "The contact form is not currently available."}, status=404)
+            return Response({"detail": "This Generated Website is not available."}, status=404)
         if str(request.data.get("website_url") or "").strip():
             return Response({"detail": "Unable to send this message."}, status=400)
-        ip = request.META.get("REMOTE_ADDR", "unknown")
-        rate_key = f"generated-contact:{slug}:{ip}"
-        if not cache.add(rate_key, True, timeout=60):
-            return Response({"detail": "Please wait before sending another message."}, status=429)
+        try:
+            allowed = allow_generated_website_contact(request, recipient)
+        except DatabaseError:
+            return Response({"detail": "Unable to send your message right now. Please try later."}, status=503)
+        if not allowed:
+            return Response({"detail": "Unable to send your message right now. Please try later."}, status=429)
         name = str(request.data.get("name") or "").strip()[:120]
         email = str(request.data.get("email") or "").strip()[:254]
         phone = str(request.data.get("phone") or "").strip()[:80]
@@ -173,5 +175,5 @@ class PublicGeneratedWebsiteContactView(APIView):
         try:
             EmailMessage(subject or f"Website contact from {name}", body, settings.DEFAULT_FROM_EMAIL, [recipient], reply_to=[email]).send(fail_silently=False)
         except Exception:
-            return Response({"detail": "Unable to send your message right now."}, status=503)
+            return Response({"detail": "Unable to send your message right now. Please try later."}, status=503)
         return Response({"detail": "Your message has been sent."})

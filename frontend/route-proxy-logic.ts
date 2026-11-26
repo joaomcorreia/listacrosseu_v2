@@ -111,7 +111,11 @@ export function middleware(request: NextRequest) {
     return applyNoIndexHeader(new NextResponse("Not Found", { status: 404 }));
   }
 
-  if (pathname.includes("/admin/visual/") && process.env.ENABLE_VISUAL_HOMEPAGE_EDITOR !== "1") {
+  const visualEditorEnabled =
+    process.env.NODE_ENV === "production"
+      ? process.env.PRODUCTION_ENABLE_VISUAL_HOMEPAGE_EDITOR === "1"
+      : process.env.ENABLE_VISUAL_HOMEPAGE_EDITOR === "1";
+  if (pathname.includes("/admin/visual/") && !visualEditorEnabled) {
     return applyNoIndexHeader(new NextResponse("Not Found", { status: 404 }));
   }
 

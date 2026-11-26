@@ -35,6 +35,8 @@ export function BusinessContent({ business, tierStyles, lang = "en" }: BusinessC
   const showContactInfo = business.tier === 'claimed' || business.tier === 'premium';
   const showDescription = business.tier === 'claimed' || business.tier === 'premium';
   const showPremiumContent = business.tier === 'premium';
+  const mainImage = business.image_url?.trim() || '';
+  const premiumImages = (business.premium_images || []).map((image) => image.trim()).filter(Boolean);
 
   return (
     <div className="space-y-6">
@@ -108,17 +110,17 @@ export function BusinessContent({ business, tierStyles, lang = "en" }: BusinessC
       {showPremiumContent && (
         <>
           {/* Premium Images Gallery */}
-          {(business.image_url || (business.premium_images && business.premium_images.length > 0)) && (
+          {(mainImage || premiumImages.length > 0) && (
             <div className={`p-6 rounded-lg border ${tierStyles.borderColor} bg-white`}>
               <h2 className="text-xl font-semibold text-gray-900 mb-4">
                 {t.business.gallery}
               </h2>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {/* Main image */}
-                {business.image_url && (
+                {mainImage && (
                   <div className="col-span-1 md:col-span-2 lg:col-span-1">
                     <img
-                      src={business.image_url}
+                      src={mainImage}
                       alt={`${business.name} main image`}
                       className="w-full h-64 object-cover rounded-lg"
                     />
@@ -126,7 +128,7 @@ export function BusinessContent({ business, tierStyles, lang = "en" }: BusinessC
                 )}
                 
                 {/* Premium images */}
-                {business.premium_images?.slice(0, business.image_url ? 3 : 4).map((imageUrl, index) => (
+                {premiumImages.slice(0, mainImage ? 3 : 4).map((imageUrl, index) => (
                   <div key={index} className="col-span-1">
                     <img
                       src={imageUrl}

@@ -12,6 +12,7 @@ __pycache__/
 env/
 venv/
 .venv
+.venv-legacy/
 pip-log.txt
 pip-delete-this-directory.txt
 

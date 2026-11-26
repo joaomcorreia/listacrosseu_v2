@@ -80,13 +80,20 @@ def build_database_config(database_url: str, conn_max_age: int, ssl_require: boo
         sqlite_path = unquote(parsed.path)
         if parsed.netloc:
             sqlite_path = f"//{parsed.netloc}{parsed.path}"
+        elif (
+            os.name == "nt"
+            and len(sqlite_path) >= 4
+            and sqlite_path[0] == "/"
+            and sqlite_path[2:4] == ":/"
+        ):
+            # sqlite:///C:/... is parsed with a leading slash on Windows.
+            # Remove only that URL slash, not the drive letter.
+            sqlite_path = sqlite_path[1:]
         elif sqlite_path.startswith("//"):
             # sqlite:////var/... is the standard URL form for an absolute
             # Unix path. Normalize the doubled URL slash to one filesystem
             # root slash instead of turning the path into a relative path.
             sqlite_path = "/" + sqlite_path.lstrip("/")
-        elif os.name == "nt" and len(sqlite_path) >= 3 and sqlite_path[1:3] == ":/":
-            sqlite_path = sqlite_path[1:]
         return {
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": sqlite_path,
@@ -153,17 +160,27 @@ PUBLIC_SITE_URL = get_env(
 FRONTEND_SITE_URL = PUBLIC_SITE_URL.rstrip("/")
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = BASE_DIR.parent / "media"
 
 # MicroSite translations stay read/manual-edit-only until provider and worker
 # operation are explicitly reviewed and enabled in a later change.
 MICROSITE_TRANSLATION_GENERATION_ENABLED = get_env_bool("MICROSITE_TRANSLATION_GENERATION_ENABLED", default=False)
 MICROSITE_TRANSLATION_WORKER_ENABLED = get_env_bool("MICROSITE_TRANSLATION_WORKER_ENABLED", default=False)
+MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED = get_env_bool("MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED", default=False)
+MICROSITE_TRANSLATION_PRODUCTION_WORKER_AUTHORIZED = get_env_bool(
+    "MICROSITE_TRANSLATION_PRODUCTION_WORKER_AUTHORIZED", default=False
+)
 MICROSITE_TRANSLATION_CREDITS_ENABLED = get_env_bool("MICROSITE_TRANSLATION_CREDITS_ENABLED", default=False)
 TRANSLATION_ROLLOUT_STAGING_ENABLED = get_env_bool("TRANSLATION_ROLLOUT_STAGING_ENABLED", default=False)
 TRANSLATION_PLATFORM_BUDGETS = {
-    "staging": {"max_requests": 0, "max_cost_usd": "0.00"},
-    "production": {"max_requests": 0, "max_cost_usd": "0.00"},
+    "staging": {
+        "max_requests": get_env_int("TRANSLATION_STAGING_MAX_REQUESTS", 0),
+        "max_cost_usd": get_env("TRANSLATION_STAGING_MAX_COST_USD", "0.00"),
+    },
+    "production": {
+        "max_requests": get_env_int("TRANSLATION_PRODUCTION_MAX_REQUESTS", 0),
+        "max_cost_usd": get_env("TRANSLATION_PRODUCTION_MAX_COST_USD", "0.00"),
+    },
 }
 TRANSLATION_PLATFORM_MODEL = get_env("TRANSLATION_PLATFORM_MODEL", "gpt-4o-mini")
 
@@ -212,6 +229,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "listacrosseu_backend.staff_mfa.StaffMFAEnforcementMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "listacrosseu_backend.middleware.NoIndexMiddleware",
@@ -297,22 +315,38 @@ STATIC_ROOT = get_env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = get_env("MEDIA_ROOT", default=str(BASE_DIR / "media"))
+MEDIA_ROOT = get_env("MEDIA_ROOT", default=str(BASE_DIR.parent / "media"))
+DJANGO_SERVE_LOCAL_MEDIA = get_env_bool("DJANGO_SERVE_LOCAL_MEDIA", default=DEBUG)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework.authentication.SessionAuthentication",
-        "rest_framework.authentication.BasicAuthentication",
+        "listacrosseu_backend.staff_mfa.StaffMFAAwareSessionAuthentication",
+        "listacrosseu_backend.staff_mfa.StaffMFAAwareBasicAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticatedOrReadOnly",
+        "listacrosseu_backend.staff_mfa.StaffMFAEnforcementPermission",
     ],
     "DEFAULT_FILTER_BACKENDS": [
         "django_filters.rest_framework.DjangoFilterBackend",
     ],
+    # Nginx is the only proxy visible to Gunicorn. It must overwrite XFF with
+    # the verified client address (Cloudflare CF-Connecting-IP when trusted).
+    "NUM_PROXIES": get_env_int("DJANGO_NUM_PROXIES", 0 if DEBUG else 1),
+    "DEFAULT_THROTTLE_RATES": {
+        "claim_create_ip": "12/hour",
+        "claim_create_account": "5/hour",
+        "verification_resend": "10/hour",
+    },
 }
+STAFF_MFA_ENFORCEMENT_ENABLED = get_env_bool("STAFF_MFA_ENFORCEMENT_ENABLED", default=False)
+STAFF_MFA_SESSION_ASSURANCE_MAX_AGE_SECONDS = get_env_int("STAFF_MFA_SESSION_ASSURANCE_MAX_AGE_SECONDS", default=12 * 60 * 60)
+if not DEBUG and REST_FRAMEWORK["NUM_PROXIES"] != 1:
+    raise ImproperlyConfigured(
+        "Production claim throttling requires DJANGO_NUM_PROXIES=1 and a sanitized single-hop X-Forwarded-For header."
+    )
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = get_env_bool("DJANGO_USE_X_FORWARDED_HOST", default=True)

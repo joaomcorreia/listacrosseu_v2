@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.db.models import Q, Count
 from listings.models import Country, City, Town, Category, Business, BusinessClaimRequest
 from listings.claim_flow import is_public_claimed_listing, public_claimed_presentation
-from listings.microsite_defaults import platform_defaults
+from listings.microsite_defaults import platform_defaults, platform_page_order
 from listings.url_localization import public_business_slug
 from listings.media_urls import browser_media_url, normalize_browser_media
 from listings.country_media import country_thumbnail_url
@@ -285,7 +285,10 @@ class BusinessSerializer(serializers.ModelSerializer):
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        data["microsite_defaults"] = platform_defaults()
+        if "microsite_defaults" not in self.context:
+            self.context["microsite_defaults"] = platform_defaults()
+        data["microsite_defaults"] = self.context["microsite_defaults"]
+        data["microsite_page_order_default"] = self.context.setdefault("microsite_page_order_default", platform_page_order())
         # Keep display settings, not private owner drafts or library metadata.
         sidebar = data.get("premium_sidebar") or {}
         data["premium_sidebar"] = {k: v for k, v in sidebar.items() if not k.startswith("_")}
@@ -304,7 +307,7 @@ class BusinessSerializer(serializers.ModelSerializer):
         if claimed_published_at:
             data["claimed_published_at"] = claimed_published_at.isoformat()
         if published:
-            for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "address", "address_line1", "postal_code", "phone", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "business_type", "region", "contact_email", "whatsapp_number", "languages", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "services", "opening_hours", "faq_items", "section_enabled"):
+            for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "address", "address_line1", "postal_code", "phone", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "business_type", "region", "contact_email", "whatsapp_number", "languages", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "services", "products", "microsite_services", "opening_hours", "faq_items", "section_enabled", "microsite_page_order"):
                 if field in published:
                     data[field] = published[field]
         if not data.get("languages") and isinstance(instance.spoken_languages, list):
@@ -367,6 +370,10 @@ class BusinessSerializer(serializers.ModelSerializer):
                 if translation_job_for_business(instance) else {}, "published")
             config = site_language_config(instance, status["source_language"], channel="published")
             data["site_languages"] = config
+            data["localized_paths"] = {
+                language: instance.get_canonical_path(language)
+                for language in config.get("ready", ())
+            }
             language = requested_language(self.context)
             # Render safe partial translations on direct locale URLs: apply_overlay
             # falls back field-by-field when a cell is missing or source-stale.

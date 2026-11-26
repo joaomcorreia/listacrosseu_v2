@@ -2,9 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
-    const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/countries/`, {
+    const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/countries/${request.nextUrl.search}`, {
       headers: { "Content-Type": "application/json" },
     });
     if (!response.ok) {

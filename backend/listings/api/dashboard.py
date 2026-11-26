@@ -7,13 +7,13 @@ import re
 import unicodedata
 import uuid
 from time import perf_counter
-from listings.verification_funnel import event, registration_lock, serialized_registration, submission_started, VerificationResendThrottle
+from listings.verification_funnel import ClaimCreationAccountThrottle, ClaimCreationIPThrottle, event, registration_lock, serialized_registration, submission_started, VerificationResendThrottle
 from urllib.parse import urlparse
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
-from django.db import IntegrityError, transaction, connection
+from django.db import DatabaseError, IntegrityError, transaction, connection
 from django.db.models import Q, F
 from listings.email_delivery import EmailCooldown, email_url, notify_after_commit, send_mail
 from django.core.files.storage import default_storage
@@ -35,19 +35,40 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from PIL import Image
 
-from listings.models import AccountCancellationAudit, AccountVerificationToken, Business, BusinessClaimRequest, BusinessPhysicalLocation, BusinessServiceArea, Category, CategorySuggestion, City, Country, PasswordResetToken
+from listings.models import AccountCancellationAudit, AccountVerificationToken, Business, BusinessApprovalAudit, BusinessClaimRequest, BusinessPhysicalLocation, BusinessPublicationSettings, BusinessServiceArea, BusinessSubmissionReview, Category, CategorySuggestion, City, Country, PasswordResetToken, StaffMFAState
 from listings.category_assignments import resolve_additional_categories, set_additional_categories
-from listings.claim_flow import claimed_listing_container, normalize_claimed_draft, public_claimed_presentation, save_claimed_draft, send_claim_received_notification
+from listings.claim_flow import claimed_listing_container, normalize_claimed_draft, promote_verified_claim_draft, public_claimed_presentation, save_claimed_draft, send_claim_received_notification
 from listings.category_suggestions import create_canonical_category, ensure_category_suggestion, resolve_category_term, resolve_pending_category_suggestions
 from listings.services.ai_suggestions import SUPPORTED_LANGUAGES, build_suggestion_context, generate_field_suggestion, generate_website_presentation, normalize_language, suggestions_are_available
 from listings.services.generated_website_templates import DEFAULT_GENERATED_WEBSITE_TEMPLATE_ID, normalize_generated_website_template_id
 from listings.services.template_recommendations import recommended_template_family
 from listings.account_limits import BUSINESS_LIMIT_ERROR, business_limit_status
+from listings.operations_notifications import queue_operations_notification
+from listings.microsite_defaults import platform_page_order
 
 from .serializers import BusinessSerializer, CitySerializer
 
 
 logger = logging.getLogger(__name__)
+
+
+def _staff_mfa_login_payload(user):
+    if not (user and user.is_authenticated and (user.is_staff or user.is_superuser)):
+        return {"staff_mfa_required": False, "staff_mfa_enrollment_required": False}
+    try:
+        state = StaffMFAState.objects.filter(user_id=user.pk).first()
+    except DatabaseError:
+        if settings.STAFF_MFA_ENFORCEMENT_ENABLED:
+            raise
+        # Older installations may not have applied the opt-in MFA schema yet;
+        # keep existing staff login behavior unchanged while enforcement is off.
+        state = None
+    enabled = bool(state and state.enabled)
+    return {
+        "staff_mfa_required": bool(settings.STAFF_MFA_ENFORCEMENT_ENABLED),
+        "staff_mfa_enrollment_required": not enabled,
+        "staff_mfa_enabled": enabled,
+    }
 
 
 EDITABLE_FIELDS = {
@@ -56,6 +77,11 @@ EDITABLE_FIELDS = {
 }
 
 WEBSITE_APPEARANCE_SECTIONS = {"hero", "about", "services", "gallery", "why_choose", "opening_hours", "faq", "cta", "contact", "location"}
+
+
+def _validate_claim_image(upload, *, max_bytes):
+    from listings.services.website_media import validate_website_image
+    return validate_website_image(upload, max_bytes=max_bytes)
 
 
 def _sanitize_website_appearance(value):
@@ -239,6 +265,11 @@ def _verify_claim_for_user(claim, user):
     claim.status = "verified"
     claim.verified_at = timezone.now()
     claim.save(update_fields=["owner", "status", "verified_at"])
+    promote_verified_claim_draft(claim)
+    if claim.listing_id and claim.listing.source == "owner_created":
+        suggestion = str((claim.listing.onboarding_source_data or {}).get("category_suggestion") or "").strip()
+        if suggestion:
+            ensure_category_suggestion(proposed_name=suggestion, listing=claim.listing, user=user, email=claim.email)
     if not was_verified:
         _publish_verified_owner_created_claim(claim)
         notify_after_commit(send_claim_received_notification, claim)
@@ -249,6 +280,13 @@ def _publish_verified_owner_created_claim(claim):
     """Publish an owner-created listing on initial verification."""
     business = getattr(claim, "listing", None)
     if not business or business.source != "owner_created":
+        return False
+    if BusinessSubmissionReview.objects.filter(claim_id=claim.pk).exists():
+        from listings.business_approvals import submission_publication_block_reason
+
+        if submission_publication_block_reason(claim):
+            return False
+    if CategorySuggestion.objects.filter(listing=business, status="pending").exists():
         return False
 
     if business.is_published:
@@ -285,28 +323,12 @@ def _authenticate_local_debug_onboarding(request, user, claim):
 
 
 def _verified_business(request, business_id):
-    business = get_object_or_404(owned_businesses(request.user), pk=business_id)
-    if not BusinessClaimRequest.objects.filter(
-        listing=business, status="verified",
-    ).filter(Q(owner=request.user) | Q(owner__isnull=True, email__iexact=request.user.email)).exists():
-        from rest_framework.exceptions import PermissionDenied
-        raise PermissionDenied("Ownership verification is required.")
-    return business
+    return get_object_or_404(verified_owned_businesses(request.user), pk=business_id)
 
 
 def _claimed_business_for_private_editing(request, business_id):
-    """Allow the authenticated claimant to edit a private pending draft.
-
-    Publication continues to require the verified-claim path; this only keeps
-    an owner-controlled draft private and editable while verification is open.
-    """
-    business = get_object_or_404(owned_businesses(request.user), pk=business_id)
-    if not BusinessClaimRequest.objects.filter(
-        listing=business, status__in=("pending", "verified"),
-    ).filter(Q(owner=request.user) | Q(owner__isnull=True, email__iexact=request.user.email)).exists():
-        from rest_framework.exceptions import PermissionDenied
-        raise PermissionDenied("Ownership verification is required.")
-    return business
+    """Shared business drafts and translations are available after verification only."""
+    return get_object_or_404(verified_owned_businesses(request.user), pk=business_id)
 
 
 def _website_slug_is_used(slug, exclude_business_id=None):
@@ -1342,15 +1364,22 @@ def _generated_websites_enabled():
 class DashboardAuthView(APIView):
     permission_classes = [AllowAny]
 
+    def get_throttles(self):
+        if self.request.method == "PUT":
+            return [ClaimCreationIPThrottle()]
+        return []
+
     def get(self, request):
         limit = business_limit_status(request.user) if request.user.is_authenticated else None
-        return Response({
+        payload = {
             "authenticated": request.user.is_authenticated,
             "csrfToken": get_token(request),
             "password_setup_required": bool(request.user.is_authenticated and not request.user.has_usable_password()),
             "user": {"username": request.user.username, "email": request.user.email, "is_staff": request.user.is_staff, "is_superuser": request.user.is_superuser} if request.user.is_authenticated else None,
             "business_limit": limit,
-        })
+        }
+        payload.update(_staff_mfa_login_payload(request.user))
+        return Response(payload)
 
     @transaction.atomic
     def post(self, request):
@@ -1394,37 +1423,43 @@ class DashboardAuthView(APIView):
                 if not _verify_claim_for_user(claim, user):
                     return Response({"detail": "This claim is not linked to the signed-in account."}, status=status.HTTP_409_CONFLICT)
         login(request, user)
-        return Response({"authenticated": True, "csrfToken": get_token(request), "business_id": claim.listing_id if claim else None, "user": {"username": user.username, "email": user.email}})
+        payload = {"authenticated": True, "csrfToken": get_token(request), "business_id": claim.listing_id if claim else None, "user": {"username": user.username, "email": user.email}}
+        payload.update(_staff_mfa_login_payload(user))
+        return Response(payload)
 
     @serialized_registration
     def put(self, request):
         from django.contrib.auth import get_user_model
         email = (request.data.get("email") or "").strip().lower()
-        password = request.data.get("password") or ""
-        if not email or not password:
-            return Response({"detail": "Email and password are required."}, status=status.HTTP_400_BAD_REQUEST)
+        if not email:
+            return Response({"detail": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
         existing = get_user_model().objects.filter(email__iexact=email).first()
         if existing:
             # Recovery never changes an existing password or issues proof of
             # email ownership to the anonymous caller.
-            return Response({"authenticated": False, "email": email, "account_state": "verification_pending"}, status=200)
+            return Response({"authenticated": False, "email": email, "account_state": "verification_pending"}, status=status.HTTP_202_ACCEPTED)
         pending_token = request.data.get("pending_token")
         claim = None
         if pending_token:
             claim = BusinessClaimRequest.objects.filter(verification_token=pending_token, status="pending", email__iexact=email).select_related("listing").first()
             if claim is None:
                 return Response({"detail": "The listing continuation is invalid or expired."}, status=status.HTTP_400_BAD_REQUEST)
-        user = get_user_model().objects.create_user(username=email, email=email, password=password, is_active=True)
+        user = get_user_model().objects.create_user(username=email, email=email, password=None, is_active=True)
+        queue_operations_notification(
+            "account_registration",
+            f"account-registration:user:{user.pk}",
+            user=user,
+        )
         request.session["verification_recovery_user"] = user.pk
         try:
             token = _send_account_verification(user, claim)
         except EmailCooldown:
-            return Response({"sent": False, "code": "EMAIL_COOLDOWN", "detail": "Please wait 60 seconds before requesting another verification email. Your previous link still works."}, status=status.HTTP_429_TOO_MANY_REQUESTS, headers={"Retry-After": "60"})
+            return Response({"authenticated": False, "email": email, "account_state": "verification_pending"}, status=status.HTTP_202_ACCEPTED)
         except Exception as exc:
             logger.error("Registration email failed user_id=%s error_type=%s", user.pk, type(exc).__name__)
             user.delete()
-            return Response({"detail": "We could not send the verification email. Please try again."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        return Response({"authenticated": False, "email": email, "account_state": "verification_pending"}, status=status.HTTP_201_CREATED)
+            return Response({"authenticated": False, "email": email, "account_state": "verification_pending"}, status=status.HTTP_202_ACCEPTED)
+        return Response({"authenticated": False, "email": email, "account_state": "verification_pending"}, status=status.HTTP_202_ACCEPTED)
 
 
 class AccountVerificationView(APIView):
@@ -1451,8 +1486,14 @@ class AccountVerificationView(APIView):
         if record.claim and BusinessClaimRequest.objects.filter(listing=record.claim.listing, status="verified").exclude(pk=record.claim.pk).exists():
             return Response({"detail": "This business has already been claimed by another verified owner."}, status=status.HTTP_409_CONFLICT)
         user = record.user
+        previously_verified = _verified_account(user)
+        # Older registration flows assigned a password before proving email
+        # ownership. Revoke it on first verification; the verified session can
+        # create a fresh password through the normal password-setup endpoint.
+        if not previously_verified and user.has_usable_password():
+            user.set_unusable_password()
         user.is_active = True
-        user.save(update_fields=["is_active"])
+        user.save(update_fields=["is_active", "password"])
         if record.claim and not _verify_claim_for_user(record.claim, user):
             return Response({"detail": "This verification link is not linked to the claiming account."}, status=status.HTTP_409_CONFLICT)
         record.used_at = timezone.now()
@@ -1461,7 +1502,9 @@ class AccountVerificationView(APIView):
         authenticated = not user.has_usable_password()
         if authenticated:
             login(request, user)
-        return Response({"verified": True, "authenticated": authenticated, "password_setup_required": not user.has_usable_password(), "email": user.email, "business_id": record.claim.listing_id if record.claim and record.claim.listing_id else None})
+        payload = {"verified": True, "authenticated": authenticated, "password_setup_required": not user.has_usable_password(), "email": user.email, "business_id": record.claim.listing_id if record.claim and record.claim.listing_id else None}
+        payload.update(_staff_mfa_login_payload(user) if authenticated else {"staff_mfa_required": False, "staff_mfa_enrollment_required": False})
+        return Response(payload)
 
 
 class PasswordResetRequestView(APIView):
@@ -1568,6 +1611,7 @@ class ListingEmailFailure(Exception):
 
 class CreateBusinessView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ClaimCreationIPThrottle, ClaimCreationAccountThrottle]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     @staticmethod
@@ -1595,9 +1639,11 @@ class CreateBusinessView(APIView):
         try:
             return self._create(request)
         except EmailCooldown:
-            return Response({"code": "EMAIL_COOLDOWN", "detail": "Please wait 60 seconds and try again. Your previous verification link still works."}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            email = str(request.data.get("email") or request.data.get("contact_email") or "").strip().lower()
+            return Response({"account_state": "verification_pending", "email": email}, status=status.HTTP_202_ACCEPTED)
         except ListingEmailFailure:
-            return Response({"code": "EMAIL_DELIVERY_FAILED", "detail": "We could not send the verification email. Your listing was not created; please try again."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            email = str(request.data.get("email") or request.data.get("contact_email") or "").strip().lower()
+            return Response({"account_state": "verification_pending", "email": email}, status=status.HTTP_202_ACCEPTED)
 
     @serialized_registration
     def _create(self, request):
@@ -1606,7 +1652,7 @@ class CreateBusinessView(APIView):
         if existing and not _verified_account(existing):
             pending = BusinessClaimRequest.objects.filter(owner=existing, status="pending", listing__source="owner_created").first()
             if pending:
-                return Response({"account_state": "verification_pending", "claim_status": "pending", "email": email}, status=200)
+                return Response({"account_state": "verification_pending", "email": email}, status=status.HTTP_202_ACCEPTED)
         if request.user.is_authenticated:
             locked_user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
             limit = business_limit_status(locked_user)
@@ -1633,6 +1679,7 @@ class CreateBusinessView(APIView):
         category_suggestion = str(data.get("category_suggestion") or "").strip()
         if not data.get("category_id") and not category_suggestion:
             return Response({"code": "CATEGORY_REQUIRED", "detail": "Choose a category or suggest a missing category."}, status=status.HTTP_400_BAD_REQUEST)
+        account_verified = bool(request.user.is_authenticated and _verified_account(request.user))
         category = get_object_or_404(Category, pk=data["category_id"]) if data.get("category_id") else None
         if category_suggestion and category is None:
             category = resolve_category_term(category_suggestion)
@@ -1640,10 +1687,12 @@ class CreateBusinessView(APIView):
                 category_suggestion = ""
                 data["category_id"] = category.id
                 data["category_suggestion"] = ""
-            else:
-                # Keep the suggestion pending for admin review, but give the
-                # listing an immediately usable canonical FK.
+            elif account_verified:
+                # Verified owners may create a suggestion-backed category.
                 category, _ = create_canonical_category(name=category_suggestion)
+            else:
+                # Unverified submissions must not create a public taxonomy row.
+                category = Category.objects.filter(slug="uncategorized").first()
         if category and (not category.is_public or category.slug == "uncategorized"):
             return Response({"code": "CATEGORY_INVALID", "detail": "Choose a published canonical category."}, status=status.HTTP_400_BAD_REQUEST)
         primary_language = str(data.get("primary_language") or "").strip().lower()
@@ -1684,14 +1733,19 @@ class CreateBusinessView(APIView):
             owner_email = (submitted_account_email or str(data.get("contact_email") or "").strip().lower())
         if not owner_email:
             return Response({"detail": "An email address is required so you can manage the listing."}, status=status.HTTP_400_BAD_REQUEST)
-        account_verified = bool(request.user.is_authenticated and _verified_account(request.user))
+        publication_settings = BusinessPublicationSettings.objects.filter(pk=1).first()
+        requires_manual_approval = bool(
+            publication_settings and publication_settings.manual_approval_required
+        )
         existing_user = None if request.user.is_authenticated else get_user_model().objects.select_for_update().filter(email__iexact=owner_email).first()
         if existing_user:
             limit = business_limit_status(existing_user)
             if not limit["allowed"]:
+                if not request.user.is_authenticated:
+                    return Response({"account_state": "verification_pending", "email": owner_email}, status=status.HTTP_202_ACCEPTED)
                 return Response({"code": "BUSINESS_LIMIT_REACHED", "detail": BUSINESS_LIMIT_ERROR}, status=status.HTTP_409_CONFLICT)
         if existing_user and _verified_account(existing_user) and not settings.DEBUG:
-            return Response({"code": "ACCOUNT_SIGN_IN_REQUIRED", "detail": "An existing verified account uses this email. Sign in to continue; your form draft has been kept."}, status=status.HTTP_409_CONFLICT)
+            return Response({"account_state": "verification_pending", "email": owner_email}, status=status.HTTP_202_ACCEPTED)
         description = str(data.get("description") or "")
         if len(description) > Business.DESCRIPTION_MAX_LENGTH:
             return Response({"detail": f"Description must be {Business.DESCRIPTION_MAX_LENGTH} characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
@@ -1714,6 +1768,7 @@ class CreateBusinessView(APIView):
             "why_suggestions": why_suggestions,
             "why_custom_reasons": why_custom_reasons,
             "city_name": city_name,
+            "category_suggestion": category_suggestion,
         }
         if isinstance(data["onboarding_screens"], dict):
             source_data["screens"] = data["onboarding_screens"]
@@ -1728,18 +1783,23 @@ class CreateBusinessView(APIView):
         gallery_uploads = request.FILES.getlist("gallery")[:4]
         uploads = [(logo_upload, "Logo", 5 * 1024 * 1024), (background_upload, "Background", 10 * 1024 * 1024)]
         uploads.extend((upload, "Gallery", 8 * 1024 * 1024) for upload in gallery_uploads)
+        if any(upload for upload, *_ in uploads) and not account_verified:
+            return Response({"detail": "Verify your account before uploading listing images. Submit the listing first, then upload images from your dashboard."}, status=status.HTTP_400_BAD_REQUEST)
         for upload, label, max_bytes in uploads:
             if upload and upload.size > max_bytes:
                 return Response({"detail": f"{label} files must be {max_bytes // (1024 * 1024)} MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
-            if upload and upload.content_type not in {"image/png", "image/jpeg", "image/webp"}:
-                return Response({"detail": f"Upload a PNG, JPEG, or WebP image for the {label.lower()}."}, status=status.HTTP_400_BAD_REQUEST)
+            if upload:
+                error = _validate_claim_image(upload, max_bytes=max_bytes)
+                if error:
+                    return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
         business = Business.objects.create(
             name=str(data["name"]).strip(), category=category, city=city, country=country,
             tier="claimed" if request.user.is_authenticated else "free", source="owner_created", is_micro=True,
-            # Anonymous submissions remain private until account verification.
-            # Authenticated submissions are already associated with a verified
-            # session and can publish immediately.
-            is_published=account_verified and not bool(category_suggestion),
+            # The approval requirement is snapshotted on the review record so
+            # changing Operations settings cannot publish older submissions.
+            # New submissions are published only after the shared eligibility
+            # gate below has checked ownership, moderation and categories.
+            is_published=False,
             description=description.strip(),
             description_2=services_text[:Business.SECTION_CONTENT_MAX_LENGTH],
             section_2_title="What We Do" if services_text else "",
@@ -1766,6 +1826,35 @@ class CreateBusinessView(APIView):
             owner=request.user if request.user.is_authenticated else None,
             status="verified" if account_verified else "pending", verified_at=timezone.now() if account_verified else None,
         )
+        review = BusinessSubmissionReview.objects.create(
+            claim=claim,
+            requires_approval=requires_manual_approval,
+            status="pending" if requires_manual_approval else "not_required",
+        )
+        BusinessApprovalAudit.objects.create(
+            claim=claim,
+            actor=request.user if request.user.is_authenticated else None,
+            action="submission_received",
+            details={
+                "business_id": business.pk,
+                "requires_approval": review.requires_approval,
+                "email_verified_at_submission": account_verified,
+            },
+        )
+        if account_verified and not requires_manual_approval and not category_suggestion:
+            _publish_verified_owner_created_claim(claim)
+        queue_operations_notification(
+            "business_submission",
+            f"business-submission:claim:{claim.pk}",
+            claim=claim,
+        )
+        if category_suggestion:
+            queue_operations_notification(
+                "suspicious_registration",
+                f"suspicious-registration:claim:{claim.pk}:category-review",
+                claim=claim,
+                reason="Unrecognized category suggestion requires staff review.",
+            )
         account_created = False
         account_state = "authenticated" if request.user.is_authenticated else "verification_sent"
         verification_token = None
@@ -1780,6 +1869,11 @@ class CreateBusinessView(APIView):
             if user is None:
                 user = get_user_model().objects.create_user(username=owner_email, email=owner_email, password=None, is_active=True)
                 account_created = True
+                queue_operations_notification(
+                    "account_registration",
+                    f"account-registration:user:{user.pk}",
+                    user=user,
+                )
                 request.session["verification_recovery_user"] = user.pk
             claim.owner = user
             claim.save(update_fields=["owner"])
@@ -1794,7 +1888,7 @@ class CreateBusinessView(APIView):
         if request.user.is_authenticated and not account_verified:
             verification_token = self._send_listing_verification(user, claim)
 
-        if category_suggestion:
+        if category_suggestion and account_verified:
             transaction.on_commit(lambda: ensure_category_suggestion(proposed_name=category_suggestion, listing=business, user=request.user, email=owner_email))
 
         def save_media():
@@ -1805,7 +1899,7 @@ class CreateBusinessView(APIView):
             try:
                 with transaction.atomic():
                     current = Business.objects.select_for_update().get(pk=business.pk)
-                    media_draft = dict(claimed_listing_container(current).get("draft") or {})
+                    media_draft = dict(claim.private_draft or {}) if claim.status == "pending" else dict(claimed_listing_container(current).get("draft") or {})
                     fields = []
                     if logo_upload:
                         current.logo_file = logo_upload
@@ -1821,7 +1915,11 @@ class CreateBusinessView(APIView):
                         media_draft["background_image"] = browser_media_url(current.claimed_background_file.url)
                     if gallery_uploads:
                         media_draft["gallery_images"] = [browser_media_url(default_storage.url(default_storage.save(f"claimed_listing_gallery/{business.pk}/{uuid.uuid4().hex}_{upload.name}", upload))) for upload in gallery_uploads]
-                    save_claimed_draft(current, media_draft)
+                    if claim.status == "pending":
+                        claim.private_draft = media_draft
+                        claim.save(update_fields=["private_draft"])
+                    else:
+                        save_claimed_draft(current, media_draft)
             except Exception as exc:
                 event("media_failed", business_id=business.pk, error_type=type(exc).__name__)
         transaction.on_commit(save_media)
@@ -1829,6 +1927,8 @@ class CreateBusinessView(APIView):
         # the confirmation email can truthfully say that the listing is live.
         if business.is_published and not live_notification_queued:
             notify_after_commit(send_claim_received_notification, claim)
+        if claim.status != "verified" and not request.user.is_authenticated:
+            return Response({"account_state": "verification_pending", "email": owner_email}, status=status.HTTP_202_ACCEPTED)
         return Response({"id": business.id, "name": business.name, "slug": business.slug, "canonical_path": business.get_canonical_path("en"), "claim_status": claim.status, "pending_token": str(claim.verification_token), "verification_token": str(verification_token.token) if verification_token and settings.DEBUG else "", "account_created": account_created, "account_state": account_state, "city_name": city_name, "email": owner_email, "tier": business.tier}, status=status.HTTP_201_CREATED)
 
 
@@ -1838,6 +1938,17 @@ def owned_businesses(user):
     return Business.objects.filter(
         businessclaimrequest__status__in=["pending", "verified"],
     ).filter(owner_query | Q(businessclaimrequest__owner__isnull=True, businessclaimrequest__email__iexact=user.email)).select_related("country", "city", "town", "category").distinct()
+
+
+def verified_owned_businesses(user):
+    owner_id = getattr(user, "pk", None)
+    owner_query = Q(businessclaimrequest__owner_id=owner_id, businessclaimrequest__status="verified") if owner_id else Q(pk__in=[])
+    email_query = Q(
+        businessclaimrequest__owner__isnull=True,
+        businessclaimrequest__email__iexact=user.email,
+        businessclaimrequest__status="verified",
+    )
+    return Business.objects.filter(owner_query | email_query).select_related("country", "city", "town", "category").distinct()
 
 
 def _location_payload(item):
@@ -1866,7 +1977,7 @@ def _service_area_payload(item):
 
 
 def _owned_location_business(request, business_id):
-    return get_object_or_404(owned_businesses(request.user), pk=business_id)
+    return get_object_or_404(verified_owned_businesses(request.user), pk=business_id)
 
 
 def _canonical_location(data, *, require_city=False, require_country=False):
@@ -1994,7 +2105,7 @@ def dashboard_payload(business, request):
     claimed = claimed_listing_container(business)
     draft = claimed.get("draft") if isinstance(claimed.get("draft"), dict) else None
     if draft:
-        for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "opening_hours", "faq_items", "section_enabled"):
+        for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "products", "microsite_services", "opening_hours", "faq_items", "section_enabled", "microsite_page_order"):
             if field in draft:
                 data[field] = draft[field]
         data["region"] = draft.get("region", "")
@@ -2065,9 +2176,14 @@ def dashboard_payload(business, request):
         "card_text_color": data.get("card_text_color", "#FFFFFF"),
         "card_secondary_text_color": data.get("card_secondary_text_color", "#DBEAFE"),
         "services": data.get("services", dashboard.get("services", [])),
+        "products": data.get("products", []),
+        "microsite_services": data.get("microsite_services", []),
         "opening_hours": data.get("opening_hours", dashboard.get("opening_hours", [])),
         "faq_items": data.get("faq_items", []),
         "section_enabled": data.get("section_enabled", {}),
+        "microsite_page_order": data.get("microsite_page_order"),
+        "microsite_page_order": data.get("microsite_page_order"),
+        "microsite_page_order_default": platform_page_order(),
     })
     website = (business.premium_sidebar or {}).get("_website")
     if isinstance(website, dict):
@@ -2104,7 +2220,7 @@ class DashboardBusinessesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        businesses = owned_businesses(request.user)
+        businesses = verified_owned_businesses(request.user)
         return Response({"results": [dashboard_payload(item, request) for item in businesses], "business_limit": business_limit_status(request.user)})
 
 
@@ -2112,7 +2228,7 @@ class DashboardBusinessDetailView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get_owned(self, request, business_id):
-        return get_object_or_404(owned_businesses(request.user), pk=business_id)
+        return get_object_or_404(verified_owned_businesses(request.user), pk=business_id)
 
     def get(self, request, business_id):
         return Response(dashboard_payload(self.get_owned(request, business_id), request))
@@ -2178,7 +2294,7 @@ class DashboardClaimedListingDraftView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get_business(self, request, business_id):
-        return get_object_or_404(owned_businesses(request.user), pk=business_id)
+        return get_object_or_404(verified_owned_businesses(request.user), pk=business_id)
 
     def get(self, request, business_id):
         business = _claimed_business_for_private_editing(request, business_id)
@@ -2261,6 +2377,16 @@ class DashboardClaimedListingPublishView(APIView):
     @transaction.atomic
     def post(self, request, business_id):
         business = _verified_business(request, business_id)
+        review = BusinessSubmissionReview.objects.filter(
+            claim__listing=business,
+            claim__status="verified",
+        ).select_related("claim", "claim__owner").first()
+        if review:
+            from listings.business_approvals import submission_publication_block_reason
+
+            reason = submission_publication_block_reason(review.claim)
+            if reason:
+                return Response({"detail": reason}, status=status.HTTP_409_CONFLICT)
         claimed = claimed_listing_container(business)
         draft = claimed.get("draft") if isinstance(claimed.get("draft"), dict) else None
         if not draft:
@@ -2335,10 +2461,9 @@ class DashboardBusinessLogoView(APIView):
         upload = request.FILES.get("logo")
         if not upload:
             return Response({"detail": "Choose a logo image to upload."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.size > self.max_logo_bytes:
-            return Response({"detail": "Logo files must be 5 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.content_type not in {"image/png", "image/jpeg", "image/webp"}:
-            return Response({"detail": "Upload a PNG, JPEG, or WebP image."}, status=status.HTTP_400_BAD_REQUEST)
+        error = _validate_claim_image(upload, max_bytes=self.max_logo_bytes)
+        if error:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
         business.logo_file = upload
         business.save(update_fields=["logo_file"])
         logo_url = browser_media_url(business.logo_file.url)
@@ -2373,11 +2498,10 @@ class DashboardClaimedListingBackgroundView(APIView):
         section = str(request.data.get("section") or "business").strip()
         if not upload:
             return Response({"detail": "Choose a background image."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.size > self.max_background_bytes:
-            return Response({"detail": "Background images must be 10 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.content_type not in {"image/png", "image/jpeg", "image/webp"}:
-            return Response({"detail": "Upload a PNG, JPEG, or WebP image."}, status=status.HTTP_400_BAD_REQUEST)
-        valid_sections = {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"}
+        error = _validate_claim_image(upload, max_bytes=self.max_background_bytes)
+        if error:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
+        valid_sections = {"business", "about", "what_we_do", "why_choose", "products", "services", "photos", "videos", "hours", "faq", "contact"}
         if section not in valid_sections:
             return Response({"detail": "Choose a valid MicroSite section."}, status=status.HTTP_400_BAD_REQUEST)
         if section != "business":
@@ -2410,7 +2534,7 @@ class DashboardClaimedListingBackgroundView(APIView):
     def delete(self, request, business_id):
         business = _verified_business(request, business_id)
         section = str(request.query_params.get("section") or "business").strip()
-        valid_sections = {"business", "about", "what_we_do", "why_choose", "photos", "videos", "hours", "faq", "contact"}
+        valid_sections = {"business", "about", "what_we_do", "why_choose", "products", "services", "photos", "videos", "hours", "faq", "contact"}
         if section not in valid_sections:
             return Response({"detail": "Choose a valid MicroSite section."}, status=status.HTTP_400_BAD_REQUEST)
         if section != "business":
@@ -2475,10 +2599,9 @@ class DashboardClaimedListingGalleryView(APIView):
             return Response({"detail": "Choose a gallery position from 1 to 4."}, status=status.HTTP_400_BAD_REQUEST)
         if not upload:
             return Response({"detail": "Choose a business photo to upload."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.size > self.max_image_bytes:
-            return Response({"detail": "Business photos must be 10 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.content_type not in {"image/png", "image/jpeg", "image/webp"}:
-            return Response({"detail": "Upload a PNG, JPEG, or WebP image."}, status=status.HTTP_400_BAD_REQUEST)
+        error = _validate_claim_image(upload, max_bytes=self.max_image_bytes)
+        if error:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
         claimed = claimed_listing_container(business)
         draft = claimed.get("draft") if isinstance(claimed.get("draft"), dict) else normalize_claimed_draft(business, {})
         gallery = list(draft.get("gallery_images", [])) if isinstance(draft.get("gallery_images"), list) else []
@@ -2519,10 +2642,9 @@ class DashboardClaimedListingAboutImageView(APIView):
         upload = request.FILES.get("image")
         if not upload:
             return Response({"detail": "Choose an About image."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.size > self.max_image_bytes:
-            return Response({"detail": "About images must be 10 MB or smaller."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload.content_type not in {"image/png", "image/jpeg", "image/webp"}:
-            return Response({"detail": "Upload a PNG, JPEG, or WebP image."}, status=status.HTTP_400_BAD_REQUEST)
+        error = _validate_claim_image(upload, max_bytes=self.max_image_bytes)
+        if error:
+            return Response({"detail": error}, status=status.HTTP_400_BAD_REQUEST)
         stored = default_storage.save(f"claimed_listing_about/{business.id}/{uuid.uuid4().hex}_{upload.name}", upload)
         draft = normalize_claimed_draft(business, claimed_listing_container(business).get("draft", {}))
         draft["about_image"] = browser_media_url(default_storage.url(stored))
@@ -3017,7 +3139,7 @@ class DashboardWebsiteAISuggestionView(APIView):
         # AI suggestions are non-persistent previews. A pending claim is enough
         # to establish which listing the authenticated claimant manages; saving
         # and publishing still use _verified_business and require verification.
-        business = get_object_or_404(owned_businesses(request.user), pk=business_id)
+        business = get_object_or_404(verified_owned_businesses(request.user), pk=business_id)
         field = str(request.data.get("field") or "").strip()
         current_value = str(request.data.get("current_value") or "")
         if len(current_value) > 4000:

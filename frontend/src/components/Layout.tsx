@@ -22,11 +22,9 @@ type LayoutProps = {
   withTopHeader?: boolean;
   showBlogSlider?: boolean;
   microsite?: boolean;
-  micrositeLanguages?: string[];
-  micrositeLanguagePaths?: Record<string, string>;
 };
 
-export default function Layout({ children, withTopHeader = false, showBlogSlider: showBlogSliderProp = true, microsite = false, micrositeLanguages = [], micrositeLanguagePaths = {} }: LayoutProps) {
+export default function Layout({ children, withTopHeader = false, showBlogSlider: showBlogSliderProp = true, microsite = false }: LayoutProps) {
   const pathname = usePathname();
   const params = useParams();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -75,7 +73,7 @@ export default function Layout({ children, withTopHeader = false, showBlogSlider
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className={`fixed inset-x-0 z-40 border-b border-slate-200 bg-white text-slate-900 shadow-sm transition-all duration-200 ${withTopHeader ? "top-8" : "top-0"}`}>
+      <header className={`fixed inset-x-0 z-[60] border-b border-slate-200 bg-white text-slate-900 shadow-sm transition-all duration-200 ${withTopHeader ? "top-8" : "top-0"}`}>
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between gap-3">
             <Link href={`/${currentLang}`} className="flex shrink-0 items-center gap-2">
@@ -88,7 +86,7 @@ export default function Layout({ children, withTopHeader = false, showBlogSlider
                 className="rounded-md p-2 text-slate-600 transition-colors hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-blue-600 xl:hidden">
                 <svg aria-hidden="true" className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" /></svg>
               </button>
-              <LanguageSelector buttonClassName="text-slate-700 hover:bg-slate-100" microsite={microsite} micrositeLanguages={micrositeLanguages} micrositeLanguagePaths={micrositeLanguagePaths} />
+              <LanguageSelector buttonClassName="text-slate-700 hover:bg-slate-100" />
               <Link href={authenticated ? `/${currentLang}/dashboard` : `/${currentLang}/login`} className="hidden rounded-md border border-blue-700 px-3 py-1.5 text-sm font-semibold text-blue-800 hover:bg-blue-50 xl:inline-flex">{authenticated ? t.nav.dashboard : t.nav.login}</Link>
             </div>
           </div>
@@ -101,7 +99,7 @@ export default function Layout({ children, withTopHeader = false, showBlogSlider
           </nav>
         </div>}
       </header>
-      <main className={`${withTopHeader ? "pt-[96px]" : "pt-[64px]"} transition-all duration-200`}>{children}</main>
+      <main className={`${microsite ? (withTopHeader ? "pt-[146px]" : "pt-[114px]") : (withTopHeader ? "pt-[96px]" : "pt-[64px]")} transition-all duration-200`}>{children}</main>
       {showBlogSlider && <BlogPostsSlider lang={currentLang} />}
       <Footer />
       <BackToTop />

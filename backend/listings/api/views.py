@@ -1,5 +1,5 @@
 from listings.email_delivery import notify_after_commit, EmailCooldown
-from listings.verification_funnel import serialized_claim
+from listings.verification_funnel import ClaimCreationAccountThrottle, ClaimCreationIPThrottle, serialized_claim
 import logging
 import json
 import re
@@ -15,7 +15,7 @@ from django.db import transaction
 from django.db.models import Case, Count, Exists, F, IntegerField, Max, OuterRef, Q, Value, When, Prefetch
 from django.utils import timezone
 from rest_framework import generics, status
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from django.utils.decorators import method_decorator
@@ -163,10 +163,32 @@ class BusinessDetail(generics.RetrieveAPIView):
         queryset = self.filter_queryset(self.get_queryset())
         country_value = self.request.query_params.get("country")
         city_value = self.request.query_params.get("city")
-        country = resolve_country_param(country_value) if country_value else None
+        country_id_value = self.request.query_params.get("country_id")
+        city_id_value = self.request.query_params.get("city_id")
+        country = None
+        if country_id_value is not None:
+            if not country_id_value.isdecimal():
+                raise Http404
+            country = Country.objects.filter(pk=int(country_id_value)).first()
+            if not country:
+                raise Http404
+            if country_value and resolve_country_param(country_value) != country:
+                raise Http404
+        else:
+            country = resolve_country_param(country_value) if country_value else None
         if country_value is not None and not country:
             raise Http404
-        city = resolve_city_param(city_value, country=country) if city_value else None
+        city = None
+        if city_id_value is not None:
+            if not city_id_value.isdecimal():
+                raise Http404
+            city = City.objects.filter(pk=int(city_id_value)).first()
+            if not city or (country and city.country_id != country.id):
+                raise Http404
+            if city_value and resolve_city_param(city_value, country=country) != city:
+                raise Http404
+        else:
+            city = resolve_city_param(city_value, country=country) if city_value else None
         if city_value is not None and not city:
             raise Http404
         if country:
@@ -299,6 +321,7 @@ class BusinessClaimRequestCreate(generics.CreateAPIView):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
+@throttle_classes([ClaimCreationIPThrottle, ClaimCreationAccountThrottle])
 @transaction.atomic
 @serialized_claim
 def create_claim(request):
@@ -331,6 +354,8 @@ def create_claim(request):
     if limit_user:
         limit = business_limit_status(limit_user, additional_business_id=business.id)
         if not limit["allowed"]:
+            if not request.user.is_authenticated:
+                return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
             return Response({"code": "BUSINESS_LIMIT_REACHED", "detail": BUSINESS_LIMIT_ERROR}, status=status.HTTP_409_CONFLICT)
     required = (data.get("name"), email, data.get("business_name"), data.get("business_address"), data.get("business_post_code"))
     if any(not str(value or "").strip() for value in required):
@@ -347,13 +372,25 @@ def create_claim(request):
     category_suggestion = str(draft_payload.get("category_suggestion") or "").strip()
 
     verified_claim = BusinessClaimRequest.objects.filter(listing=business, status="verified").order_by("-created_at").first()
+    verified_session = bool(request.user.is_authenticated and _verified_account(request.user))
     if verified_claim:
-        if verified_claim.email.lower() == email.lower():
-            return Response({"code": "CLAIM_ALREADY_LINKED", "message": "This business is already linked to your verified account.", "claim_id": verified_claim.id, "business_id": business.id, "claim_status": "verified"})
-        return Response({"code": "CLAIM_ALREADY_CLAIMED", "detail": "This business has already been claimed by another verified owner."}, status=status.HTTP_409_CONFLICT)
+        if verified_session and (
+            verified_claim.owner_id == request.user.pk
+            or (verified_claim.owner_id is None and verified_claim.email.lower() == email.lower())
+        ):
+            return Response({"claim_status": "verified", "business_id": business.id})
+        return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
 
     pending = BusinessClaimRequest.objects.filter(listing=business, email__iexact=email, status="pending").order_by("-created_at").first()
-    draft = normalize_claimed_draft(business, draft_payload)
+    if pending and not (
+        verified_session
+        or (request.user.is_authenticated and pending.owner_id == request.user.pk)
+    ):
+        return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
+    draft = normalize_claimed_draft(
+        business, draft_payload,
+        existing_draft=pending.private_draft if pending else {},
+    )
     uploads = (
         (request.FILES.get("logo"), "claimed_listing_logos", "logo_url", 5 * 1024 * 1024),
         (request.FILES.get("background"), "claimed_listing_backgrounds", "background_image", 10 * 1024 * 1024),
@@ -361,11 +398,15 @@ def create_claim(request):
     gallery_upload = request.FILES.get("gallery")
     if gallery_upload:
         uploads += ((gallery_upload, "claimed_listing_gallery", "gallery_images", 8 * 1024 * 1024),)
+    if any(upload for upload, *_ in uploads) and not verified_session:
+        return Response({"detail": "Verify your account before uploading listing images."}, status=status.HTTP_403_FORBIDDEN)
+    from listings.services.website_media import validate_website_image
     for upload, _folder, _field, max_bytes in uploads:
         if upload and upload.size > max_bytes:
             return Response({"code": "CLAIM_IMAGE_TOO_LARGE", "detail": "Uploaded images are too large."}, status=status.HTTP_400_BAD_REQUEST)
-        if upload and upload.content_type not in {"image/png", "image/jpeg", "image/webp"}:
-            return Response({"code": "CLAIM_INVALID_IMAGE", "detail": "Upload PNG, JPEG, or WebP images only."}, status=status.HTTP_400_BAD_REQUEST)
+        if upload:
+            if validate_website_image(upload, max_bytes=max_bytes):
+                return Response({"code": "CLAIM_INVALID_IMAGE", "detail": "Upload a valid PNG, JPEG, or WebP image."}, status=status.HTTP_400_BAD_REQUEST)
     def save_media():
         if not any(upload for upload, *_ in uploads):
             return
@@ -373,7 +414,7 @@ def create_claim(request):
             from listings.claim_flow import claimed_listing_container
             with transaction.atomic():
                 current = Business.objects.select_for_update().get(pk=business.pk)
-                media_draft = dict(claimed_listing_container(current).get("draft") or {})
+                media_draft = dict(claim.private_draft or {})
                 for upload, folder, field, _max_bytes in uploads:
                     if not upload:
                         continue
@@ -387,15 +428,13 @@ def create_claim(request):
                             backgrounds = dict(media_draft.get("microsite_backgrounds", {}))
                             backgrounds["business"] = media_url
                             media_draft["microsite_backgrounds"] = backgrounds
-                save_claimed_draft(current, media_draft)
+                if claim.status == "verified":
+                    save_claimed_draft(current, media_draft)
+                else:
+                    claim.private_draft = media_draft
+                    claim.save(update_fields=["private_draft"])
         except Exception as exc:
             logger.error("Claim media failed business_id=%s error_type=%s", business.pk, type(exc).__name__)
-
-    def claim_response(payload, *, status):
-        # Verification/welcome callbacks have already been registered. Media
-        # runs only after they complete and the pending state is committed.
-        transaction.on_commit(save_media)
-        return Response(payload, status=status)
 
     if pending:
         claim = pending
@@ -411,43 +450,43 @@ def create_claim(request):
     selected_category = Category.objects.filter(
         pk=draft.get("category_id"), is_public=True,
     ).exclude(slug="uncategorized").first() if draft.get("category_id") else None
-    if selected_category and not category_suggestion:
-        business.category = selected_category
-        business.save(update_fields=["category"])
-        resolve_pending_category_suggestions(listing=business, category=selected_category)
     resolved_suggestion_category = resolve_category_term(category_suggestion) if category_suggestion else None
     if resolved_suggestion_category:
         draft["category_id"] = resolved_suggestion_category.id
         draft["category_suggestion"] = ""
-        business.category = resolved_suggestion_category
-        business.save(update_fields=["category"])
-    elif category_suggestion:
-        ensure_category_suggestion(proposed_name=category_suggestion, listing=business, user=request.user, email=email)
     primary_id = resolved_suggestion_category.id if resolved_suggestion_category else (selected_category.id if selected_category and not category_suggestion else None)
     try:
         additional_categories = resolve_additional_categories(draft.get("additional_category_ids", []), primary_id=primary_id)
     except ValidationError as exc:
         return Response({"code": "CLAIM_INVALID_CATEGORIES", "detail": exc.message_dict}, status=400)
     draft["additional_category_ids"] = [item.id for item in additional_categories]
-    business.additional_categories.set(additional_categories)
-    save_claimed_draft(business, draft)
+    claim.private_draft = draft
 
-    if request.user.is_authenticated and _verified_account(request.user):
+    if verified_session:
         if not request.user.is_active:
             return Response({"code": "ACCOUNT_NOT_ACTIVE", "detail": "Verify your account before claiming this business."}, status=status.HTTP_403_FORBIDDEN)
         claim.owner = request.user
         claim.status = "verified"
         claim.verified_at = timezone.now()
-        claim.save(update_fields=["owner", "status", "verified_at"])
+        claim.save(update_fields=["owner", "status", "verified_at", "private_draft"])
+        from listings.claim_flow import promote_verified_claim_draft
+        promote_verified_claim_draft(claim)
         notify_after_commit(send_claim_received_notification, claim)
-        return claim_response({"code": "CLAIM_VERIFIED", "message": "Claim verified. Your Claimed Listing draft is ready.", "claim_id": claim.id, "business_id": business.id, "claim_status": "verified", "claimed_listing_status": "draft"}, status=status.HTTP_201_CREATED)
+        transaction.on_commit(save_media)
+        return Response({"claim_status": "verified", "business_id": business.id}, status=status.HTTP_201_CREATED)
+
+    claim.save(update_fields=["private_draft"])
 
     user = get_user_model().objects.filter(email__iexact=email).first()
     if user is None:
-        password = str(data.get("password") or "")
-        if len(password) < 8:
-            return Response({"code": "CLAIM_PASSWORD_TOO_SHORT", "detail": "Choose a password of at least 8 characters to continue."}, status=status.HTTP_400_BAD_REQUEST)
-        user = get_user_model().objects.create_user(username=email, email=email, password=password, is_active=True)
+        user = get_user_model().objects.create_user(username=email, email=email, password=None, is_active=True)
+        from listings.operations_notifications import queue_operations_notification
+
+        queue_operations_notification(
+            "account_registration",
+            f"account-registration:user:{user.pk}",
+            user=user,
+        )
         claim.owner = user
         claim.save(update_fields=["owner"])
         from .dashboard import _send_account_verification
@@ -456,9 +495,9 @@ def create_claim(request):
         except EmailCooldown:
             pass
         except Exception:
-            user.delete()
-            return Response({"code": "CLAIM_VERIFICATION_EMAIL_FAILED", "detail": "We could not send the verification email. Please try again."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        return claim_response({"code": "CLAIM_ACCOUNT_CREATED", "message": "Account created. Check your email to verify your claim.", "claim_id": claim.id, "business_id": business.id, "claim_status": claim.status, "claimed_listing_status": "draft", "account_created": True, "claim_token": str(claim.verification_token), "email": email}, status=status.HTTP_201_CREATED)
+            logger.warning("Claim verification delivery failed claim_id=%s", claim.pk)
+            return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
+        return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
 
     if not _verified_account(user):
         claim.owner = user
@@ -469,8 +508,8 @@ def create_claim(request):
         except EmailCooldown:
             pass
         except Exception:
-            return Response({"code": "CLAIM_VERIFICATION_EMAIL_FAILED", "detail": "We could not send the verification email. Please try again."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        return claim_response({"code": "CLAIM_ACCOUNT_UNVERIFIED", "message": "Your account needs email verification before this claim can continue.", "claim_id": claim.id, "business_id": business.id, "claim_status": claim.status, "claimed_listing_status": "draft", "account_created": False, "claim_token": str(claim.verification_token), "email": email}, status=status.HTTP_201_CREATED)
+            return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
+        return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
 
     claim.owner = user
     claim.save(update_fields=["owner"])
@@ -478,7 +517,9 @@ def create_claim(request):
         _send_account_verification(user, claim)
     except EmailCooldown:
         pass
-    return claim_response({"code": "CLAIM_ACCOUNT_UNVERIFIED", "message": "Check your email to verify this claim.", "claim_id": claim.id, "business_id": business.id, "claim_status": claim.status, "claimed_listing_status": "draft", "claim_token": str(claim.verification_token), "email": email}, status=status.HTTP_201_CREATED)
+    except Exception:
+        logger.warning("Claim verification delivery failed claim_id=%s", claim.pk)
+    return Response({"detail": "If the claim can be continued, verification instructions will be sent to the submitted address."}, status=status.HTTP_202_ACCEPTED)
 
     return Response({
         "message": "Claim started. Create an account or sign in with this email to receive the verification email.",

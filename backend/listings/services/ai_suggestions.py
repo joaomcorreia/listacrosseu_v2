@@ -1,6 +1,9 @@
 import json
+import errno
 import os
 import re
+import socket
+import ssl
 import urllib.request
 import logging
 import time
@@ -11,6 +14,52 @@ from .generated_engine_registry import LANGUAGES
 
 SUPPORTED_LANGUAGES = LANGUAGES
 logger = logging.getLogger(__name__)
+
+
+class ProviderTransportError(urllib.error.URLError):
+    """Transport failure with a bounded, non-sensitive diagnostic category."""
+
+    def __init__(self, diagnostic_code):
+        super().__init__(diagnostic_code)
+        self.diagnostic_code = diagnostic_code
+
+
+def _transport_diagnostic(exc):
+    reason = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+    chain = []
+    while reason is not None and reason not in chain:
+        chain.append(reason)
+        reason = getattr(reason, "__cause__", None)
+    names = {type(item).__name__.lower() for item in chain}
+    if any("proxy" in name for name in names):
+        return "ProxyFailure"
+    if any(isinstance(item, socket.gaierror) for item in chain):
+        return "DNSResolutionFailure"
+    if any(isinstance(item, ssl.SSLError) for item in chain):
+        return "TLSHandshakeFailure"
+    if any(isinstance(item, (TimeoutError, socket.timeout)) for item in chain):
+        return "ConnectionTimeout"
+    errnos = {getattr(item, "errno", None) for item in chain}
+    winerrors = {getattr(item, "winerror", None) for item in chain}
+    if errno.ECONNREFUSED in errnos:
+        return "ConnectionRefused"
+    if (errnos & {errno.ECONNRESET, errno.ECONNABORTED, errno.EPIPE}
+            or winerrors & {10053, 10054, 109}
+            or any(isinstance(item, (ConnectionResetError, ConnectionAbortedError, BrokenPipeError))
+                   for item in chain)):
+        return "ConnectionInterrupted"
+    if errnos & {errno.ENETUNREACH, errno.EHOSTUNREACH}:
+        return "NetworkUnreachable"
+    text = " ".join(str(item).lower() for item in chain if isinstance(item, str))
+    if "proxy" in text or "tunnel connection" in text:
+        return "ProxyFailure"
+    if any(term in text for term in ("certificate", "ssl", "tls")):
+        return "TLSHandshakeFailure"
+    if any(term in text for term in ("getaddrinfo", "no such host", "name or service not known")):
+        return "DNSResolutionFailure"
+    if "timed out" in text or "timeout" in text:
+        return "ConnectionTimeout"
+    return "NetworkTransportFailure"
 
 
 def suggestions_are_available() -> bool:
@@ -172,29 +221,55 @@ def _build_payload(context: Dict[str, Any], model: str) -> Dict[str, Any]:
 
 
 def _request_completion(api_key, api_url, payload):
+    from .translation_provider_budget import (
+        finish_request,
+        record_request_id,
+        record_response,
+        reserve_request,
+    )
+
+    reservation = reserve_request(api_url, payload)
+    request_id = ""
+    error = None
     request = urllib.request.Request(
         api_url,
         data=json.dumps(payload).encode("utf-8"),
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=45) as response:
-        raw = response.read(65537)
+    try:
+        with urllib.request.urlopen(request, timeout=45) as response:
+            request_id = response.headers.get("x-request-id", "")
+            record_request_id(reservation, request_id)
+            raw = response.read(65537)
         if len(raw) > 65536:
             raise RuntimeError("The AI suggestion response was too large.")
         parsed = json.loads(raw.decode("utf-8"))
-    if not isinstance(parsed, dict):
-        raise RuntimeError("The AI suggestion response was invalid.")
-    try:
+        if not isinstance(parsed, dict):
+            raise RuntimeError("The AI suggestion response was invalid.")
+        record_response(reservation, parsed)
         choice = parsed["choices"][0]
         if choice.get("finish_reason") == "length":
             raise RuntimeError("The AI suggestion was incomplete.")
         content = choice["message"]["content"]
         if not isinstance(content, str):
             raise RuntimeError("The AI suggestion response was invalid.")
+        return parsed, content
     except (KeyError, TypeError, IndexError, AttributeError) as exc:
-        raise RuntimeError("The AI suggestion response was invalid.") from exc
-    return parsed, content
+        error = RuntimeError("The AI suggestion response was invalid.")
+        raise error from exc
+    except urllib.error.HTTPError as exc:
+        error = exc
+        raise
+    except (urllib.error.URLError, TimeoutError, socket.timeout, ssl.SSLError, OSError) as exc:
+        wrapped = ProviderTransportError(_transport_diagnostic(exc))
+        error = wrapped
+        raise wrapped from exc
+    except Exception as exc:
+        error = exc
+        raise
+    finally:
+        finish_request(reservation, error=error, request_id=request_id)
 
 
 def generate_field_suggestion(context: Dict[str, Any]) -> str:

@@ -23,6 +23,8 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    // Isolated validation and recovery builds also use named .next-* dirs.
+    ".next-*/**",
     ".next-generated-engine/**",
     ".next-generated-engine-build/**",
     "out/**",

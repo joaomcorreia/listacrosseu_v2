@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { BusinessDetail } from '@/lib/api';
 import type { BusinessDiscovery } from './BusinessDiscoverySections';
@@ -13,6 +14,7 @@ import { FreeBusinessDetailPage, type RelatedBusiness } from './FreeBusinessDeta
 import ClaimedListingRenderer from './ClaimedListingRenderer';
 import { getBusinessCanonicalPath } from '@/lib/businessUrls';
 import { PUBLIC_SITE_URL } from '@/lib/env.public';
+import { fetchBusinessDetail } from '@/lib/api';
 
 type BusinessDetailPageClientProps = {
   business?: BusinessDetail;
@@ -39,19 +41,7 @@ export function BusinessDetailPageClient({ business, lang = 'en', relatedBusines
   }
 
   if (business.claimed_listing_published) {
-    return <div className="min-h-screen bg-white">
-      <section className="w-full" aria-label="Published Business MicroSite">
-        <ClaimedListingRenderer listing={business} lang={lang} />
-      </section>
-      <div className="container mx-auto px-4">{discoverySlot}{discovery && <div className="mt-10"><BusinessDiscoverySections discovery={discovery} lang={lang} cityName={business.city?.localized_name || business.city?.name} citySlug={business.city?.localized_slug || business.city?.slug} countryName={business.country?.localized_name || business.country?.name} countrySlug={business.country?.localized_slug || business.country?.slug} /></div>}</div>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
-        '@context': 'https://schema.org', '@type': 'LocalBusiness', name: business.name,
-        ...(business.description && { description: business.description }),
-        url: `${PUBLIC_SITE_URL}${getBusinessCanonicalPath(business, lang)}`,
-        ...(business.phone && { telephone: business.phone }),
-        ...(buildBusinessAddress(business) && { address: buildBusinessAddress(business) }),
-      }) }} />
-    </div>;
+    return <PublishedBusinessMicroSiteContent business={business} lang={lang} discovery={discovery} discoverySlot={discoverySlot} />;
   }
 
   if (business.tier === 'free' || (business.tier === 'claimed' && !business.claimed_listing_published)) {
@@ -126,3 +116,58 @@ export function BusinessDetailPageClient({ business, lang = 'en', relatedBusines
 }
 
 export default BusinessDetailPageClient;
+
+function PublishedBusinessMicroSiteContent({ business, lang, discovery, discoverySlot }: { business: BusinessDetail; lang: string; discovery?: BusinessDiscovery; discoverySlot?: ReactNode }) {
+  const defaultMicroSiteLanguage = business.site_languages?.primary || (business.site_languages?.legacy_language_unknown ? 'en' : lang);
+  const [microSiteLanguage, setMicroSiteLanguage] = useState(defaultMicroSiteLanguage);
+  const [microSiteBusiness, setMicroSiteBusiness] = useState(business);
+  const ready = business.site_languages?.ready || [];
+  const readyKey = ready.join(',');
+  const available = new Set([defaultMicroSiteLanguage, business.site_languages?.primary, ...ready].filter((value): value is string => Boolean(value)));
+
+  useEffect(() => {
+    const applyQueryLanguage = () => {
+      const requested = new URLSearchParams(window.location.search).get('microsite_language');
+      const queryLanguages = new Set([defaultMicroSiteLanguage, business.site_languages?.primary, ...readyKey.split(',')].filter(Boolean));
+      setMicroSiteLanguage(requested && queryLanguages.has(requested) ? requested : defaultMicroSiteLanguage);
+    };
+    applyQueryLanguage();
+    window.addEventListener('popstate', applyQueryLanguage);
+    return () => window.removeEventListener('popstate', applyQueryLanguage);
+  }, [lang, business.id, business.site_languages?.primary, business.site_languages?.legacy_language_unknown, readyKey, defaultMicroSiteLanguage]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (microSiteLanguage === lang) {
+      setMicroSiteBusiness(business);
+      return () => { cancelled = true; };
+    }
+    fetchBusinessDetail({ slug: business.slug, lang: microSiteLanguage })
+      .then((translated) => { if (!cancelled) setMicroSiteBusiness(translated); })
+      .catch(() => { if (!cancelled) setMicroSiteBusiness(business); });
+    return () => { cancelled = true; };
+  }, [business, lang, microSiteLanguage]);
+
+  function chooseMicroSiteLanguage(language: string) {
+    if (!available.has(language)) return;
+    setMicroSiteLanguage(language);
+    const url = new URL(window.location.href);
+    if (language === defaultMicroSiteLanguage) url.searchParams.delete('microsite_language');
+    else url.searchParams.set('microsite_language', language);
+    window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  return <div className="min-h-screen bg-white">
+    <section className="w-full" aria-label="Published Business MicroSite">
+      <ClaimedListingRenderer listing={microSiteBusiness} lang={microSiteLanguage} onMicroSiteLanguageChange={chooseMicroSiteLanguage} />
+    </section>
+    <div className="container mx-auto px-4">{discoverySlot}{discovery && <div className="mt-10"><BusinessDiscoverySections discovery={discovery} lang={lang} cityName={business.city?.localized_name || business.city?.name} citySlug={business.city?.localized_slug || business.city?.slug} countryName={business.country?.localized_name || business.country?.name} countrySlug={business.country?.localized_slug || business.country?.slug} /></div>}</div>
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
+      '@context': 'https://schema.org', '@type': 'LocalBusiness', name: business.name,
+      ...(business.description && { description: business.description }),
+      url: `${PUBLIC_SITE_URL}${getBusinessCanonicalPath(business, lang)}`,
+      ...(business.phone && { telephone: business.phone }),
+      ...(buildBusinessAddress(business) && { address: buildBusinessAddress(business) }),
+    }) }} />
+  </div>;
+}

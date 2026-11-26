@@ -1,11 +1,10 @@
 import { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { fetchBusinessDetail } from "@/lib/api";
-import { getReadyBusinessLanguagePaths } from "@/lib/ready-business-language-paths";
 import { BusinessDetailPageClient } from "@/components/business/BusinessDetailPageClient";
 import Layout from "@/components/Layout";
 import { getBusinessCanonicalPath, matchesCanonicalBusinessLocation } from "@/lib/businessUrls";
-import { canRenderBusinessLanguage, canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from "@/lib/canonical-business-path";
+import { canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from "@/lib/canonical-business-path";
 import DeferredBusinessDiscovery from '@/components/business/DeferredBusinessDiscovery';
 import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
 import { findCountry, localizedLocationAlternates, resolveLocationPath } from '@/lib/location-pages';
@@ -63,6 +62,16 @@ async function resolveBusiness(segments: string[], lang: string) {
   
   try {
     if (segments.length === 3) {
+      // Prefer an exact API canonical match before resolving translated
+      // location aliases. Ambiguous public slugs remain rejected by the API;
+      // the location-ID lookup below handles those safely.
+      try {
+        const direct = await fetchBusinessDetail({ slug: businessSlug, lang });
+        if (direct.canonical_path === `/${lang}/${segments.join('/')}`) {
+          return { business: direct, isCanonical: true };
+        }
+      } catch { /* Resolve duplicate or legacy slugs through stable location IDs. */ }
+
       const location = await resolveLocationPath([citySlug, locationOrBusiness], lang);
       if (!location || location.kind !== "city") {
         // Search-only listings may be absent from passive city indexes while
@@ -77,11 +86,13 @@ async function resolveBusiness(segments: string[], lang: string) {
       }
       const reservedBusinessSegments = ["categories", "categorias", "categorieen", "kategorien"];
       if (reservedBusinessSegments.includes(businessSlug)) return null;
+      // Scope ambiguous public slugs by stable location IDs, not translated
+      // display slugs. Canonical-path validation below still guards the route.
       const business = await fetchBusinessDetail({
         slug: businessSlug,
         lang,
-        countrySlug: location.country.localized_slug || location.country.slug,
-        citySlug: location.city.localized_slug || location.city.slug,
+        countryId: location.country.id,
+        cityId: location.city.id,
       });
       if (!matchesCanonicalBusinessLocation(business, lang,
         location.country.localized_slug || location.country.slug,
@@ -323,14 +334,6 @@ export default async function LocationBusinessPage({ params }: Props) {
     if (redirectTarget) permanentRedirect(redirectTarget);
   }
 
-  if (!canRenderBusinessLanguage(business, lang)) {
-    const sourceLanguage = business.site_languages?.primary;
-    const sourcePath = sourceLanguage && business.localized_paths?.[sourceLanguage];
-    if (sourcePath?.startsWith(`/${sourceLanguage}/`) && sourcePath !== currentPath) permanentRedirect(sourcePath);
-    notFound();
-  }
-  const micrositeLanguagePaths = await getReadyBusinessLanguagePaths(business);
-
   // Generate JSON-LD structured data (server-side)
   const jsonLd = {
     "@context": "https://schema.org",
@@ -378,9 +381,7 @@ export default async function LocationBusinessPage({ params }: Props) {
 
 
   return (
-    <Layout microsite={Boolean(business.claimed_listing_published)}
-      micrositeLanguages={business.site_languages?.ready || []}
-      micrositeLanguagePaths={micrositeLanguagePaths}>
+    <Layout microsite={Boolean(business.claimed_listing_published)}>
       {/* JSON-LD structured data */}
       <script
         type="application/ld+json"

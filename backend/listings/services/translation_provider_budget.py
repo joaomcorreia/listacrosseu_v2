@@ -463,7 +463,8 @@ def _finish_rollout_request(reservation, *, error=None, request_id=''):
     from listings.models import TranslationProviderRequest
     values = {'status': 'uncertain' if error else 'completed', 'completed_at': timezone.now()}
     if error:
-        values['error_code'] = re.sub(r'[^A-Za-z0-9_.-]', '', type(error).__name__)[:80]
+        code = getattr(error, 'diagnostic_code', type(error).__name__)
+        values['error_code'] = re.sub(r'[^A-Za-z0-9_.-]', '', str(code))[:80]
     if request_id:
         values['provider_request_id'] = str(request_id)[:255]
     TranslationProviderRequest.objects.filter(pk=reservation.pk).update(**values)
@@ -475,7 +476,8 @@ def _finish_platform_request(reservation, *, error=None, request_id=''):
     reconciled = row is not None and row.actual_cost_units is not None
     values = {'status': 'uncertain' if error or not reconciled else 'completed', 'completed_at': timezone.now()}
     if error:
-        values['error_code'] = re.sub(r'[^A-Za-z0-9_.-]', '', type(error).__name__)[:80]
+        code = getattr(error, 'diagnostic_code', type(error).__name__)
+        values['error_code'] = re.sub(r'[^A-Za-z0-9_.-]', '', str(code))[:80]
     elif not reconciled:
         values['error_code'] = 'UsageUnavailable'
     if request_id:

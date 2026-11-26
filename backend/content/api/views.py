@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, login, logout
+from django.conf import settings
 from django.middleware.csrf import get_token
 from django.shortcuts import get_object_or_404
 from django.utils.decorators import method_decorator
@@ -9,12 +10,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from content.models import Page, Section, LandingPage
-from listings.models import Business, Country, City, Category, CategoryAlias
+from listings.models import Business, Country, City, Category, CategoryAlias, StaffMFAState
 from listings.api.serializers import BusinessSerializer
 from listings.category_hierarchy import categories_for_page
 from listings.public_querysets import public_businesses, public_categories
 from django.db.models import Q, Case, When, Value, IntegerField, Count
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.utils import timezone
 from blog.models import BlogPostTranslation
 from django.utils.text import slugify
@@ -392,11 +393,19 @@ class AdminAuthView(APIView):
         user = authenticate(request, username=username, password=password)
         if user and user.is_staff:
             login(request, user)
+            try:
+                mfa_state = StaffMFAState.objects.filter(user_id=user.pk).first()
+            except DatabaseError:
+                if settings.STAFF_MFA_ENFORCEMENT_ENABLED:
+                    raise
+                mfa_state = None
             return Response(
                 {
                     "success": True,
                     "csrfToken": get_token(request),
                     "user": {"username": user.username, "is_staff": user.is_staff},
+                    "staff_mfa_required": bool(settings.STAFF_MFA_ENFORCEMENT_ENABLED),
+                    "staff_mfa_enrollment_required": not bool(mfa_state and mfa_state.enabled),
                 }
             )
         return Response({"error": "Invalid credentials or not staff"}, status=status.HTTP_401_UNAUTHORIZED)

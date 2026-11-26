@@ -91,3 +91,12 @@ def reserve_refresh(business, operation_key, registered_at, today=None):
                 if existing:
                     return existing, False
         raise RefreshQuotaExceeded
+
+
+def release_refresh(business, operation_key):
+    """Return an allowance when its queued operation produced no accepted text."""
+    with refresh_request_lock(business.pk):
+        deleted, _ = BusinessTranslationRefresh.objects.filter(
+            business=business, operation_key=operation_key,
+        ).delete()
+    return deleted > 0

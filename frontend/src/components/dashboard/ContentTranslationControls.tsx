@@ -28,10 +28,10 @@ function videoTranslationField(key: string): { videoId: string; field: 'title' |
   return null;
 }
 
-type Field = { key: string; source: string; value: string; status: string; retryable?: boolean };
+type Field = { key: string; source: string; value: string; status: string; queue_status?: 'queued' | 'generating' | null; retryable?: boolean };
 type Status = { generation_enabled?: boolean; source_language: string; source_language_conflict?: { selected_language: string; recorded_language: string; recorded_origin: string } | null; status: string; active_targets?: string[]; queue_eligible?: boolean; error?: string; revision: string; site_languages: { primary: string; enabled: string[]; ready?: string[]; locked?: boolean; suggested_secondary?: string | null; limit: number; replacement?: { current: string | null; current_languages?: string[]; selected_language: string | null; remaining: number; eligible: boolean; next_available_at: string | null } }; refresh_quota?: { remaining: number; limit: number; next_renewal: string }; translation_credits?: { available: number; allowance: number; reserved: number; consumed: number; initial_used: number; incremental_used: number; next_renewal: string }; languages: { language: string; fields: Field[] }[] };
 type Edit = { language: string; key: string; value: string; revision: string };
-type TranslationAction = 'retry' | 'translate' | 'generate_missing' | 'refresh' | 'edit' | 'enable' | 'disable' | 'replace_language' | 'confirm_source_language';
+type TranslationAction = 'retry' | 'translate' | 'generate_missing' | 'regenerate' | 'refresh' | 'edit' | 'enable' | 'disable' | 'replace_language' | 'confirm_source_language';
 type Props = { businessId: number; sourceLanguage?: string; uiLang: string; dirty: boolean; refreshKey: number; csrfToken: () => string; onSourceChange: (language: string, revision: string) => void | Promise<void>; onOwnerTranslationSave?: (edit: { language: string; key: string; value: string }, revision: string) => Promise<void>; view?: 'editor' | 'page' };
 
 export default function ContentTranslationControls({ businessId, sourceLanguage, uiLang, dirty, refreshKey, csrfToken, onSourceChange, onOwnerTranslationSave, view = 'editor' }: Props) {
@@ -56,18 +56,29 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
   const pollAttempts = useRef(0);
   const pendingGenerationLanguage = useRef<string | null>(null);
   const pendingGenerationFields = useRef<string[]>([]);
+  const [pendingGenerationDisplay, setPendingGenerationDisplay] = useState<{
+    language: string | null;
+    fields: string[];
+  }>({ language: null, fields: [] });
   const [openTranslationSections, setOpenTranslationSections] = useState<Set<string>>(() => new Set());
   const pendingOperation = useRef<string | null>(null);
   const endpoint = `${PUBLIC_API_BASE_URL}/api/dashboard/businesses/${businessId}/content-translations/`;
+  const clearPendingGeneration = () => {
+    pendingGenerationLanguage.current = null;
+    pendingGenerationFields.current = [];
+    pendingOperation.current = null;
+    setPendingGenerationDisplay({ language: null, fields: [] });
+  };
   const label = (value: string) => copy[value as keyof typeof copy] || value;
   const languageName = (language: string) => LANGUAGE_NAMES[language as keyof typeof LANGUAGE_NAMES] || language.toUpperCase();
   const progressCopy = translationProgressLabels(uiLang);
   const fieldStatusLabel = (field: Field) => {
     if (!field.source.trim()) return progressCopy.noSource;
     if (!field.value.trim()) return field.status === 'owner-edited' ? `${progressCopy.missing} · ${progressCopy.manualBlank}` : progressCopy.missing;
-    if (field.status === 'generated') return progressCopy.current;
-    if (field.status === 'owner-edited') return `${progressCopy.current} · ${progressCopy.manual}`;
+    if (field.status === 'generated') return progressCopy.translatedState;
+    if (field.status === 'owner-edited') return `${progressCopy.translatedState} · ${progressCopy.manual}`;
     if (field.status === 'stale') return progressCopy.outdated;
+    if (field.status === 'failed') return progressCopy.failedState;
     return label(field.status);
   };
 
@@ -100,12 +111,10 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
             && selectedFields.every(field => ['generated', 'owner-edited'].includes(field.status));
           if (failed) {
             setMessage(queueCopy.needsAttention);
-            pendingGenerationLanguage.current = null;
-            pendingGenerationFields.current = [];
+            clearPendingGeneration();
           } else if (complete) {
             setMessage(queueCopy.updated);
-            pendingGenerationLanguage.current = null;
-            pendingGenerationFields.current = [];
+            clearPendingGeneration();
           }
         }
       } catch {
@@ -133,24 +142,36 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
         setRefresh(value => value + 1);
         return;
       }
-      if (['generate_missing', 'translate', 'retry', 'refresh'].includes(action) && !pendingOperation.current) pendingOperation.current = crypto.randomUUID();
-      const body = action === 'edit' && edit ? { action, ...edit } : { action, revision: status.revision, ...(language ? { language } : {}), ...(replacingLanguage ? { replacing_language: replacingLanguage } : {}), ...(fieldKeys ? { field_keys: fieldKeys } : {}), ...(action === 'confirm_source_language' ? { confirmed: true } : {}), ...((action === 'refresh' || action === 'retry' || action === 'translate' || action === 'generate_missing') ? { operation_id: pendingOperation.current } : {}) };
+      const generationAction = ['generate_missing', 'translate', 'retry', 'regenerate', 'refresh'].includes(action);
+      if (generationAction && language) {
+        pendingGenerationLanguage.current = language;
+        if (fieldKeys?.length) pendingGenerationFields.current = fieldKeys;
+        setPendingGenerationDisplay({
+          language,
+          fields: fieldKeys?.length ? fieldKeys : pendingGenerationFields.current,
+        });
+      }
+      if (generationAction && !pendingOperation.current) pendingOperation.current = crypto.randomUUID();
+      const body = action === 'edit' && edit ? { action, ...edit } : { action, revision: status.revision, ...(language ? { language } : {}), ...(replacingLanguage ? { replacing_language: replacingLanguage } : {}), ...(fieldKeys ? { field_keys: fieldKeys } : {}), ...(action === 'confirm_source_language' ? { confirmed: true } : {}), ...(generationAction ? { operation_id: pendingOperation.current } : {}) };
       let response: Response;
       try {
         response = await fetch(endpoint, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() }, body: JSON.stringify(body) });
       } catch {
+        clearPendingGeneration();
         setStatusUnavailable(true);
         setError(queueCopy.unavailable);
         return;
       }
       const payload = await response.json().catch(() => ({}));
-      if (response.status === 409) { setError(typeof payload.detail === 'string' ? payload.detail : copy.conflict); setRefresh(value => value + 1); return; }
+      if (response.status === 409) { clearPendingGeneration(); setError(typeof payload.detail === 'string' ? payload.detail : copy.conflict); setRefresh(value => value + 1); return; }
       if (response.status === 429 && payload && typeof payload === 'object' && 'translation_credits' in payload) {
+        clearPendingGeneration();
         setStatus(payload as Status);
         setError(typeof payload.detail === 'string' ? payload.detail : queueCopy.creditsExhausted);
         return;
       }
       if (response.status >= 500) {
+        clearPendingGeneration();
         setStatusUnavailable(true);
         setError(queueCopy.unavailable);
         return;
@@ -159,10 +180,9 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
       const next: Status = payload;
       setStatusUnavailable(false);
       setStatus(next);
-      if (action === 'refresh' || action === 'retry' || action === 'translate' || action === 'generate_missing') pendingOperation.current = null;
-      if (action === 'generate_missing' || action === 'retry' && language || action === 'translate' && language && fieldKeys?.length) {
+      if (generationAction) pendingOperation.current = null;
+      if (action === 'generate_missing' || action === 'retry' && language || action === 'regenerate' && language || action === 'translate' && language && fieldKeys?.length) {
         pollAttempts.current = 0;
-        pendingGenerationLanguage.current = language || null;
         if (fieldKeys?.length) pendingGenerationFields.current = fieldKeys;
         setMessage(queueCopy.queued);
         setRefresh(value => value + 1);
@@ -176,7 +196,10 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
         setTarget(language);
       }
       setRefresh(value => value + 1);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : copy.error); }
+    } catch (reason) {
+      clearPendingGeneration();
+      setError(reason instanceof Error ? reason.message : copy.error);
+    }
     finally { setBusy(false); }
   }
 
@@ -321,11 +344,12 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
           const remaining = Math.max(0, total - completed);
           const missingKeys = fields.filter(field => field.status === 'missing' && field.source.trim()).map(field => field.key);
           const generationQuotaExhausted = Boolean(quota && quota.remaining <= 0);
+          const bulkGenerationDisabledId = `translation-bulk-generation-disabled-${language}`;
           const isPrimary = language === primaryLanguage;
           const isRunning = languageRunning(language);
           const translationPending = !isPrimary && ['pending', 'running'].includes(status?.status || '')
             && (status?.active_targets || []).includes(language);
-          const retryableFailure = failed > 0;
+          const retryableFailure = fields.some(field => field.status === 'failed' && field.retryable === true);
           const languageState = ownerContentTranslationStatus(language, primaryLanguage, fields,
             statusUnavailable ? 'unavailable' : isRunning ? 'running' : status?.status || 'done', !statusUnavailable);
           const languageStateLabel = languageState === 'primary' ? pageCopy.primaryStatus
@@ -335,12 +359,26 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
                 : languageState === 'creditsExhausted' ? queueCopy.creditsExhausted
                 : languageState === 'temporarilyUnavailable' ? queueCopy.temporarilyUnavailable
                   : languageState === 'failed' || languageState === 'needsUpdating' ? queueCopy.needsAttention : queueCopy.updated;
+          const languageStateClass = languageState === 'updating' ? 'bg-blue-50 text-blue-800'
+            : languageState === 'temporarilyUnavailable' || languageState === 'failed' ? 'bg-red-50 text-red-800'
+              : languageState === 'complete' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900';
           return <article key={language} className="rounded-xl border border-slate-200 bg-white p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><h3 className="flex items-center gap-2 font-bold text-slate-900"><LanguageFlag code={language} />{languageName(language)}{isPrimary && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-900">{pageCopy.primaryStatus}</span>}</h3><p className="mt-1 text-sm font-semibold text-slate-700">{languageStateLabel}</p><div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">{missing > 0 && <span>{languageFieldCount(uiLang, 'missing', missing)}</span>}{stale > 0 && <span>{languageFieldCount(uiLang, 'stale', stale)}</span>}{edited > 0 && <span>{languageFieldCount(uiLang, 'edited', edited)}</span>}{!fields.length && <span>{pageCopy.noFields}</span>}</div></div>
-              <div className="flex flex-wrap gap-2">{!isPrimary && <span className={`inline-flex min-h-10 items-center rounded-lg px-3 py-2 text-sm font-bold ${languageState === 'updating' ? 'bg-blue-50 text-blue-800' : languageState === 'temporarilyUnavailable' || languageState === 'failed' ? 'bg-red-50 text-red-800' : languageState === 'complete' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`} role="status">{languageStateLabel}</span>}{!isPrimary && status?.generation_enabled && missingKeys.length > 0 && <button type="button" disabled={dirty || busy || translationPending || generationQuotaExhausted} onClick={() => { setTarget(language); setReviewOpen(true); const keys = missingKeys.slice(0, 100); pendingGenerationFields.current = keys; void mutate(status?.site_languages?.locked ? 'generate_missing' : 'translate', language, undefined, keys); }} className="min-h-10 rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{translationPending ? copy.generatingMissing : copy.generateMissing}{missingKeys.length > 100 ? ` (100/${missingKeys.length})` : ''}</button>}{!isPrimary && status?.generation_enabled && retryableFailure && <button type="button" disabled={dirty || busy || translationPending || generationQuotaExhausted} onClick={() => { setTarget(language); setReviewOpen(true); const keys = fields.filter(field => field.status === 'failed').slice(0, 100).map(field => field.key); pendingGenerationFields.current = keys; void mutate('retry', language, undefined, keys); }} className="min-h-10 rounded-lg border border-blue-700 px-3 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{retryFailedTranslationLabel(uiLang)}</button>}{!isPrimary && <button type="button" onClick={() => { setTarget(language); setReviewOpen(true); }} className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{copy.review}</button>}{!isPrimary && enabled.length <= (status?.site_languages?.limit || 3) && status?.site_languages?.locked && <button type="button" disabled={dirty || busy || !replacement?.eligible} onClick={() => { setReplacementSource(language); setReplacementTarget(''); setReplacementOpen(true); }} className="min-h-10 rounded-lg border border-blue-700 px-3 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{languageCopy.change}</button>}{!isPrimary && <button type="button" disabled={dirty || busy} onClick={() => void mutate('disable', language)} className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-50">{pageCopy.hide}</button>}</div>
-              {!isPrimary && status?.site_languages?.locked && replacement && <p className="mt-2 text-xs text-slate-600">{replacement.eligible ? languageCopy.eligible : languageCopy.nextChange.replace('{date}', replacementDate)} · {languageCopy.changeCount.replace('{count}', String(replacement.remaining))}</p>}
-              {!isPrimary && total > 0 && <div className="mt-3 max-w-xl" aria-label={`${completed} of ${total} fields translated`}><div className="flex justify-between gap-3 text-xs text-slate-700"><span>{progressLabel(progressCopy.progress, { translated: completed, total })} · {progress.percent}%</span><span>{remaining} {progressCopy.missing.toLowerCase()}</span></div><div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-valuetext={`${progress.percent}%`}><div className="h-full rounded-full bg-emerald-600 transition-[width]" style={{ width: `${progress.percent}%` }} /></div><p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-600">{missing > 0 && <span>{missing} {progressCopy.missing.toLowerCase()}</span>}{stale > 0 && <span>{stale} {progressCopy.outdatedCount}</span>}{failed > 0 && <span>{failed} {progressCopy.failedCount}</span>}{progress.translatedWords > 0 && <span>{progress.translatedWords} {progressCopy.words}</span>}</p>{missingKeys.length > 100 && <p className="mt-1 text-xs text-slate-600">{progressCopy.batchLimit}</p>}</div>}
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+                <h3 className="flex min-w-0 items-center gap-2 font-bold text-slate-900"><LanguageFlag code={language} /><span className="break-words">{languageName(language)}</span>{isPrimary && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-bold text-blue-900">{pageCopy.primaryStatus}</span>}</h3>
+                {!isPrimary && <span className={`inline-flex min-h-8 max-w-full items-center rounded-lg px-2.5 py-1 text-sm font-bold ${languageStateClass}`} role="status">{languageStateLabel}</span>}
+              </div>
+              <div className="flex min-w-0 flex-wrap gap-2">
+                {!isPrimary && missingKeys.length > 0 && <button type="button" disabled={!status?.generation_enabled || dirty || busy || translationPending || generationQuotaExhausted} aria-describedby={!status?.generation_enabled ? bulkGenerationDisabledId : undefined} onClick={() => { setTarget(language); setReviewOpen(true); const keys = missingKeys.slice(0, 100); pendingGenerationFields.current = keys; void mutate(status?.site_languages?.locked ? 'generate_missing' : 'translate', language, undefined, keys); }} className="min-h-10 max-w-full rounded-lg bg-blue-700 px-3 py-2 text-left text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{translationPending ? copy.generatingMissing : copy.generateMissing}{missingKeys.length > 100 ? ` (100/${missingKeys.length})` : ''}</button>}
+                {!isPrimary && retryableFailure && <button type="button" disabled={!status?.generation_enabled || dirty || busy || translationPending || generationQuotaExhausted} aria-describedby={!status?.generation_enabled ? bulkGenerationDisabledId : undefined} onClick={() => { setTarget(language); setReviewOpen(true); const keys = fields.filter(field => field.status === 'failed' && field.retryable === true).slice(0, 100).map(field => field.key); pendingGenerationFields.current = keys; void mutate('retry', language, undefined, keys); }} className="min-h-10 max-w-full rounded-lg border border-blue-700 px-3 py-2 text-left text-sm font-bold text-blue-800 disabled:opacity-50">{retryFailedTranslationLabel(uiLang)}</button>}
+                {!isPrimary && !status?.generation_enabled && (missingKeys.length > 0 || retryableFailure) && <p id={bulkGenerationDisabledId} className="basis-full text-xs leading-5 text-slate-600">{progressCopy.generationDisabled}</p>}
+                {!isPrimary && <button type="button" onClick={() => { setTarget(language); setReviewOpen(true); }} className="min-h-10 max-w-full rounded-lg border border-slate-300 px-3 py-2 text-left text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{copy.review}</button>}
+                {!isPrimary && enabled.length <= (status?.site_languages?.limit || 3) && status?.site_languages?.locked && <button type="button" disabled={dirty || busy || !replacement?.eligible} onClick={() => { setReplacementSource(language); setReplacementTarget(''); setReplacementOpen(true); }} className="min-h-10 max-w-full rounded-lg border border-blue-700 px-3 py-2 text-left text-sm font-bold text-blue-800 disabled:opacity-50">{languageCopy.change}</button>}
+                {!isPrimary && <button type="button" disabled={dirty || busy} onClick={() => void mutate('disable', language)} className="min-h-10 max-w-full rounded-lg border border-slate-300 px-3 py-2 text-left text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-50">{pageCopy.hide}</button>}
+              </div>
             </div>
+            {!isPrimary && <div className="mt-3 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">{missing > 0 && <span>{languageFieldCount(uiLang, 'missing', missing)}</span>}{stale > 0 && <span>{languageFieldCount(uiLang, 'stale', stale)}</span>}{edited > 0 && <span>{languageFieldCount(uiLang, 'edited', edited)}</span>}{!fields.length && <span>{pageCopy.noFields}</span>}{status?.site_languages?.locked && replacement && <span>{replacement.eligible ? languageCopy.eligible : languageCopy.nextChange.replace('{date}', replacementDate)} · {languageCopy.changeCount.replace('{count}', String(replacement.remaining))}</span>}</div>}
+            {!isPrimary && total > 0 && <div className="mt-3 w-full min-w-0" aria-label={`${completed} of ${total} fields translated`}><div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs text-slate-700"><span>{progressLabel(progressCopy.progress, { translated: completed, total })} · {progress.percent}%</span><span>{remaining} {progressCopy.missing.toLowerCase()}</span></div><div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent} aria-valuetext={`${progress.percent}%`}><div className="h-full rounded-full bg-emerald-600 transition-[width]" style={{ width: `${progress.percent}%` }} /></div><p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-600">{missing > 0 && <span>{missing} {progressCopy.missing.toLowerCase()}</span>}{stale > 0 && <span>{stale} {progressCopy.outdatedCount}</span>}{failed > 0 && <span>{failed} {progressCopy.failedCount}</span>}{progress.translatedWords > 0 && <span>{progress.translatedWords} {progressCopy.words}</span>}</p>{missingKeys.length > 100 && <p className="mt-1 text-xs text-slate-600">{progressCopy.batchLimit}</p>}</div>}
           </article>;
         })}
         {hiddenRows.map(row => <article key={row.language} className="flex flex-col gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 sm:flex-row sm:items-center sm:justify-between"><div><h3 className="flex items-center gap-2 font-bold text-slate-800"><LanguageFlag code={row.language} />{languageName(row.language)}</h3><p className="mt-1 text-sm text-slate-600">{pageCopy.hidden}</p></div><button type="button" disabled={dirty || busy || enabled.length >= (status?.site_languages?.limit || 3)} onClick={() => void mutate('enable', row.language)} className="min-h-10 rounded-lg border border-blue-700 px-3 py-2 text-sm font-bold text-blue-800 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-50">{pageCopy.restore}</button></article>)}
@@ -383,14 +421,22 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
               </div>}
               {section.fields.map(field => {
           const active = edit?.language === selectedRow.language && edit.key === field.key;
-          const displayStatus = selectedTranslationPending && ['missing', 'stale'].includes(field.status) ? 'Translating' : field.status === 'failed' ? 'Error' : fieldStatusLabel(field);
+          const fieldQueued = field.queue_status === 'queued' || (pendingGenerationDisplay.language === selectedRow.language
+            && pendingGenerationDisplay.fields.includes(field.key) && (busy || selectedTranslationPending && status?.status === 'pending'));
+          const fieldGenerating = field.queue_status === 'generating' || (pendingGenerationDisplay.language === selectedRow.language
+            && pendingGenerationDisplay.fields.includes(field.key) && selectedTranslationPending && status?.status === 'running');
+          const displayStatus = fieldQueued ? queueCopy.queuedLabel : fieldGenerating ? progressCopy.generating : fieldStatusLabel(field);
           const videoField = videoTranslationField(field.key);
           const fieldLabel = section.id === 'videos' && videoField
             ? videoField.field === 'title' ? videoCopy.fieldTitle : videoCopy.fieldDescription
             : copy.translated;
           const canTranslateField = field.source.trim().length > 0 && ['missing', 'stale'].includes(field.status);
-          const canRetryField = field.status === 'failed';
-          return <div key={field.fieldId} className="rounded-lg border border-slate-200 bg-white p-3"><p className="text-xs font-bold text-slate-700">{displayStatus}</p><p className="mt-1 text-xs text-slate-500">{progressCopy.originalWords.replace('{count}', String(translationWordCount(field.source)))} · {progressCopy.translationWords.replace('{count}', String(translationWordCount(field.value || '')))}</p><p className="mt-2 text-xs font-semibold text-slate-500">{section.id === 'videos' ? fieldLabel : ''}</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700" lang={status?.source_language || undefined}><span className="font-bold">{copy.original}: </span>{field.source}</p><label className="mt-3 block text-sm font-semibold text-slate-800">{fieldLabel} · {languageName(selectedRow.language)}<textarea aria-label={`${fieldLabel}: ${field.source.slice(0, 80)}`} className="mt-1 block min-h-24 w-full rounded-lg border border-slate-300 p-3 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700" lang={selectedRow.language} maxLength={10000} disabled={dirty || busy || Boolean(edit && !active)} value={active ? edit.value : field.value || ''} onChange={event => { setEdit({ language: selectedRow.language, key: field.fieldId, value: event.target.value, revision: active ? edit.revision : status?.revision || '' }); setOpenTranslationSections(previous => new Set(previous).add(key)); }} /></label>{active && <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={dirty || busy || edit.revision !== status?.revision} onClick={() => void mutate('edit')} className="min-h-10 rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{copy.save}</button><button type="button" disabled={busy} onClick={() => setEdit(null)} className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold">{copy.cancel}</button></div>}{status?.generation_enabled && (canTranslateField || canRetryField && field.source.trim().length > 0) && <button type="button" disabled={dirty || busy || Boolean(edit) || selectedTranslationPending || generationQuotaExhausted} onClick={() => { pendingGenerationFields.current = [field.key]; void mutate(canRetryField ? 'retry' : field.status === 'missing' && status?.site_languages?.locked ? 'generate_missing' : 'translate', selectedRow.language, undefined, [field.key]); }} className="mt-2 min-h-10 rounded-lg border border-blue-700 px-3 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">{canRetryField ? progressCopy.retry : field.status === 'stale' ? progressCopy.regenerate : progressCopy.generate}</button>}</div>;
+          const canRetryField = field.status === 'failed' && field.retryable === true;
+          const canRegenerateField = field.status === 'generated' && field.source.trim().length > 0;
+          const generationAvailable = status?.generation_enabled === true;
+          const generationEligible = canTranslateField || canRetryField || canRegenerateField;
+          const disabledReasonId = `translation-generation-disabled-${field.fieldId.replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+          return <div key={field.fieldId} className="rounded-lg border border-slate-200 bg-white p-3" aria-busy={fieldGenerating}><p className="flex items-center gap-2 text-xs font-bold text-slate-700">{fieldGenerating && <span aria-hidden="true" className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-700 border-r-transparent" />}{displayStatus}</p><p className="mt-1 text-xs text-slate-500">{progressCopy.originalWords.replace('{count}', String(translationWordCount(field.source)))} · {progressCopy.translationWords.replace('{count}', String(translationWordCount(field.value || '')))}</p><p className="mt-2 text-xs font-semibold text-slate-500">{section.id === 'videos' ? fieldLabel : ''}</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700" lang={status?.source_language || undefined}><span className="font-bold">{copy.original}: </span>{field.source}</p><label className="mt-3 block text-sm font-semibold text-slate-800">{fieldLabel} · {languageName(selectedRow.language)}<textarea aria-label={`${fieldLabel}: ${field.source.slice(0, 80)}`} className="mt-1 block min-h-24 w-full rounded-lg border border-slate-300 p-3 font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700" lang={selectedRow.language} maxLength={10000} disabled={dirty || busy || Boolean(edit && !active)} value={active ? edit.value : field.value || ''} onChange={event => { setEdit({ language: selectedRow.language, key: field.fieldId, value: event.target.value, revision: active ? edit.revision : status?.revision || '' }); setOpenTranslationSections(previous => new Set(previous).add(key)); }} /></label>{active && <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={dirty || busy || edit.revision !== status?.revision} onClick={() => void mutate('edit')} className="min-h-10 rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{copy.save}</button><button type="button" disabled={busy} onClick={() => setEdit(null)} className="min-h-10 rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold">{copy.cancel}</button></div>}{generationEligible && <div className="mt-2 flex flex-col items-start gap-1"><button type="button" disabled={!generationAvailable || dirty || busy || Boolean(edit) || selectedTranslationPending || generationQuotaExhausted} aria-describedby={!generationAvailable ? disabledReasonId : undefined} onClick={() => { const action: TranslationAction = canRetryField ? 'retry' : canRegenerateField ? 'regenerate' : field.status === 'missing' && status?.site_languages?.locked ? 'generate_missing' : 'translate'; if (action !== 'regenerate' || window.confirm(progressCopy.confirmRegenerate)) void mutate(action, selectedRow.language, undefined, [field.key]); }} className="inline-flex min-h-10 max-w-full items-center gap-2 rounded-lg border border-blue-700 px-3 py-2 text-left text-sm font-bold text-blue-800 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500">{fieldQueued ? queueCopy.queuedLabel : fieldGenerating ? <><span aria-hidden="true" className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-blue-700 border-r-transparent" />{progressCopy.generating}</> : canRetryField ? progressCopy.retry : canRegenerateField || field.status === 'stale' ? progressCopy.regenerate : progressCopy.generate}</button>{!generationAvailable && <p id={disabledReasonId} className="max-w-prose text-xs leading-5 text-slate-600">{progressCopy.generationDisabled}</p>}</div>}</div>;
         })}</div></details>;
         })}</div>}
       </details>

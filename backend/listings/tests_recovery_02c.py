@@ -60,6 +60,10 @@ class MicroSiteManualTranslationRecoveryTests(TestCase):
         public = BusinessSerializer(self.business, context={"request": request}).data
         self.assertEqual(public["description"], "Handmatig vertaalde tekst.")
         self.assertNotIn("nl", public["site_languages"]["ready"])
+        self.assertEqual(
+            public["localized_paths"],
+            {"en": f"/en/business/{self.business.slug}"},
+        )
         self.business.premium_sidebar["_claimed_listing"]["draft"]["description"] = "Changed source sentence."
         self.business.save(update_fields=["premium_sidebar"])
         publish = self.client.post(f"/api/dashboard/businesses/{self.business.pk}/claimed-listing/publish/")

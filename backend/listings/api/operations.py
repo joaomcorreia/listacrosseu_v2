@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 
 from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Case, Exists, OuterRef, Prefetch, Q, Value, When
 from django.db.models.functions import Coalesce, Trim
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -23,8 +23,8 @@ from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from listings.models import AccountCancellationAudit, Business, BusinessClaimRequest, Category, CategorySuggestion, Country, ListAcrossEUSocialSettings, MicrositeSectionDefault
-from listings.microsite_defaults import SECTION_KEYS, platform_defaults, BUILT_IN_DEFAULTS, clear_platform_defaults_cache
+from listings.models import AccountCancellationAudit, Business, BusinessClaimRequest, Category, CategorySuggestion, Country, ListAcrossEUSocialSettings, MicrositePageOrderSettings, MicrositeSectionDefault
+from listings.microsite_defaults import SECTION_KEYS, SYSTEM_PAGE_ORDER, normalize_page_order, platform_defaults, platform_page_order, BUILT_IN_DEFAULTS, microsite_default_columns
 from listings.api.serializers import CountrySerializer
 from listings.public_querysets import distinct_business_count
 from listings.country_media import build_country_thumbnail, delete_country_thumbnail
@@ -571,29 +571,71 @@ class OperationsMicrositeDefaultsView(APIView):
         except Exception:
             default_storage.delete(stored)
             raise
-        clear_platform_defaults_cache()
         return Response({"section_key": key, "background_image": row.background_image})
 
     permission_classes = [IsAdminUser]
 
     def get(self, request):
-        return Response({"sections": platform_defaults()})
+        return Response({"sections": platform_defaults(), "page_order": platform_page_order()})
 
     def put(self, request):
+        if "page_order" in request.data or request.data.get("restore_system_default") is True:
+            table = MicrositePageOrderSettings._meta.db_table
+            with connection.cursor() as cursor:
+                if table not in connection.introspection.table_names(cursor):
+                    return Response({"detail": "Apply migration 0067_microsite_page_order before saving the global MicroSite page order."}, status=503)
+            order = list(SYSTEM_PAGE_ORDER) if request.data.get("restore_system_default") is True else normalize_page_order(request.data.get("page_order"))
+            MicrositePageOrderSettings.objects.update_or_create(pk=1, defaults={"page_order": order})
+            return Response({"page_order": order, "sections": platform_defaults()})
         key = str(request.data.get("section_key") or "").strip()
         if key not in SECTION_KEYS:
             return Response({"detail": "Choose a valid microsite section."}, status=400)
-        base = BUILT_IN_DEFAULTS[key]
+        base = platform_defaults()[key]
+        present_columns = microsite_default_columns()
+        missing_color_columns = [field for field in ("heading_color", "body_text_color") if field in request.data and MicrositeSectionDefault._meta.get_field(field).column not in present_columns]
+        if missing_color_columns:
+            return Response({"detail": "Apply listings migration 0065_microsite_heading_body_colors before saving separate heading and body colours."}, status=503)
         values = {}
-        for field in ("background_image", "background_color", "overlay_color", "border_color"):
-            value = str(request.data.get(field, base[field]) or "").strip().upper() if field != "background_image" else str(request.data.get(field, base[field]) or "").strip()
-            values[field] = value
+        for field in ("background_color", "overlay_color", "border_color", "gradient_color_1", "gradient_color_2", "text_color", "heading_color", "body_text_color"):
+            if field not in request.data:
+                continue
+            value = request.data[field]
+            if value in (None, "") and field in ("gradient_color_1", "gradient_color_2", "text_color", "heading_color", "body_text_color"):
+                values[field] = None
+            elif isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+                values[field] = value.upper()
+            else:
+                return Response({"detail": f"Choose a six-digit hex color for {field}."}, status=400)
+        for field, choices in (("background_mode", ("image", "color", "gradient")), ("gradient_direction", ("to bottom", "to right", "to bottom right"))):
+            if field in request.data:
+                value = request.data[field]
+                if value is not None and value not in choices:
+                    return Response({"detail": f"Invalid {field}."}, status=400)
+                values[field] = value
+        if "background_image" in request.data:
+            image = request.data["background_image"]
+            if not isinstance(image, str) or len(image) > 500:
+                return Response({"detail": "Invalid image URL."}, status=400)
+            values["background_image"] = image.strip()
+        if values.get("background_mode", base.get("background_mode")) == "image" and not values.get("background_image", base.get("background_image")):
+            return Response({"detail": "Choose an image before saving image mode."}, status=400)
+        if "available_to_businesses" in request.data:
+            if not isinstance(request.data["available_to_businesses"], bool):
+                return Response({"detail": "Availability must be true or false."}, status=400)
+            values["available_to_businesses"] = request.data["available_to_businesses"]
+        if "border_width" in request.data:
+            width = request.data["border_width"]
+            if width is not None and (type(width) is not int or not 0 <= width <= 8):
+                return Response({"detail": "Border width must be 0 to 8."}, status=400)
+            values["border_width"] = width
         try:
-            values["overlay_opacity"] = max(0, min(1, float(request.data.get("overlay_opacity", base["overlay_opacity"]))))
+            if "overlay_opacity" in request.data:
+                values["overlay_opacity"] = float(request.data["overlay_opacity"])
+                if not 0 <= values["overlay_opacity"] <= 1:
+                    raise ValueError
         except (TypeError, ValueError):
             return Response({"detail": "Overlay opacity must be between 0 and 1."}, status=400)
-        row, _ = MicrositeSectionDefault.objects.update_or_create(section_key=key, defaults=values)
-        clear_platform_defaults_cache()
+        row, _ = MicrositeSectionDefault.objects.update_or_create(section_key=key, defaults=values, create_defaults={**BUILT_IN_DEFAULTS[key], **values})
         return Response({"section_key": row.section_key, "sections": platform_defaults()})
 
 SOCIAL_NETWORKS = {

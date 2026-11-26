@@ -224,10 +224,6 @@ export default function VisualHomepageEditor() {
     })
   );
 
-  useEffect(() => {
-    checkAuth();
-  }, []);
-
   async function checkAuth() {
     try {
       const res = await fetch(`${API_BASE_URL}/api/admin/auth/`, {
@@ -259,6 +255,10 @@ export default function VisualHomepageEditor() {
       console.error('Failed to load sections:', error);
     }
   }
+
+  useEffect(() => {
+    checkAuth();
+  }, []);
 
   async function handleDragEnd(event: any) {
     const { active, over } = event;

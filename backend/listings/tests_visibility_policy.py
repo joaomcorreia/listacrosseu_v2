@@ -34,6 +34,21 @@ class CategoryVisibilityPolicyTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["id"], self.restricted_business.id)
 
+    def test_cbd_keyword_does_not_block_public_business_with_normal_category(self):
+        business = Business.objects.create(
+            name="FastCBD Services",
+            slug="fastcbd-services",
+            country=self.country,
+            city=self.city,
+            category=self.normal,
+            is_published=True,
+        )
+
+        self.assertIn(business.pk, public_businesses().values_list("id", flat=True))
+        response = APIClient().get(f"/api/listings/businesses/{business.slug}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["id"], business.pk)
+
     def test_search_endpoint_returns_restricted_only_for_relevant_query(self):
         client = APIClient()
         broad = client.get("/api/listings/businesses/search/", {"q": "Policyland"})
