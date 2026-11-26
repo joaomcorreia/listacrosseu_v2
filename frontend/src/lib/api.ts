@@ -15,7 +15,11 @@ export type BusinessCategory = {
   id: number;
   name: string;
   slug: string;
+  localized_name?: string;
   localized_slug?: string;
+  is_public?: boolean;
+  visibility_mode?: string;
+  directory_link_eligible?: boolean;
 };
 
 export type BusinessLocation = {

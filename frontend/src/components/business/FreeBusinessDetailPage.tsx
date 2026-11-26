@@ -11,6 +11,7 @@ import InnerPageHero from '@/components/InnerPageHero';
 import BlogPostsSlider from '@/components/blog/BlogPostsSlider';
 import { getBusinessCanonicalPath } from '@/lib/businessUrls';
 import { localizedCityPath, localizedCountryPath, localizedPath } from '@/lib/localized-routes';
+import { getDirectoryCategoryHref } from '@/lib/category-links';
 import { PUBLIC_SITE_URL } from '@/lib/env.public';
 import { PUBLIC_CLAIM_CTA_ENABLED } from '@/lib/env.public';
 import SidebarAdSlot from '@/components/ads/SidebarAdSlot';
@@ -53,7 +54,8 @@ export function FreeBusinessDetailPage({ business, discovery, discoverySlot, rel
   const copy = getClaimedListingUiCopy(lang);
   const [claimOpen, setClaimOpen] = useState(false);
   const [border, icon, badge] = getAccent(business);
-  const categoryName = business.category?.name || 'Business';
+  const categoryName = business.category?.localized_name || business.category?.name || 'Business';
+  const categoryHref = getDirectoryCategoryHref(business.category, lang);
   const locationParts = [business.city?.name, business.country?.name].filter(Boolean);
   const breadcrumbs = [
     { label: 'Home', href: localizedPath(lang, 'home') },
@@ -67,7 +69,7 @@ export function FreeBusinessDetailPage({ business, discovery, discoverySlot, rel
       <article className={`mx-auto aspect-[1.75/1] w-full max-w-[460px] overflow-hidden rounded-xl border-2 ${border} bg-white shadow-sm`}>
         <div className="flex h-full flex-col justify-center gap-4 p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-6">
           <div className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-xl ${icon}`} aria-label={`${categoryName} icon`}>{business.logo_url ? <img src={business.logo_url} alt={`${business.name} logo`} className="max-h-full max-w-full rounded-xl object-contain" /> : <CategoryIcon category={business.category?.name} />}</div>
-          <div className="min-w-0 flex-1"><h2 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">{business.name}</h2><div className="mt-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-3 py-1 text-sm font-medium ${badge}`}>{categoryName}</span>{locationParts.length > 0 && <span className="text-sm text-slate-600">{locationParts.join(', ')}</span>}</div></div>
+          <div className="min-w-0 flex-1"><h2 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">{business.name}</h2><div className="mt-2 flex flex-wrap items-center gap-2">{categoryHref ? <Link className={`rounded-full px-3 py-1 text-sm font-medium ${badge}`} href={categoryHref}>{categoryName}</Link> : <span className={`rounded-full px-3 py-1 text-sm font-medium ${badge}`}>{categoryName}</span>}{locationParts.length > 0 && <span className="text-sm text-slate-600">{locationParts.join(', ')}</span>}</div></div>
         </div>
       </article>
     </section>

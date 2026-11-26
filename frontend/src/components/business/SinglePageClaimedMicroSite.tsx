@@ -11,7 +11,7 @@ import { resolvePublishedMicrositeAppearance } from '@/lib/micrositeAppearance';
 import { MICROSITE_PAGE_REGISTRY, MICROSITE_SYSTEM_PAGE_ORDER, normalizeMicrositePageOrder, resolvePublicMicrositePageIds, type RegisteredMicrositePageId } from '@/lib/microsite-page-order';
 import MicroSiteLanguageSelector from './MicroSiteLanguageSelector';
 import Link from 'next/link';
-import { localizedCategoryPath } from '@/lib/localized-routes';
+import { getDirectoryCategoryHref } from '@/lib/category-links';
 
 type Key = RegisteredMicrositePageId;
 type Service = { name?: string; description?: string };
@@ -70,11 +70,11 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
       const city = '';
       const country = '';
       return <div className="w-full max-w-3xl"><div className="flex flex-wrap justify-center gap-2">{categories.map((item, index) => {
-        const eligible = !editorSection && item?.id && item.slug && item.is_public === true && item.visibility_mode === 'normal' && item.directory_link_eligible === true && item.slug !== 'uncategorized';
+        const categoryHref = !editorSection ? getDirectoryCategoryHref(item, categoryLinkLang) : null;
         const className = `rounded-full px-4 py-2 text-sm font-bold ${categoryPills[index] || categoryPills[0]}`;
         const label = item?.localized_name || item?.name;
-        return eligible
-          ? <Link key={`${item.id}-${index}`} href={localizedCategoryPath(categoryLinkLang, item.localized_slug || item.slug!)} className={className}>{label}</Link>
+        return categoryHref
+          ? <Link key={`${item?.id}-${index}`} href={categoryHref} className={className}>{label}</Link>
           : <span key={`${item?.id || item?.name || 'category'}-${index}`} className={className}>{label}</span>;
       })}</div>{trim(listing.business_type) && <p className="mt-4 text-lg font-semibold text-white/85">{listing.business_type}</p>}<BusinessInformationBlock listing={listing} languages={languages} ui={ui} /><p className="mt-6 text-lg font-bold">{city}{country && <>{city ? ' · ' : ''}{listing.country?.code && <MicroSiteFlag countryCode={listing.country.code} className="mr-2 h-5 w-8 align-middle" />}{country}</>}</p></div>;
     }
