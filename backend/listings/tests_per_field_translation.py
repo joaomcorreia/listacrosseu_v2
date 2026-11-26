@@ -18,7 +18,7 @@ from listings.models import (
     BusinessTranslationRefresh,
     Country,
 )
-from listings.services.business_translation import apply_overlay, enqueue, process_one, saved_snapshot
+from listings.services.business_translation import apply_overlay, digest, enqueue, extract_source, process_one, saved_snapshot
 from listings.services.translation_refresh import reserve_refresh
 from listings.services.translation_provider_budget import BudgetError
 
@@ -332,6 +332,132 @@ class PerFieldTranslationGenerationTests(TestCase):
         self.assertEqual(completed["status"], "generated")
         self.assertEqual(completed["value"], "In heel België.")
         self.assertEqual(completed_fields[missing_key]["status"], "generated")
+
+    def test_cathedral_steel_failed_scope_queues_as_one_mocked_batch(self):
+        snapshot = {
+            "name": "Cathedral Steel",
+            "source_content_language": "en",
+            "business_type": "AI music project",
+            "description": "Created for fun and inspired by music.",
+            "microsite_videos": [
+                {"id": video_id, "title": f"Video {index}", "description": f"Description {index} for the music project."}
+                for index, video_id in enumerate((
+                    "386e0752-e94e-4be6-b32f-b85f5034c77b",
+                    "69be958c-02e2-49ba-a019-9a8dc099d7e4",
+                    "60e9cfa4-99ce-4489-b8d5-349cc8d4bdb9",
+                    "b61243d4-ed5e-49a1-a7e3-63faabf893c8",
+                    "c652ff7f-e6a7-4eb6-8d62-aa6779853dca",
+                ), start=1)
+            ],
+            "faq_items": [
+                {"id": "legacy-c0119e0fed2e663eb4006fc07adcaf92aceab4309fac2c959e03d2925cb15233",
+                 "question": "Where is the music available?", "answer": "It is available online."},
+                {"id": "legacy-0e06ade4658283acd5df4362a4d4a366fbc2f4b17ac64899f81a6a72e597f811",
+                 "question": "Is the project commercial?", "answer": "No, it is a personal creative project."},
+            ],
+        }
+        self.business.name = "Cathedral Steel"
+        self.business.premium_sidebar = {"_claimed_listing": {
+            "draft": deepcopy(snapshot),
+            "published": deepcopy(snapshot),
+            "site_languages": {"primary": "en", "enabled": ["en", "pt", "es"]},
+        }}
+        self.business.save(update_fields=["name", "premium_sidebar"])
+        source_fields = extract_source(snapshot, "en")["fields"]
+        self.assertEqual(len(source_fields), 16)
+        about_key = '["about","body"]'
+        self.assertIn(about_key, source_fields)
+
+        enqueue(self.business, channel="draft", targets=("pt",), target_scope=("pt",), charge_credits=False)
+        job = BusinessTranslation.objects.get(business=self.business)
+        state = deepcopy(job.state)
+        row = state["channels"]["draft"]
+        failed_keys = sorted(key for key in source_fields if key != about_key)
+        self.assertEqual(len(failed_keys), 15)
+        row["targets"]["pt"] = {
+            key: {
+                "value": "",
+                "source": digest(value),
+                "source_language": "en",
+                "status": "failed",
+            }
+            for key, value in source_fields.items()
+        }
+        row["targets"]["pt"][about_key] = {
+            "value": "Tradução portuguesa guardada.",
+            "source": digest(source_fields[about_key]),
+            "source_language": "en",
+            "status": "generated",
+        }
+        # Model a failed cell whose saved source fingerprint no longer matches.
+        stale_fingerprint_key = failed_keys[-1]
+        row["targets"]["pt"][stale_fingerprint_key]["source"] = "0" * 64
+        row["target_errors"]["pt"] = "ProviderHTTP400"
+        row["attempts_by_language"] = {"pt": 1}
+        row["batches"] = 1
+        row["active_targets"] = ["pt"]
+        row["active_field_scope"] = failed_keys
+        row["status"] = "failed"
+        state["channels"]["draft"] = row
+        job.state = state
+        job.status = "failed"
+        job.save(update_fields=["state", "status", "updated_at"])
+
+        reserve_refresh(self.business, uuid4(), self.owner.date_joined)
+        reserve_refresh(self.business, uuid4(), self.owner.date_joined)
+        review = self._review()
+        review_fields = self._fields(review, "pt")
+        frontend_failed_keys = [
+            field["key"] for field in review_fields.values()
+            if field["status"] == "failed" and field["source"].strip()
+        ]
+        self.assertEqual(set(frontend_failed_keys), set(failed_keys))
+        self.assertTrue(all(not review_fields[key]["retryable"] for key in failed_keys))
+
+        response = self.client.post(self.url, {
+            "action": "generate_missing",
+            "language": "pt",
+            "field_keys": frontend_failed_keys,
+            "operation_id": str(uuid4()),
+            "revision": review["revision"],
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        queued = BusinessTranslation.objects.get(business=self.business)
+        queued_row = queued.state["channels"]["draft"]
+        self.assertEqual(queued.status, "pending")
+        self.assertEqual(set(queued_row["active_field_scope"]), set(failed_keys))
+        self.assertEqual(queued_row["targets"]["pt"][about_key]["value"], "Tradução portuguesa guardada.")
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 3)
+
+        provider = self._run_worker(lambda payload: {
+            key: f"Campo português {index}."
+            for index, key in enumerate(payload["fields"], start=1)
+        })
+        self.assertEqual(provider.call_count, 1)
+        completed = BusinessTranslation.objects.get(business=self.business)
+        completed_row = completed.state["channels"]["draft"]
+        self.assertEqual(completed_row["status"], "done")
+        self.assertEqual(completed_row["targets"]["pt"][about_key]["value"], "Tradução portuguesa guardada.")
+        self.assertTrue(all(completed_row["targets"]["pt"][key]["status"] == "generated" for key in failed_keys))
+
+    def test_ineligible_batch_response_identifies_rejected_field_and_reason(self):
+        missing_key = '["business","type"]'
+        failed_key = '["faq","items","coverage","body"]'
+        completed = self._post("generate_missing", self._review(), [failed_key])
+        self.assertEqual(completed.status_code, 200, completed.data)
+        self._run_worker(lambda _payload: {failed_key: "België-brede service."})
+        review = self._review()
+        rejected = self.client.post(self.url, {
+            "action": "generate_missing",
+            "language": "nl",
+            "field_keys": [missing_key, failed_key],
+            "operation_id": str(uuid4()),
+            "revision": review["revision"],
+        }, format="json")
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(rejected.data["ineligible_fields"], [{
+            "key": failed_key, "status": "generated", "reason": "status_not_eligible",
+        }])
 
     def test_provider_http_error_log_includes_sanitized_message_code_and_request_id(self):
         key = '["business","type"]'

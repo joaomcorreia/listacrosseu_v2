@@ -63,6 +63,32 @@ test('a non-retryable failed field can be selected for an explicit combined batc
   assert.equal(state.retryDisabledReason, null);
 });
 
+test('Cathedral Steel failed Portuguese keys survive frontend batching unchanged', () => {
+  const keys = [
+    '["business","type"]',
+    '["videos","items","386e0752-e94e-4be6-b32f-b85f5034c77b","title"]',
+    '["videos","items","386e0752-e94e-4be6-b32f-b85f5034c77b","body"]',
+    '["videos","items","69be958c-02e2-49ba-a019-9a8dc099d7e4","title"]',
+    '["videos","items","69be958c-02e2-49ba-a019-9a8dc099d7e4","body"]',
+    '["videos","items","60e9cfa4-99ce-4489-b8d5-349cc8d4bdb9","title"]',
+    '["videos","items","60e9cfa4-99ce-4489-b8d5-349cc8d4bdb9","body"]',
+    '["videos","items","b61243d4-ed5e-49a1-a7e3-63faabf893c8","title"]',
+    '["videos","items","b61243d4-ed5e-49a1-a7e3-63faabf893c8","body"]',
+    '["videos","items","c652ff7f-e6a7-4eb6-8d62-aa6779853dca","title"]',
+    '["videos","items","c652ff7f-e6a7-4eb6-8d62-aa6779853dca","body"]',
+    '["faq","items","legacy-c0119e0fed2e663eb4006fc07adcaf92aceab4309fac2c959e03d2925cb15233","title"]',
+    '["faq","items","legacy-c0119e0fed2e663eb4006fc07adcaf92aceab4309fac2c959e03d2925cb15233","body"]',
+    '["faq","items","legacy-0e06ade4658283acd5df4362a4d4a366fbc2f4b17ac64899f81a6a72e597f811","title"]',
+    '["faq","items","legacy-0e06ade4658283acd5df4362a4d4a366fbc2f4b17ac64899f81a6a72e597f811","body"]',
+  ];
+  const state = translationActionState(keys.map(key => field(key, 'failed', '', { retryable: false })), keys, true, 3);
+  assert.deepEqual(state.failedKeys, keys);
+  assert.deepEqual(state.batchKeys, keys);
+  assert.match(component, /const keys = failedKeys\.slice\(0, 100\);[\s\S]*?mutate\(status\?\.site_languages\?\.locked \? 'generate_missing' : 'retry', language, undefined, keys\)/);
+  assert.match(component, /payload\.ineligible_fields/);
+  assert.match(component, /Rejected field/);
+});
+
 test('completed translations keep controls visible but disabled with no-work reasons', () => {
   const state = translationActionState([field('done', 'generated', 'saved translation')], [], true, 2);
   assert.deepEqual(state.batchKeys, []);

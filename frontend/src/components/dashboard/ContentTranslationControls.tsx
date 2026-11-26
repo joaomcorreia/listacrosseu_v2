@@ -175,7 +175,23 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
         return;
       }
       const payload = await response.json().catch(() => ({}));
-      if (response.status === 409) { clearPendingGeneration(); setError(typeof payload.detail === 'string' ? payload.detail : copy.conflict); setRefresh(value => value + 1); return; }
+      if (response.status === 409) {
+        clearPendingGeneration();
+        const detail = typeof payload.detail === 'string' ? payload.detail : copy.conflict;
+        const ineligibleFields = Array.isArray(payload.ineligible_fields) ? payload.ineligible_fields : [];
+        const rejectedDetails = ineligibleFields.flatMap((item: unknown) => {
+          if (!item || typeof item !== 'object') return [];
+          const field = item as { key?: unknown; status?: unknown; reason?: unknown };
+          if (typeof field.key !== 'string' || typeof field.status !== 'string' || typeof field.reason !== 'string') return [];
+          return [`${field.key} (${field.status}; ${field.reason})`];
+        });
+        const rejectedSummary = rejectedDetails.length
+          ? ` Rejected field${rejectedDetails.length === 1 ? '' : 's'}: ${rejectedDetails.slice(0, 5).join(', ')}${rejectedDetails.length > 5 ? `, and ${rejectedDetails.length - 5} more` : ''}.`
+          : '';
+        setError(`${detail}${rejectedSummary}`);
+        setRefresh(value => value + 1);
+        return;
+      }
       if (response.status === 429 && payload && typeof payload === 'object' && 'translation_credits' in payload) {
         clearPendingGeneration();
         setStatus(payload as Status);

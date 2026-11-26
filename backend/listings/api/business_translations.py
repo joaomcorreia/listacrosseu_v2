@@ -1,7 +1,6 @@
 """Owner review of the existing translation pipeline's business adapter."""
 from contextlib import nullcontext
 from datetime import timedelta
-import json
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from django.conf import settings
@@ -43,6 +42,20 @@ def _refresh_operation_key(payload, business):
     language = public_locale(payload.get('language')) if payload.get('language') else '*'
     stable = f"listacrosseu:{business.pk}:{payload.get('revision', '')}:{payload.get('action', '')}:{language}"
     return uuid5(NAMESPACE_URL, stable)
+
+
+def _ineligible_translation_fields(current_fields, requested_fields, allowed_statuses):
+    """Describe rejected keys while keeping batch validation all-or-nothing."""
+    rejected = []
+    for key in requested_fields:
+        field = current_fields.get(key)
+        if field is None:
+            rejected.append({'key': key, 'status': 'unavailable', 'reason': 'not_in_current_source'})
+        elif field['status'] not in allowed_statuses:
+            rejected.append({'key': key, 'status': field['status'], 'reason': 'status_not_eligible'})
+        elif field.get('owner_edited') and field['status'] == 'stale':
+            rejected.append({'key': key, 'status': field['status'], 'reason': 'owner_edit_protected'})
+    return rejected
 
 
 def site_language_config(business, source_language, *, channel='draft', review=None):
@@ -494,12 +507,15 @@ class BusinessTranslationsView(APIView):
                     allowed_statuses = ({'failed', 'missing', 'stale'} if payload['action'] == 'retry' else
                                         {'generated'} if payload['action'] == 'regenerate' else
                                         {'missing', 'stale'})
+                    rejected = _ineligible_translation_fields(current_fields, requested_fields, allowed_statuses)
+                    if rejected:
+                        return Response({
+                            'detail': 'A selected field is no longer eligible. Reload translations and try again.',
+                            'ineligible_fields': rejected,
+                        }, status=409)
                     scoped = []
                     for key in requested_fields:
                         field = current_fields.get(key)
-                        if (not field or field['status'] not in allowed_statuses
-                                or field.get('owner_edited') and field['status'] == 'stale'):
-                            return Response({'detail': 'A selected field is no longer eligible. Reload translations and try again.'}, status=409)
                         scoped.append(field)
                     field_scope = [field['key'] for field in scoped]
                     scoped_fields_by_target[language] = scoped
@@ -595,13 +611,12 @@ class BusinessTranslationsView(APIView):
                     missing_fields = []
                     for key in requested_fields:
                         field = current_fields.get(key)
-                        try:
-                            parts = json.loads(key)
-                        except (TypeError, ValueError):
-                            parts = []
-                        if (not field or field['status'] not in ('missing', 'stale', 'failed')
-                                or field.get('owner_edited') and field['status'] == 'stale'):
-                            return Response({'detail': 'A selected field is no longer eligible for this batch. Reload translations and try again.'}, status=409)
+                        rejected = _ineligible_translation_fields(current_fields, [key], {'missing', 'stale', 'failed'})
+                        if rejected:
+                            return Response({
+                                'detail': 'A selected field is no longer eligible for this batch. Reload translations and try again.',
+                                'ineligible_fields': rejected,
+                            }, status=409)
                         missing_fields.append(key)
                 if not missing_fields:
                     return Response(current)
