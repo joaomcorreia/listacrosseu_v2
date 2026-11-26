@@ -90,6 +90,7 @@ class Category(models.Model):
     labels can be added later without changing IDs, slugs, or assignments.
     """
     name = models.CharField(max_length=200)
+    description = models.TextField(blank=True, default="")
     slug = models.SlugField(max_length=200, unique=True, blank=True)
     VISIBILITY_MODE_CHOICES = [
         ("normal", "Normal"),
@@ -287,6 +288,7 @@ class CategoryAlias(models.Model):
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="aliases")
     term = models.CharField(max_length=200)
     normalized_term = models.CharField(max_length=200, unique=True, db_index=True)
+    language_code = models.CharField(max_length=12, blank=True, default="")
 
     class Meta:
         ordering = ["term"]
@@ -311,6 +313,8 @@ class CategoryClassificationReference(models.Model):
     label = models.CharField(max_length=500, blank=True)
     level = models.CharField(max_length=20, blank=True)
     source_url = models.URLField(max_length=500, blank=True)
+    source_version = models.CharField(max_length=80, blank=True, default="")
+    attribution = models.TextField(blank=True, default="")
 
     class Meta:
         ordering = ["scheme", "code"]
@@ -323,6 +327,93 @@ class CategoryClassificationReference(models.Model):
 
     def __str__(self):
         return f"{self.category.name} -> {self.scheme}:{self.code}"
+
+
+class CategoryImportBatch(models.Model):
+    """Private audit container for reviewed category import proposals."""
+    STATUS_CHOICES = (("review", "In review"), ("completed", "Completed"), ("cancelled", "Cancelled"))
+    source_name = models.CharField(max_length=120)
+    source_version = models.CharField(max_length=80, blank=True, default="")
+    attribution = models.TextField(blank=True, default="")
+    source_url = models.URLField(max_length=500, blank=True, default="")
+    content_sha256 = models.CharField(max_length=64)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="review", db_index=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="category_import_batches")
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = [models.UniqueConstraint(fields=("source_name", "source_version", "content_sha256"), name="unique_category_import_payload")]
+
+    def __str__(self):
+        return f"{self.source_name} {self.source_version}".strip()
+
+
+class CategoryImportCandidate(models.Model):
+    """Non-public proposal; public Category rows are created only on approval."""
+    STATUS_CHOICES = (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("imported", "Imported"))
+    batch = models.ForeignKey(CategoryImportBatch, on_delete=models.CASCADE, related_name="candidates")
+    candidate_key = models.CharField(max_length=180)
+    proposed_name = models.CharField(max_length=200)
+    proposed_slug = models.SlugField(max_length=200, blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    parent_name = models.CharField(max_length=200, blank=True, default="")
+    parent_slug = models.SlugField(max_length=200, blank=True, default="")
+    parent_candidate = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="child_candidates")
+    parent_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT, related_name="child_import_candidates")
+    existing_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT, related_name="import_candidates")
+    localized_names = models.JSONField(default=dict, blank=True)
+    localized_slugs = models.JSONField(default=dict, blank=True)
+    classification_references = models.JSONField(default=list, blank=True)
+    proposed_visibility = models.CharField(max_length=20, choices=Category.VISIBILITY_MODE_CHOICES, default="normal")
+    restricted_review_required = models.BooleanField(default=False)
+    restricted_review_approved = models.BooleanField(default=False)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending", db_index=True)
+    imported_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT, related_name="imported_from_candidates")
+    review_notes = models.TextField(blank=True, default="")
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="reviewed_category_candidates")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("batch_id", "candidate_key")
+        constraints = [models.UniqueConstraint(fields=("batch", "candidate_key"), name="unique_category_import_candidate_key")]
+
+    def __str__(self):
+        return self.proposed_name
+
+
+class CategoryImportAlias(models.Model):
+    """Independently reviewed multilingual alias proposal."""
+    STATUS_CHOICES = (("pending", "Pending"), ("approved", "Approved"), ("rejected", "Rejected"), ("imported", "Imported"))
+    batch = models.ForeignKey(CategoryImportBatch, on_delete=models.CASCADE, related_name="aliases")
+    candidate = models.ForeignKey(CategoryImportCandidate, null=True, blank=True, on_delete=models.CASCADE, related_name="alias_proposals")
+    term = models.CharField(max_length=200)
+    language_code = models.CharField(max_length=12, blank=True, default="")
+    target_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT, related_name="import_alias_proposals")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending", db_index=True)
+    review_notes = models.TextField(blank=True, default="")
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="reviewed_category_aliases")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("term", "language_code")
+
+    def __str__(self):
+        return self.term
+
+
+class CategoryImportAudit(models.Model):
+    batch = models.ForeignKey(CategoryImportBatch, on_delete=models.CASCADE, related_name="audit_events")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="category_import_audit_events")
+    action = models.CharField(max_length=32)
+    details = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
 
 
 class CategorySuggestion(models.Model):

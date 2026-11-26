@@ -12,11 +12,12 @@ from django.db.models.functions import Coalesce, Trim
 from django.utils.html import format_html
 from urllib.parse import urlsplit
 from django.utils import timezone
-from .models import Country, City, Town, Category, CategoryAlias, Business, BusinessClaimRequest, CategorySuggestion
+from .models import Country, City, Town, Category, CategoryAlias, Business, BusinessClaimRequest, CategorySuggestion, CategoryImportBatch, CategoryImportCandidate, CategoryImportAlias, CategoryImportAudit
 from .category_suggestions import add_category_alias, create_canonical_category, sync_listing_category
 from .claim_flow import approve_claim_for_publication, is_public_claimed_listing, public_claimed_presentation, revoke_claim_publication, send_category_approval_notification, send_claim_approval_notification
 from .services.traffic import traffic_summary
 from .admin_import_export import CategoryImportExportMixin, BusinessImportExportMixin
+from .category_import_engine import decode_import, validate_records, stage_import, approve_candidates, approve_aliases, dry_run_approval
 
 
 User = get_user_model()
@@ -48,11 +49,19 @@ class CityAdmin(admin.ModelAdmin):
 
 @admin.register(Category)
 class CategoryAdmin(CategoryImportExportMixin, admin.ModelAdmin):
-    change_list_template = "admin/listings/import_export_change_list.html"
+    change_list_template = "admin/listings/category_change_list.html"
     actions = ("export_selected",)
     list_display = ("name", "slug", "visibility_mode", "recommended_template_family", "is_public")
     list_filter = ("visibility_mode", "is_public")
     search_fields = ("name", "slug")
+
+    def import_export_view(self, request):
+        # Canonical categories must enter through private proposals and explicit
+        # staff approval. Keep this legacy route as a redirect; CSV export has
+        # its own read-only endpoint.
+        from django.shortcuts import redirect
+        messages.warning(request, "Direct category imports are disabled. Use the reviewed proposal workflow.")
+        return redirect("admin:listings_categoryimportbatch_upload")
 
 
 @admin.register(CategoryAlias)
@@ -61,6 +70,190 @@ class CategoryAliasAdmin(admin.ModelAdmin):
     list_filter = ("category",)
     search_fields = ("term", "normalized_term", "category__name", "category__slug")
     readonly_fields = ("normalized_term",)
+
+
+@admin.register(CategoryImportBatch)
+class CategoryImportBatchAdmin(admin.ModelAdmin):
+    change_list_template = "admin/listings/category_import_batch_change_list.html"
+    list_display = ("source_name", "source_version", "status", "created_by", "created_at", "content_sha256")
+    list_filter = ("status", "source_name")
+    search_fields = ("source_name", "source_version", "content_sha256")
+    readonly_fields = ("source_name", "source_version", "attribution", "source_url", "content_sha256", "created_by", "created_at", "completed_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def get_readonly_fields(self, request, obj=None):
+        return tuple(field.name for field in self.model._meta.fields)
+
+    def get_urls(self):
+        from django.urls import path
+        return [path("upload/", self.admin_site.admin_view(self.upload_view), name="listings_categoryimportbatch_upload")] + super().get_urls()
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        from django.urls import reverse
+        extra_context["category_import_upload_url"] = reverse("admin:listings_categoryimportbatch_upload")
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def upload_view(self, request):
+        from django.core.exceptions import PermissionDenied, ValidationError
+        from django.shortcuts import render, redirect
+        from django.contrib import messages
+        from django.urls import reverse
+        if not request.user.has_perm("listings.add_categoryimportbatch"):
+            raise PermissionDenied
+        context = {**self.admin_site.each_context(request), "opts": self.model._meta, "title": "Import category proposals", "changelist_url": reverse("admin:listings_categoryimportbatch_changelist")}
+        if request.method == "POST":
+            upload = request.FILES.get("file")
+            if not upload:
+                messages.error(request, "Choose a CSV or JSON file.")
+            else:
+                try:
+                    raw, metadata, rows, aliases = decode_import(upload)
+                    metadata = dict(metadata)
+                    for field in ("source_name", "source_version", "attribution", "source_url"):
+                        if request.POST.get(field, "").strip():
+                            metadata[field] = request.POST[field].strip()
+                    preview = validate_records(rows, metadata=metadata)
+                    if not str(metadata.get("source_name") or "").strip():
+                        preview["errors"].append("Source name is required for import history.")
+                    # Validate aliases without storing them.
+                    alias_errors = []
+                    for index, alias in enumerate(aliases, 1):
+                        term = alias if isinstance(alias, str) else alias.get("term", "") if isinstance(alias, dict) else ""
+                        if not str(term or "").strip() or len(str(term)) > 200:
+                            alias_errors.append(f"Alias {index}: term is required and must be at most 200 characters.")
+                    preview["errors"].extend(alias_errors)
+                    preview["warnings"] = list(preview["warnings"])
+                    preview["alias_count"] = len(aliases) + sum(len(row["aliases"]) for row in preview["rows"])
+                    preview["current_category_count"] = Category.objects.count()
+                    preview["projected_max_category_count"] = preview["current_category_count"] + preview["candidate_count"]
+                    if request.POST.get("action") == "stage":
+                        if preview["errors"]:
+                            messages.error(request, "Correct validation errors before staging; no records were written.")
+                        else:
+                            batch, created = stage_import(actor=request.user, raw=raw, metadata=metadata, rows=rows, alias_rows=aliases)
+                            if created:
+                                messages.success(request, f"Staged {batch.candidates.count()} private proposals for review. None are public or approved.")
+                            else:
+                                messages.info(request, "This exact source file was already staged; no duplicate batch was created.")
+                            return redirect("admin:listings_categoryimportbatch_change", batch.pk)
+                    context["preview"] = preview
+                    context["file_name"] = upload.name
+                except (ValueError, ValidationError, TypeError) as exc:
+                    context["import_error"] = str(exc)
+        return render(request, "admin/listings/category_import_upload.html", context)
+
+
+@admin.register(CategoryImportCandidate)
+class CategoryImportCandidateAdmin(admin.ModelAdmin):
+    list_display = ("proposed_name", "proposed_slug", "batch", "status", "restricted_review_required", "existing_category", "imported_category")
+    list_filter = ("status", "restricted_review_required", "proposed_visibility", "batch__source_name")
+    search_fields = ("proposed_name", "proposed_slug", "candidate_key", "batch__source_name")
+    actions = ("dry_run_selected", "approve_selected", "reject_selected")
+    readonly_fields = ("batch", "candidate_key", "status", "imported_category", "reviewed_by", "reviewed_at", "created_at", "classification_references")
+    fields = ("batch", "candidate_key", "proposed_name", "proposed_slug", "description", "parent_category", "parent_name", "parent_slug", "parent_candidate", "existing_category", "localized_names", "localized_slugs", "classification_references", "proposed_visibility", "restricted_review_required", "restricted_review_approved", "status", "imported_category", "review_notes", "reviewed_by", "reviewed_at", "created_at")
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Approve selected proposals", permissions=["change"])
+    def approve_selected(self, request, queryset):
+        from django.core.exceptions import ValidationError
+        try:
+            approved = approve_candidates(queryset=queryset, actor=request.user)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+            return
+        self.message_user(request, f"Approved {len(approved)} candidate(s). Public categories are created only for these selected proposals.", level=messages.SUCCESS)
+
+    @admin.action(description="Dry-run selected approvals without saving", permissions=["change"])
+    def dry_run_selected(self, request, queryset):
+        from django.core.exceptions import ValidationError
+        try:
+            count = dry_run_approval(queryset=queryset, actor=request.user)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+            return
+        self.message_user(request, f"Dry run passed for {count} candidate(s); all temporary writes were rolled back.", level=messages.SUCCESS)
+
+    @admin.action(description="Reject selected pending proposals", permissions=["change"])
+    def reject_selected(self, request, queryset):
+        from django.utils import timezone
+        pending = queryset.filter(status="pending")
+        count = pending.count()
+        for obj in pending:
+            obj.status = "rejected"
+            obj.reviewed_by = request.user
+            obj.reviewed_at = timezone.now()
+            obj.save(update_fields=("status", "reviewed_by", "reviewed_at"))
+            CategoryImportAudit.objects.create(batch=obj.batch, actor=request.user, action="category_rejected", details={"candidate_id": obj.pk})
+        from .category_import_engine import refresh_batch_status
+        for batch_id in pending.values_list("batch_id", flat=True).distinct():
+            refresh_batch_status(CategoryImportBatch.objects.get(pk=batch_id))
+        self.message_user(request, f"Rejected {count} proposal(s).", level=messages.SUCCESS)
+
+
+@admin.register(CategoryImportAlias)
+class CategoryImportAliasAdmin(admin.ModelAdmin):
+    list_display = ("term", "language_code", "candidate", "target_category", "status", "batch")
+    list_filter = ("status", "language_code", "batch__source_name")
+    search_fields = ("term", "batch__source_name", "candidate__proposed_name", "target_category__name")
+    actions = ("approve_selected", "reject_selected")
+    readonly_fields = ("batch", "created_at", "status", "reviewed_by", "reviewed_at")
+    fields = ("batch", "candidate", "term", "language_code", "target_category", "status", "review_notes", "reviewed_by", "reviewed_at", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description="Approve selected alias proposals", permissions=["change"])
+    def approve_selected(self, request, queryset):
+        from django.core.exceptions import ValidationError
+        try:
+            imported = approve_aliases(queryset=queryset, actor=request.user)
+        except ValidationError as exc:
+            self.message_user(request, "; ".join(exc.messages), level=messages.ERROR)
+            return
+        self.message_user(request, f"Approved {len(imported)} alias(es).", level=messages.SUCCESS)
+
+    @admin.action(description="Reject selected pending aliases", permissions=["change"])
+    def reject_selected(self, request, queryset):
+        from django.utils import timezone
+        pending = queryset.filter(status="pending")
+        count = pending.count()
+        for obj in pending:
+            obj.status = "rejected"
+            obj.reviewed_by = request.user
+            obj.reviewed_at = timezone.now()
+            obj.save(update_fields=("status", "reviewed_by", "reviewed_at"))
+            CategoryImportAudit.objects.create(batch=obj.batch, actor=request.user, action="alias_rejected", details={"alias_id": obj.pk})
+        from .category_import_engine import refresh_batch_status
+        for batch_id in pending.values_list("batch_id", flat=True).distinct():
+            refresh_batch_status(CategoryImportBatch.objects.get(pk=batch_id))
+        self.message_user(request, f"Rejected {count} alias(es).", level=messages.SUCCESS)
+
+
+@admin.register(CategoryImportAudit)
+class CategoryImportAuditAdmin(admin.ModelAdmin):
+    list_display = ("batch", "actor", "action", "created_at")
+    list_filter = ("action", "created_at")
+    readonly_fields = tuple(field.name for field in CategoryImportAudit._meta.fields)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class CategorySuggestionAdminForm(forms.ModelForm):

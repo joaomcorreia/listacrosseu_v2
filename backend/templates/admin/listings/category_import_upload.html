@@ -1,0 +1,30 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+<div id="content-main">
+  <p>Upload CSV or JSON taxonomy proposals for private review. Preview is read-only. Staging creates pending records only; public categories are created only through explicit approval.</p>
+  {% if import_error %}<p class="errornote">{{ import_error }}</p>{% endif %}
+  <form method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <fieldset class="module aligned">
+      <div class="form-row"><label for="id_file">CSV or JSON file</label><input id="id_file" type="file" name="file" accept=".csv,.json,application/json,text/csv" required></div>
+      <div class="form-row"><label for="id_source_name">Source name</label><input id="id_source_name" type="text" name="source_name" maxlength="120" value="{{ request.POST.source_name }}" placeholder="Required when source metadata is not in JSON"></div>
+      <div class="form-row"><label for="id_source_version">Source version</label><input id="id_source_version" type="text" name="source_version" maxlength="80" value="{{ request.POST.source_version }}"></div>
+      <div class="form-row"><label for="id_attribution">Attribution / reuse notice</label><textarea id="id_attribution" name="attribution" rows="3">{{ request.POST.attribution }}</textarea></div>
+      <div class="form-row"><label for="id_source_url">Source URL</label><input id="id_source_url" type="url" name="source_url" maxlength="500" value="{{ request.POST.source_url }}"></div>
+    </fieldset>
+    <div class="submit-row"><button class="default" name="action" value="preview">Preview / dry run</button> <button name="action" value="stage">Stage private proposals</button></div>
+  </form>
+  {% if preview %}
+    <h2>Preview: {{ file_name }}</h2>
+    <p>{{ preview.candidate_count }} valid candidate rows; {{ preview.alias_count }} alias proposals. Current taxonomy: {{ preview.current_category_count }} categories; projected maximum after approval: {{ preview.projected_max_category_count }}. No public categories are created by preview or staging.</p>
+    {% if preview.errors %}<h3>Errors</h3><ul>{% for item in preview.errors %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+    {% if preview.warnings %}<h3>Collision and review warnings</h3><ul>{% for item in preview.warnings %}<li>{{ item }}</li>{% endfor %}</ul>{% endif %}
+    <table><thead><tr><th>Name</th><th>Slug</th><th>Parent</th><th>Visibility</th><th>External references</th></tr></thead><tbody>
+      {% for row in preview.rows|slice:":100" %}<tr><td>{{ row.proposed_name }}</td><td>{{ row.proposed_slug }}</td><td>{{ row.parent_name }}</td><td>{{ row.proposed_visibility }}{% if row.restricted_review_required %} (restricted review){% endif %}</td><td>{{ row.classification_references|length }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% if preview.rows|length > 100 %}<p>Showing first 100 rows; all {{ preview.rows|length }} were validated.</p>{% endif %}
+  {% endif %}
+  <p><a href="{{ changelist_url }}">Return to import batches</a></p>
+</div>
+{% endblock %}
