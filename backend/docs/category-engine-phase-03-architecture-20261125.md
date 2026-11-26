@@ -130,3 +130,44 @@ Local production settings require an injected DATABASE_URL and code supports bot
 ## Phase 03 checkpoint
 
 Saved as an architecture proposal only. No executable migration or implementation changes. Await explicit approval before implementation.
+
+## Phase 04.2 — approved product rules and taxonomy validation (2026-11-26)
+
+This section supplements the architecture above and records approved product requirements. It does not authorize schema changes, imports, publication, implementation, or deployment.
+
+### Category taxonomy disposition
+
+- Keep the 274 existing category IDs, all business assignments, and public URLs intact. The reviewed database snapshot remains at Listings migration 0067; no database changes were made for this phase.
+- Treat NACE Rev. 2.1 as a versioned activity crosswalk, not a literal customer-facing category tree. The 604 NACE activity candidates are preliminary records. Their source wording was converted to customer-readable draft labels for review only; validate terminology, granularity, country relevance and hierarchy before any canonical creation.
+- Do not create a canonical category for every ESCO occupation. All 847 proposed new ESCO occupation rows are classified as occupation/reference concepts, not automatic directory categories. A concept can support a category/alias only after confirming an actual public business offering and a suitable existing or approved canonical target.
+- Preserve multilingual ESCO preferred, alternative and hidden labels with source URI/version for review. The 81,564 alternative-label records are source terms, not importable aliases by default. Never attach them to an arbitrary category based on text alone.
+- Resolve NACE’s 149 repeated labels as hierarchy duplication: one activity concept per repeated label group, select the most specific available class as its principal crosswalk reference, and retain all parent/group/class identifiers and hierarchy relationships. This does not merge existing ListAcrossEU categories.
+- Resolve each of the ten ambiguous ESCO-to-existing matches in the review file without creating IDs. In particular, keep Barber and Hair Salon, Website Design and Web Development, and Mortgage Adviser and Financial Adviser distinct. Protect existing ID 274 while reviewing its relationship to ID 26; no merge/rename is authorized.
+- Keep 56 restricted/sensitive candidates in the separate staff policy review file. Their keyword flags are screening signals only. Default them to unpublished pending policy/legal review and preserve existing visibility/moderation policy.
+- Exclude 13 public administration, household own-use and extraterritorial classifications from the present commercial directory proposal. Defer 2,073 additional ESCO occupations until their customer-facing business relevance is established.
+- The NACE hierarchy graph check found no missing parent link or cycle in the extracted NACE rows. The existing ESCO parent graph was not certified because the v1.2.0 archive/count discrepancy still requires a version-consistent complete package.
+- The proposed baseline projection is 878 canonical categories only under the unrealistic condition that all 604 distinct NACE customer-label proposals are later approved. This is not a target, cap or import count. Each independently validated service category can increase the count; no artificial maximum applies.
+- Add a later customer discovery pass for gaps such as mobile-device/electronics repair, locksmith services, pest control, heat-pump and solar installation, pet grooming/boarding, childcare, driving schools, coworking and self-storage. These are gap-review candidates only; exact-string scan found no current category match, but semantic overlap must be checked before proposing new IDs.
+
+### Free MicroSite category display
+
+- The Free MicroSite displays only approved ListAcrossEU business-category assignments that pass the existing visibility and moderation rules.
+- Each category shown on the homepage is a real HTML link to the localized ListAcrossEU category page only when the category is public, link-eligible, approved and has a canonical localized route.
+- Search-only, prohibited, hidden, draft or otherwise ineligible categories are not displayed as passive labels or links. Existing moderation and restricted-category policy remains authoritative.
+- The shared category eligibility helper and canonical URL resolver described above apply to Free MicroSites and claimed MicroSites consistently.
+
+### Paid generated websites
+
+- Each One-Page or Multi-Page generated website remains attached to its originating business and MicroSite. A business may own multiple generated websites.
+- Directory category assignments are not copied or automatically displayed on generated websites.
+- If an owner has configured website-specific categories, the generated website displays those website-specific values. They are independent content/settings and can link to relevant internal website sections or pages.
+- If no website-specific categories exist, omit the entire category block, including its heading, wrapper and spacing.
+- Website generation, editing, publication or category-section changes must not replace, remove or mutate the source business’s ListAcrossEU/MicroSite category assignments.
+
+### Source validation blockers
+
+- ESCO v1.2.0 archive parsing reports 3,046 distinct occupation URIs while official ESCO information reports 3,039 occupations. The exact seven-record delta could not be identified reliably from the available archive alone. Obtain the current official package/delta and reconcile identifiers before any ESCO mapping or hierarchy import.
+- The existing unapplied `seed_nace_taxonomy` command’s section letters are stale for Rev. 2.1 (including J–N and P–R), and legacy codes such as G45, S96, M69, N79, R93, S95 and J58.21 need explicit source-code crosswalk. Do not run the seed command until its mappings are corrected and reviewed.
+
+Research-only detailed dispositions and machine-readable files are in `research/category-engine/phase04.2-20261126T142500Z/`. All records remain unapproved and unpublished.
+

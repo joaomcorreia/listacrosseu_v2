@@ -109,12 +109,13 @@ test('blank gallery values never render empty image sources', () => {
   assert.match(html, /valid-photo\.jpg/);
 });
 
-test('Operations availability suppresses navigation and initial HTML without changing owner sections', () => {
+test('Business/Home remains available while operations can suppress unavailable optional sections', () => {
   const html = renderToStaticMarkup(React.createElement(Component, {
     listing: { ...listing, microsite_defaults: { business: { available_to_businesses: false }, faq: { available_to_businesses: false } } },
   }));
-  assert.match(html, /data-active-section="about"/);
-  assert.doesNotMatch(html, /data-microsite-content-section="(?:business|faq)"|Published question\?/);
+  assert.match(html, /data-active-section="business"/);
+  assert.match(html, /data-microsite-content-section="business"(?! hidden)/);
+  assert.doesNotMatch(html, /data-microsite-content-section="faq"|Published question\?/);
 });
 
 test('published formatting, benefits and videos render without loading a player on first paint', () => {
@@ -171,4 +172,32 @@ test('section selection keeps enabled navigation order and active state contract
     previous = index;
   }
   assert.match(html, /data-active-section="business"/);
+});
+
+test('eligible claimed MicroSite category badges link to localized canonical routes in all six languages', () => {
+  const cases = [
+    ['en', 'Clothing Store', 'clothing-store', '/en/categories/clothing-store'],
+    ['pt', 'Loja de Roupa', 'loja-de-roupa', '/pt/categorias/loja-de-roupa'],
+    ['nl', 'Kledingwinkel', 'kledingwinkel', '/nl/categorieen/kledingwinkel'],
+    ['fr', 'Magasin de vêtements', 'magasin-de-vetements', '/fr/categories/magasin-de-vetements'],
+    ['de', 'Bekleidungsgeschäft', 'bekleidungsgeschaft', '/de/kategorien/bekleidungsgeschaft'],
+    ['es', 'Tienda de ropa', 'tienda-de-ropa', '/es/categorias/tienda-de-ropa'],
+  ];
+  const category = {
+    id: 11,
+    name: 'Clothing Store',
+    slug: 'clothing-store',
+    is_public: true,
+    visibility_mode: 'normal',
+    directory_link_eligible: true,
+  };
+
+  for (const [language, label, slug, href] of cases) {
+    const html = renderToStaticMarkup(React.createElement(Component, {
+      listing: { ...listing, category: { ...category, localized_name: label, localized_slug: slug } },
+      lang: language,
+    }));
+    assert.ok(html.includes(`href="${href}"`), `${language} uses its canonical category route`);
+    assert.ok(html.includes(`>${label}</a>`), `${language} renders the localized label as an anchor`);
+  }
 });

@@ -1,0 +1,4 @@
+conflict_type,category_ids,languages,existing_values,assessment,required_disposition
+localized_route_slug_collision,24|207,nl|fr|de|es,pizzeria|pizzeria,Category 24 already routes to the same effective localized slug as canonical category 207. Preserve both records and URLs; resolve with a redirect and canonical-route plan before changing either slug.,Staff decision before any localized slug update
+duplicate_canonical_name,133|136,en|pt|nl|fr|de|es,Baby & Children's Clothing Store,Separate canonical IDs and slugs have the same display name; determine whether these are true duplicates or distinct taxonomy records before translations are assigned.,Staff semantic review
+duplicate_canonical_name,164|168,en|pt|nl|fr|de|es,Packaging Compliance & Regulatory Services,Separate canonical IDs and slugs have the same display name; determine whether these are true duplicates or distinct taxonomy records before translations are assigned.,Staff semantic review

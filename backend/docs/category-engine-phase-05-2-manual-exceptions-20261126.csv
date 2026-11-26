@@ -1,0 +1,123 @@
+﻿category_id,canonical_name,language,proposed_name,proposed_slug,exception_type,disposition
+133,Baby & Children's Clothing Store,de,Geschäft für Baby- und Kinderbekleidung,geschaft-fur-baby-und-kinderbekleidung,slug_or_route_conflict,Slug collision with category IDs 136; keep current routes and quarantine this proposal.
+133,Baby & Children's Clothing Store,es,Tienda de ropa para bebés y niños,tienda-de-ropa-para-bebes-y-ninos,slug_or_route_conflict,Slug collision with category IDs 136; keep current routes and quarantine this proposal.
+133,Baby & Children's Clothing Store,fr,Boutique de vêtements pour bébés et enfants,boutique-de-vetements-pour-bebes-et-enfants,slug_or_route_conflict,Slug collision with category IDs 136; keep current routes and quarantine this proposal.
+133,Baby & Children's Clothing Store,nl,Baby- en kinderkledingwinkel,baby-en-kinderkledingwinkel,slug_or_route_conflict,Slug collision with category IDs 136; keep current routes and quarantine this proposal.
+133,Baby & Children's Clothing Store,pt,Loja de roupa para bebé e criança,loja-de-roupa-para-bebe-e-crianca,slug_or_route_conflict,Slug collision with category IDs 136; keep current routes and quarantine this proposal.
+136,Baby & Children's Clothing Store,de,Geschäft für Baby- und Kinderbekleidung,geschaft-fur-baby-und-kinderbekleidung,slug_or_route_conflict,Slug collision with category IDs 133; keep current routes and quarantine this proposal.
+136,Baby & Children's Clothing Store,es,Tienda de ropa para bebés y niños,tienda-de-ropa-para-bebes-y-ninos,slug_or_route_conflict,Slug collision with category IDs 133; keep current routes and quarantine this proposal.
+136,Baby & Children's Clothing Store,fr,Boutique de vêtements pour bébés et enfants,boutique-de-vetements-pour-bebes-et-enfants,slug_or_route_conflict,Slug collision with category IDs 133; keep current routes and quarantine this proposal.
+136,Baby & Children's Clothing Store,nl,Baby- en kinderkledingwinkel,baby-en-kinderkledingwinkel,slug_or_route_conflict,Slug collision with category IDs 133; keep current routes and quarantine this proposal.
+136,Baby & Children's Clothing Store,pt,Loja de roupa para bebé e criança,loja-de-roupa-para-bebe-e-crianca,slug_or_route_conflict,Slug collision with category IDs 133; keep current routes and quarantine this proposal.
+139,Blockchain Servicesji,de,Blockchain-Dienstleistungen,blockchain-dienstleistungen,slug_or_route_conflict,Slug collision with category IDs 53; keep current routes and quarantine this proposal.
+139,Blockchain Servicesji,es,Servicios de blockchain,servicios-de-blockchain,ambiguous_source_or_scope,Preserve current category ID/name/slug; do not write to DB.
+139,Blockchain Servicesji,fr,Services blockchain,services-blockchain,slug_or_route_conflict,Slug collision with category IDs 53; keep current routes and quarantine this proposal.
+139,Blockchain Servicesji,nl,Blockchaindiensten,blockchaindiensten,slug_or_route_conflict,Slug collision with category IDs 53; keep current routes and quarantine this proposal.
+139,Blockchain Servicesji,pt,Serviços de blockchain,servicos-de-blockchain,slug_or_route_conflict,Slug collision with category IDs 53; keep current routes and quarantine this proposal.
+164,Packaging Compliance & Regulatory Services,de,Verpackungs-Compliance und Regulierung,verpackungs-compliance-und-regulierung,slug_or_route_conflict,Slug collision with category IDs 168; keep current routes and quarantine this proposal.
+164,Packaging Compliance & Regulatory Services,es,Cumplimiento normativo de envases,cumplimiento-normativo-de-envases,slug_or_route_conflict,Slug collision with category IDs 168; keep current routes and quarantine this proposal.
+164,Packaging Compliance & Regulatory Services,fr,Conformité et réglementation des emballages,conformite-et-reglementation-des-emballages,slug_or_route_conflict,Slug collision with category IDs 168; keep current routes and quarantine this proposal.
+164,Packaging Compliance & Regulatory Services,nl,Verpakkingsnaleving en regelgeving,verpakkingsnaleving-en-regelgeving,slug_or_route_conflict,Slug collision with category IDs 168; keep current routes and quarantine this proposal.
+164,Packaging Compliance & Regulatory Services,pt,Conformidade e regulamentação de embalagens,conformidade-e-regulamentacao-de-embalagens,slug_or_route_conflict,Slug collision with category IDs 168; keep current routes and quarantine this proposal.
+168,Packaging Compliance & Regulatory Services,de,Verpackungs-Compliance und Regulierung,verpackungs-compliance-und-regulierung,slug_or_route_conflict,Slug collision with category IDs 164; keep current routes and quarantine this proposal.
+168,Packaging Compliance & Regulatory Services,es,Cumplimiento normativo de envases,cumplimiento-normativo-de-envases,slug_or_route_conflict,Slug collision with category IDs 164; keep current routes and quarantine this proposal.
+168,Packaging Compliance & Regulatory Services,fr,Conformité et réglementation des emballages,conformite-et-reglementation-des-emballages,slug_or_route_conflict,Slug collision with category IDs 164; keep current routes and quarantine this proposal.
+168,Packaging Compliance & Regulatory Services,nl,Verpakkingsnaleving en regelgeving,verpakkingsnaleving-en-regelgeving,slug_or_route_conflict,Slug collision with category IDs 164; keep current routes and quarantine this proposal.
+168,Packaging Compliance & Regulatory Services,pt,Conformidade e regulamentação de embalagens,conformidade-e-regulamentacao-de-embalagens,slug_or_route_conflict,Slug collision with category IDs 164; keep current routes and quarantine this proposal.
+173,Tarpaulin manufacturer,de,Planenhersteller,planenhersteller,slug_or_route_conflict,Slug collision with category IDs 176; keep current routes and quarantine this proposal.
+176,Tarpaulin Manufacturers,de,Planenhersteller,planenhersteller,slug_or_route_conflict,Slug collision with category IDs 173; keep current routes and quarantine this proposal.
+179,Construction,pt,Construção,construcao,slug_or_route_conflict,Slug collision with category IDs 84; keep current routes and quarantine this proposal.
+183,formação profissional,es,Formación profesional,formacion-profesional,slug_or_route_conflict,Slug collision with category IDs 186; keep current routes and quarantine this proposal.
+183,formação profissional,fr,Formation professionnelle,formation-professionnelle,slug_or_route_conflict,Slug collision with category IDs 186; keep current routes and quarantine this proposal.
+183,formação profissional,nl,Beroepsopleiding,beroepsopleiding,slug_or_route_conflict,Slug collision with category IDs 186; keep current routes and quarantine this proposal.
+183,formação profissional,pt,Formação profissional,formacao-profissional,slug_or_route_conflict,Slug collision with category IDs 186; keep current routes and quarantine this proposal.
+186,Professional Training,es,Formación profesional,formacion-profesional,slug_or_route_conflict,Slug collision with category IDs 183; keep current routes and quarantine this proposal.
+186,Professional Training,fr,Formation professionnelle,formation-professionnelle,slug_or_route_conflict,Slug collision with category IDs 183; keep current routes and quarantine this proposal.
+186,Professional Training,nl,Beroepsopleiding,beroepsopleiding,slug_or_route_conflict,Slug collision with category IDs 183; keep current routes and quarantine this proposal.
+186,Professional Training,pt,Formação profissional,formacao-profissional,slug_or_route_conflict,Slug collision with category IDs 183; keep current routes and quarantine this proposal.
+199,Rest Areas,de,Rastplätze,rastplatze,ambiguous_source_or_scope,‘Rest Areas’ does not identify whether this means roadside facilities or a commercial service.
+199,Rest Areas,es,Áreas de descanso,areas-de-descanso,ambiguous_source_or_scope,‘Rest Areas’ does not identify whether this means roadside facilities or a commercial service.
+199,Rest Areas,fr,Aires de repos,aires-de-repos,ambiguous_source_or_scope,‘Rest Areas’ does not identify whether this means roadside facilities or a commercial service.
+199,Rest Areas,nl,Rustplaatsen,rustplaatsen,ambiguous_source_or_scope,‘Rest Areas’ does not identify whether this means roadside facilities or a commercial service.
+199,Rest Areas,pt,Áreas de descanso,areas-de-descanso,ambiguous_source_or_scope,‘Rest Areas’ does not identify whether this means roadside facilities or a commercial service.
+207,Pizzeria,de,Pizzerien,pizzerien,slug_or_route_conflict,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,es,Pizzerías,pizzerias,slug_or_route_conflict,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,fr,Pizzerias,pizzerias,slug_or_route_conflict,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,nl,Pizzeria’s,pizzerias,slug_or_route_conflict,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,pt,Pizzarias,pizzarias,slug_or_route_conflict,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+210,Recycling Centre,de,Recyclinghöfe,recyclinghofe,slug_or_route_conflict,Slug collision with category IDs 218; keep current routes and quarantine this proposal.
+210,Recycling Centre,es,Centros de reciclaje,centros-de-reciclaje,slug_or_route_conflict,Slug collision with category IDs 218; keep current routes and quarantine this proposal.
+210,Recycling Centre,fr,Centres de recyclage,centres-de-recyclage,slug_or_route_conflict,Slug collision with category IDs 218; keep current routes and quarantine this proposal.
+210,Recycling Centre,nl,Recyclingcentra,recyclingcentra,slug_or_route_conflict,Slug collision with category IDs 218; keep current routes and quarantine this proposal.
+210,Recycling Centre,pt,Centros de reciclagem,centros-de-reciclagem,slug_or_route_conflict,Slug collision with category IDs 218; keep current routes and quarantine this proposal.
+218,Recycling Centres,de,Recyclinghöfe,recyclinghofe,slug_or_route_conflict,Slug collision with category IDs 210; keep current routes and quarantine this proposal.
+218,Recycling Centres,es,Centros de reciclaje,centros-de-reciclaje,slug_or_route_conflict,Slug collision with category IDs 210; keep current routes and quarantine this proposal.
+218,Recycling Centres,fr,Centres de recyclage,centres-de-recyclage,slug_or_route_conflict,Slug collision with category IDs 210; keep current routes and quarantine this proposal.
+218,Recycling Centres,nl,Recyclingcentra,recyclingcentra,slug_or_route_conflict,Slug collision with category IDs 210; keep current routes and quarantine this proposal.
+218,Recycling Centres,pt,Centros de reciclagem,centros-de-reciclagem,slug_or_route_conflict,Slug collision with category IDs 210; keep current routes and quarantine this proposal.
+233,Car Rental,de,Autovermietung,autovermietung,slug_or_route_conflict,Slug collision with category IDs 235; keep current routes and quarantine this proposal.
+233,Car Rental,es,Alquiler de coches,alquiler-de-coches,slug_or_route_conflict,Slug collision with category IDs 235; keep current routes and quarantine this proposal.
+233,Car Rental,fr,Location de voitures,location-de-voitures,slug_or_route_conflict,Slug collision with category IDs 235; keep current routes and quarantine this proposal.
+233,Car Rental,nl,Autoverhuur,autoverhuur,slug_or_route_conflict,Slug collision with category IDs 235; keep current routes and quarantine this proposal.
+233,Car Rental,pt,Aluguer de automóveis,aluguer-de-automoveis,slug_or_route_conflict,Slug collision with category IDs 235; keep current routes and quarantine this proposal.
+234,biuro nieruchomosci,es,Agencias inmobiliarias,agencias-inmobiliarias,slug_or_route_conflict,Slug collision with category IDs 274; keep current routes and quarantine this proposal.
+234,biuro nieruchomosci,fr,Agences immobilières,agences-immobilieres,slug_or_route_conflict,Slug collision with category IDs 274; keep current routes and quarantine this proposal.
+234,biuro nieruchomosci,nl,Makelaarskantoren,makelaarskantoren,slug_or_route_conflict,Slug collision with category IDs 274; keep current routes and quarantine this proposal.
+234,biuro nieruchomosci,pt,Agências imobiliárias,agencias-imobiliarias,slug_or_route_conflict,Slug collision with category IDs 274; keep current routes and quarantine this proposal.
+235,Auto Rental,de,Autovermietung,autovermietung,slug_or_route_conflict,Slug collision with category IDs 233; keep current routes and quarantine this proposal.
+235,Auto Rental,es,Alquiler de coches,alquiler-de-coches,slug_or_route_conflict,Slug collision with category IDs 233; keep current routes and quarantine this proposal.
+235,Auto Rental,fr,Location de voitures,location-de-voitures,slug_or_route_conflict,Slug collision with category IDs 233; keep current routes and quarantine this proposal.
+235,Auto Rental,nl,Autoverhuur,autoverhuur,slug_or_route_conflict,Slug collision with category IDs 233; keep current routes and quarantine this proposal.
+235,Auto Rental,pt,Aluguer de automóveis,aluguer-de-automoveis,slug_or_route_conflict,Slug collision with category IDs 233; keep current routes and quarantine this proposal.
+242,vape,de,Vape-Shops,vape-shops,slug_or_route_conflict,Slug collision with category IDs 247; keep current routes and quarantine this proposal.
+242,vape,es,Tiendas de vapeo,tiendas-de-vapeo,slug_or_route_conflict,Slug collision with category IDs 247; keep current routes and quarantine this proposal.
+242,vape,fr,Boutiques de vapotage,boutiques-de-vapotage,slug_or_route_conflict,Slug collision with category IDs 247; keep current routes and quarantine this proposal.
+242,vape,pt,Lojas de vaporizadores,lojas-de-vaporizadores,slug_or_route_conflict,Slug collision with category IDs 247; keep current routes and quarantine this proposal.
+247,Vape Shops,de,Vape-Shops,vape-shops,slug_or_route_conflict,Slug collision with category IDs 242; keep current routes and quarantine this proposal.
+247,Vape Shops,es,Tiendas de vapeo,tiendas-de-vapeo,slug_or_route_conflict,Slug collision with category IDs 242; keep current routes and quarantine this proposal.
+247,Vape Shops,fr,Boutiques de vapotage,boutiques-de-vapotage,slug_or_route_conflict,Slug collision with category IDs 242; keep current routes and quarantine this proposal.
+247,Vape Shops,pt,Lojas de vaporizadores,lojas-de-vaporizadores,slug_or_route_conflict,Slug collision with category IDs 242; keep current routes and quarantine this proposal.
+252,o2softuk,de,O2SoftUK,o2softuk,ambiguous_source_or_scope,‘o2softuk’ appears to be a brand or opaque source label; confirm canonical spelling and scope.
+252,o2softuk,es,O2SoftUK,o2softuk,ambiguous_source_or_scope,‘o2softuk’ appears to be a brand or opaque source label; confirm canonical spelling and scope.
+252,o2softuk,fr,O2SoftUK,o2softuk,ambiguous_source_or_scope,‘o2softuk’ appears to be a brand or opaque source label; confirm canonical spelling and scope.
+252,o2softuk,nl,O2SoftUK,o2softuk,ambiguous_source_or_scope,‘o2softuk’ appears to be a brand or opaque source label; confirm canonical spelling and scope.
+252,o2softuk,pt,O2SoftUK,o2softuk,ambiguous_source_or_scope,‘o2softuk’ appears to be a brand or opaque source label; confirm canonical spelling and scope.
+253,Monte-escalier information and referrals,de,Information und Vermittlung für Treppenlifte,information-und-vermittlung-fur-treppenlifte,ambiguous_source_or_scope,Information/referral service for stairlifts; confirm the intended business activity before fixing the customer-facing label.
+253,Monte-escalier information and referrals,es,Información y asesoramiento sobre salvaescaleras,informacion-y-asesoramiento-sobre-salvaescaleras,ambiguous_source_or_scope,Information/referral service for stairlifts; confirm the intended business activity before fixing the customer-facing label.
+253,Monte-escalier information and referrals,fr,Information et orientation pour monte-escaliers,information-et-orientation-pour-monte-escaliers,ambiguous_source_or_scope,Information/referral service for stairlifts; confirm the intended business activity before fixing the customer-facing label.
+253,Monte-escalier information and referrals,nl,Informatie en doorverwijzing voor trapliften,informatie-en-doorverwijzing-voor-trapliften,ambiguous_source_or_scope,Information/referral service for stairlifts; confirm the intended business activity before fixing the customer-facing label.
+253,Monte-escalier information and referrals,pt,Informação e encaminhamento para instalação de plataformas elevatórias,informacao-e-encaminhamento-para-instalacao-de-plataformas-elevatorias,ambiguous_source_or_scope,Information/referral service for stairlifts; confirm the intended business activity before fixing the customer-facing label.
+255,Auction House,de,Auktionshäuser,auktionshauser,slug_or_route_conflict,Slug collision with category IDs 265; keep current routes and quarantine this proposal.
+255,Auction House,es,Casas de subastas,casas-de-subastas,slug_or_route_conflict,Slug collision with category IDs 265; keep current routes and quarantine this proposal.
+255,Auction House,fr,Maisons de ventes aux enchères,maisons-de-ventes-aux-encheres,slug_or_route_conflict,Slug collision with category IDs 265; keep current routes and quarantine this proposal.
+255,Auction House,nl,Veilinghuizen,veilinghuizen,slug_or_route_conflict,Slug collision with category IDs 265; keep current routes and quarantine this proposal.
+255,Auction House,pt,Casas de leilões,casas-de-leiloes,slug_or_route_conflict,Slug collision with category IDs 265; keep current routes and quarantine this proposal.
+259,bathroom,de,Badezimmer,badezimmer,ambiguous_source_or_scope,"‘bathroom’ is ambiguous between products, retail, and renovation services."
+259,bathroom,es,Baños,banos,ambiguous_source_or_scope,"‘bathroom’ is ambiguous between products, retail, and renovation services."
+259,bathroom,fr,Salles de bains,salles-de-bains,ambiguous_source_or_scope,"‘bathroom’ is ambiguous between products, retail, and renovation services."
+259,bathroom,nl,Badkamers,badkamers,ambiguous_source_or_scope,"‘bathroom’ is ambiguous between products, retail, and renovation services."
+259,bathroom,pt,Casas de banho,casas-de-banho,ambiguous_source_or_scope,"‘bathroom’ is ambiguous between products, retail, and renovation services."
+260,Lens replacement service,de,Linsenaustausch,linsenaustausch,ambiguous_source_or_scope,‘Lens replacement service’ could refer to eyewear lenses or contact lenses; confirm scope.
+260,Lens replacement service,es,Sustitución de lentes,sustitucion-de-lentes,ambiguous_source_or_scope,‘Lens replacement service’ could refer to eyewear lenses or contact lenses; confirm scope.
+260,Lens replacement service,fr,Remplacement de lentilles,remplacement-de-lentilles,ambiguous_source_or_scope,‘Lens replacement service’ could refer to eyewear lenses or contact lenses; confirm scope.
+260,Lens replacement service,nl,Lensvervanging,lensvervanging,ambiguous_source_or_scope,‘Lens replacement service’ could refer to eyewear lenses or contact lenses; confirm scope.
+260,Lens replacement service,pt,Substituição de lentes,substituicao-de-lentes,ambiguous_source_or_scope,‘Lens replacement service’ could refer to eyewear lenses or contact lenses; confirm scope.
+261,تجارة,de,Handel,handel,ambiguous_source_or_scope,The Arabic source label is broad (‘trade/commerce’) and does not specify a business activity.
+261,تجارة,es,Comercio,comercio,ambiguous_source_or_scope,The Arabic source label is broad (‘trade/commerce’) and does not specify a business activity.
+261,تجارة,fr,Commerce,commerce,ambiguous_source_or_scope,The Arabic source label is broad (‘trade/commerce’) and does not specify a business activity.
+261,تجارة,nl,Handel,handel,ambiguous_source_or_scope,The Arabic source label is broad (‘trade/commerce’) and does not specify a business activity.
+261,تجارة,pt,Comércio,comercio,ambiguous_source_or_scope,The Arabic source label is broad (‘trade/commerce’) and does not specify a business activity.
+263,Applicant tracking system,de,Bewerbermanagementsysteme,bewerbermanagementsysteme,ambiguous_source_or_scope,Applicant tracking system can denote software vendors or recruiting services; confirm intended scope.
+263,Applicant tracking system,es,Sistemas de seguimiento de candidaturas,sistemas-de-seguimiento-de-candidaturas,ambiguous_source_or_scope,Applicant tracking system can denote software vendors or recruiting services; confirm intended scope.
+263,Applicant tracking system,fr,Systèmes de suivi des candidatures,systemes-de-suivi-des-candidatures,ambiguous_source_or_scope,Applicant tracking system can denote software vendors or recruiting services; confirm intended scope.
+263,Applicant tracking system,nl,Applicant-tracking-systemen,applicant-tracking-systemen,ambiguous_source_or_scope,Applicant tracking system can denote software vendors or recruiting services; confirm intended scope.
+263,Applicant tracking system,pt,Sistemas de acompanhamento de candidaturas,sistemas-de-acompanhamento-de-candidaturas,ambiguous_source_or_scope,Applicant tracking system can denote software vendors or recruiting services; confirm intended scope.
+265,Auction Houses,de,Auktionshäuser,auktionshauser,slug_or_route_conflict,Slug collision with category IDs 255; keep current routes and quarantine this proposal.
+265,Auction Houses,es,Casas de subastas,casas-de-subastas,slug_or_route_conflict,Slug collision with category IDs 255; keep current routes and quarantine this proposal.
+265,Auction Houses,fr,Maisons de ventes aux enchères,maisons-de-ventes-aux-encheres,slug_or_route_conflict,Slug collision with category IDs 255; keep current routes and quarantine this proposal.
+265,Auction Houses,nl,Veilinghuizen,veilinghuizen,slug_or_route_conflict,Slug collision with category IDs 255; keep current routes and quarantine this proposal.
+265,Auction Houses,pt,Casas de leilões,casas-de-leiloes,slug_or_route_conflict,Slug collision with category IDs 255; keep current routes and quarantine this proposal.
+274,Immobilienmakler,es,Agencias inmobiliarias,agencias-inmobiliarias,slug_or_route_conflict,Slug collision with category IDs 234; keep current routes and quarantine this proposal.
+274,Immobilienmakler,fr,Agences immobilières,agences-immobilieres,slug_or_route_conflict,Slug collision with category IDs 234; keep current routes and quarantine this proposal.
+274,Immobilienmakler,nl,Makelaarskantoren,makelaarskantoren,slug_or_route_conflict,Slug collision with category IDs 234; keep current routes and quarantine this proposal.
+274,Immobilienmakler,pt,Agências imobiliárias,agencias-imobiliarias,slug_or_route_conflict,Slug collision with category IDs 234; keep current routes and quarantine this proposal.

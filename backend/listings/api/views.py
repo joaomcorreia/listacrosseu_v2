@@ -308,7 +308,12 @@ class CategoryList(generics.ListAPIView):
         normalized = normalize_category_term(query)
         matching_ids = []
         for category in queryset:
-            category_terms = [normalize_category_term(category.name), normalize_category_term(category.slug)]
+            localized_names = category.localized_names if isinstance(category.localized_names, dict) else {}
+            localized_slugs = category.localized_slugs if isinstance(category.localized_slugs, dict) else {}
+            category_terms = [
+                normalize_category_term(value)
+                for value in (category.name, category.slug, *localized_names.values(), *localized_slugs.values())
+            ]
             alias_terms = CategoryAlias.objects.filter(category=category).values_list("normalized_term", flat=True)
             if any(normalized in term for term in (*category_terms, *alias_terms)):
                 matching_ids.append(category.id)

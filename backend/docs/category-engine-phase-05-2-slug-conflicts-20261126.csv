@@ -1,0 +1,87 @@
+﻿category_id,canonical_name,language,proposed_name,proposed_slug,conflicts_with_category_ids,disposition
+133,Baby & Children's Clothing Store,pt,Loja de roupa para bebé e criança,loja-de-roupa-para-bebe-e-crianca,136,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+133,Baby & Children's Clothing Store,nl,Baby- en kinderkledingwinkel,baby-en-kinderkledingwinkel,136,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+133,Baby & Children's Clothing Store,fr,Boutique de vêtements pour bébés et enfants,boutique-de-vetements-pour-bebes-et-enfants,136,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+133,Baby & Children's Clothing Store,de,Geschäft für Baby- und Kinderbekleidung,geschaft-fur-baby-und-kinderbekleidung,136,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+133,Baby & Children's Clothing Store,es,Tienda de ropa para bebés y niños,tienda-de-ropa-para-bebes-y-ninos,136,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+136,Baby & Children's Clothing Store,pt,Loja de roupa para bebé e criança,loja-de-roupa-para-bebe-e-crianca,133,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+136,Baby & Children's Clothing Store,nl,Baby- en kinderkledingwinkel,baby-en-kinderkledingwinkel,133,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+136,Baby & Children's Clothing Store,fr,Boutique de vêtements pour bébés et enfants,boutique-de-vetements-pour-bebes-et-enfants,133,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+136,Baby & Children's Clothing Store,de,Geschäft für Baby- und Kinderbekleidung,geschaft-fur-baby-und-kinderbekleidung,133,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+136,Baby & Children's Clothing Store,es,Tienda de ropa para bebés y niños,tienda-de-ropa-para-bebes-y-ninos,133,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+139,Blockchain Servicesji,pt,Serviços de blockchain,servicos-de-blockchain,53,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+139,Blockchain Servicesji,nl,Blockchaindiensten,blockchaindiensten,53,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+139,Blockchain Servicesji,fr,Services blockchain,services-blockchain,53,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+139,Blockchain Servicesji,de,Blockchain-Dienstleistungen,blockchain-dienstleistungen,53,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+164,Packaging Compliance & Regulatory Services,pt,Conformidade e regulamentação de embalagens,conformidade-e-regulamentacao-de-embalagens,168,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+164,Packaging Compliance & Regulatory Services,nl,Verpakkingsnaleving en regelgeving,verpakkingsnaleving-en-regelgeving,168,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+164,Packaging Compliance & Regulatory Services,fr,Conformité et réglementation des emballages,conformite-et-reglementation-des-emballages,168,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+164,Packaging Compliance & Regulatory Services,de,Verpackungs-Compliance und Regulierung,verpackungs-compliance-und-regulierung,168,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+164,Packaging Compliance & Regulatory Services,es,Cumplimiento normativo de envases,cumplimiento-normativo-de-envases,168,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+168,Packaging Compliance & Regulatory Services,pt,Conformidade e regulamentação de embalagens,conformidade-e-regulamentacao-de-embalagens,164,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+168,Packaging Compliance & Regulatory Services,nl,Verpakkingsnaleving en regelgeving,verpakkingsnaleving-en-regelgeving,164,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+168,Packaging Compliance & Regulatory Services,fr,Conformité et réglementation des emballages,conformite-et-reglementation-des-emballages,164,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+168,Packaging Compliance & Regulatory Services,de,Verpackungs-Compliance und Regulierung,verpackungs-compliance-und-regulierung,164,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+168,Packaging Compliance & Regulatory Services,es,Cumplimiento normativo de envases,cumplimiento-normativo-de-envases,164,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+173,Tarpaulin manufacturer,de,Planenhersteller,planenhersteller,176,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+176,Tarpaulin Manufacturers,de,Planenhersteller,planenhersteller,173,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+179,Construction,pt,Construção,construcao,84,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+183,formação profissional,pt,Formação profissional,formacao-profissional,186,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+183,formação profissional,nl,Beroepsopleiding,beroepsopleiding,186,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+183,formação profissional,fr,Formation professionnelle,formation-professionnelle,186,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+183,formação profissional,es,Formación profesional,formacion-profesional,186,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+186,Professional Training,pt,Formação profissional,formacao-profissional,183,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+186,Professional Training,nl,Beroepsopleiding,beroepsopleiding,183,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+186,Professional Training,fr,Formation professionnelle,formation-professionnelle,183,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+186,Professional Training,es,Formación profesional,formacion-profesional,183,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+210,Recycling Centre,pt,Centros de reciclagem,centros-de-reciclagem,218,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+210,Recycling Centre,nl,Recyclingcentra,recyclingcentra,218,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+210,Recycling Centre,fr,Centres de recyclage,centres-de-recyclage,218,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+210,Recycling Centre,de,Recyclinghöfe,recyclinghofe,218,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+210,Recycling Centre,es,Centros de reciclaje,centros-de-reciclaje,218,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+218,Recycling Centres,pt,Centros de reciclagem,centros-de-reciclagem,210,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+218,Recycling Centres,nl,Recyclingcentra,recyclingcentra,210,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+218,Recycling Centres,fr,Centres de recyclage,centres-de-recyclage,210,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+218,Recycling Centres,de,Recyclinghöfe,recyclinghofe,210,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+218,Recycling Centres,es,Centros de reciclaje,centros-de-reciclaje,210,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+233,Car Rental,pt,Aluguer de automóveis,aluguer-de-automoveis,235,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+233,Car Rental,nl,Autoverhuur,autoverhuur,235,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+233,Car Rental,fr,Location de voitures,location-de-voitures,235,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+233,Car Rental,de,Autovermietung,autovermietung,235,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+233,Car Rental,es,Alquiler de coches,alquiler-de-coches,235,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+234,biuro nieruchomosci,pt,Agências imobiliárias,agencias-imobiliarias,274,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+234,biuro nieruchomosci,nl,Makelaarskantoren,makelaarskantoren,274,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+234,biuro nieruchomosci,fr,Agences immobilières,agences-immobilieres,274,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+234,biuro nieruchomosci,es,Agencias inmobiliarias,agencias-inmobiliarias,274,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+235,Auto Rental,pt,Aluguer de automóveis,aluguer-de-automoveis,233,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+235,Auto Rental,nl,Autoverhuur,autoverhuur,233,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+235,Auto Rental,fr,Location de voitures,location-de-voitures,233,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+235,Auto Rental,de,Autovermietung,autovermietung,233,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+235,Auto Rental,es,Alquiler de coches,alquiler-de-coches,233,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+242,vape,pt,Lojas de vaporizadores,lojas-de-vaporizadores,247,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+242,vape,fr,Boutiques de vapotage,boutiques-de-vapotage,247,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+242,vape,de,Vape-Shops,vape-shops,247,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+242,vape,es,Tiendas de vapeo,tiendas-de-vapeo,247,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+247,Vape Shops,pt,Lojas de vaporizadores,lojas-de-vaporizadores,242,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+247,Vape Shops,fr,Boutiques de vapotage,boutiques-de-vapotage,242,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+247,Vape Shops,de,Vape-Shops,vape-shops,242,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+247,Vape Shops,es,Tiendas de vapeo,tiendas-de-vapeo,242,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+255,Auction House,pt,Casas de leilões,casas-de-leiloes,265,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+255,Auction House,nl,Veilinghuizen,veilinghuizen,265,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+255,Auction House,fr,Maisons de ventes aux enchères,maisons-de-ventes-aux-encheres,265,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+255,Auction House,de,Auktionshäuser,auktionshauser,265,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+255,Auction House,es,Casas de subastas,casas-de-subastas,265,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+265,Auction Houses,pt,Casas de leilões,casas-de-leiloes,255,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+265,Auction Houses,nl,Veilinghuizen,veilinghuizen,255,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+265,Auction Houses,fr,Maisons de ventes aux enchères,maisons-de-ventes-aux-encheres,255,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+265,Auction Houses,de,Auktionshäuser,auktionshauser,255,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+265,Auction Houses,es,Casas de subastas,casas-de-subastas,255,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+274,Immobilienmakler,pt,Agências imobiliárias,agencias-imobiliarias,234,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+274,Immobilienmakler,nl,Makelaarskantoren,makelaarskantoren,234,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+274,Immobilienmakler,fr,Agences immobilières,agences-immobilieres,234,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+274,Immobilienmakler,es,Agencias inmobiliarias,agencias-inmobiliarias,234,Do not import; preserve existing routes; resolve scope and redirect/canonical behavior separately.
+207,Pizzeria,pt,Pizzarias,pizzarias,24,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,nl,Pizzeria’s,pizzerias,24,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,fr,Pizzerias,pizzerias,24,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,de,Pizzerien,pizzerien,24,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.
+207,Pizzeria,es,Pizzerías,pizzerias,24,Existing Pizza Restaurants/Pizzeria route collision; preserve all current routes until staff approves a redirect/canonical plan.

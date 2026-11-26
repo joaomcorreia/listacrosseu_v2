@@ -1,0 +1,14 @@
+﻿batch_id,scope,prepared_translation_rows,remaining_translation_rows,status,proposal_file
+05.2-B01,category IDs 124-173,245,0,complete,category-engine-phase-05-2-batch-01-proposals-20261126.csv
+05.2-B02,category IDs 277-326,250,0,complete,category-engine-phase-05-2-batch-02-proposals-20261126.csv
+05.2-B03,category IDs 327-376,250,0,complete,category-engine-phase-05-2-batch-03-proposals-20261126.csv
+05.2-B04,category IDs 20-223,260,0,complete,category-engine-phase-05-2-batch-04-proposals-20261126.csv
+05.2-B05,category IDs 224-276,265,0,complete,category-engine-phase-05-2-batch-05-proposals-20261126.csv
+05.2-B06,category IDs 377-426,250,0,complete,category-engine-phase-05-2-batch-06-proposals-20261126.csv
+05.2-B07,category IDs 427-476,250,0,complete,category-engine-phase-05-2-batch-07-proposals-20261126.csv
+05.2-B08,category IDs 477-526,250,0,complete,category-engine-phase-05-2-batch-08-proposals-20261126.csv
+05.2-B09,category IDs 527-576,250,0,complete,category-engine-phase-05-2-batch-09-proposals-20261126.csv
+05.2-B10,category IDs 577-626,250,0,complete,category-engine-phase-05-2-batch-10-proposals-20261126.csv
+05.2-B11,category IDs 627-676,250,0,complete,category-engine-phase-05-2-batch-11-proposals-20261126.csv
+05.2-B12,category IDs 677-728,260,0,complete,category-engine-phase-05-2-batch-12-proposals-20261126.csv
+TOTAL,All missing secondary locales,3030,0,complete,

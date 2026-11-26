@@ -185,11 +185,29 @@ class MultiCategoryTests(TestCase):
         ))
 
     def test_category_api_exposes_localized_label_without_changing_identity(self):
-        self.primary.localized_names = {"pt": "Café", "nl": "Koffiebar"}
-        self.primary.save(update_fields=["localized_names"])
-        response = self.client.get("/api/listings/all-categories/?q=cafe&lang=nl")
-        self.assertEqual(response.status_code, 200)
-        item = next(item for item in response.data if item["id"] == self.primary.id)
-        self.assertEqual(item["slug"], self.primary.slug)
-        self.assertEqual(item["default_name"], self.primary.name)
-        self.assertEqual(item["localized_name"], "Koffiebar")
+        names = {
+            "en": "Café", "pt": "Café", "nl": "Koffiebar",
+            "fr": "Café", "de": "Kaffeebar", "es": "Cafetería",
+        }
+        slugs = {
+            "en": "coffee-shop", "pt": "cafeterias", "nl": "koffiehuizen",
+            "fr": "maisons-du-cafe", "de": "kaffeehaus", "es": "casas-de-cafe",
+        }
+        self.primary.localized_names = names
+        self.primary.localized_slugs = slugs
+        self.primary.save(update_fields=["localized_names", "localized_slugs"])
+
+        queries = {
+            "en": ("Café", "coffee-shop"), "pt": ("Café", "cafeterias"),
+            "nl": ("Koffiebar", "koffiehuizen"), "fr": ("Café", "maisons-du-cafe"),
+            "de": ("Kaffeebar", "kaffeehaus"), "es": ("Cafetería", "casas-de-cafe"),
+        }
+        for language, search_terms in queries.items():
+            for query in search_terms:
+                with self.subTest(language=language, query=query):
+                    response = self.client.get("/api/listings/all-categories/", {"q": query, "lang": language})
+                    self.assertEqual(response.status_code, 200)
+                    item = next(item for item in response.data if item["id"] == self.primary.id)
+                    self.assertEqual(item["slug"], self.primary.slug)
+                    self.assertEqual(item["default_name"], self.primary.name)
+                    self.assertEqual(item["localized_name"], names[language])

@@ -1319,6 +1319,37 @@ class ClaimVerificationTests(TransactionTestCase):
         self.assertEqual(self.business.premium_sidebar["_claimed_listing"]["draft"]["category_id"], alternate.id)
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_claim_category_assignment_limit_allows_six_total_and_rejects_seven(self):
+        additional = [
+            Category.objects.create(name=f"Claim category {index}", slug=f"claim-category-{index}")
+            for index in range(6)
+        ]
+        base_payload = {
+            "listing_id": self.business.id,
+            "name": "Category owner",
+            "business_name": self.business.name,
+            "business_address": "1 Test Street",
+            "business_post_code": "1000",
+            "password": "safe-password-123",
+        }
+        allowed = self.client.post("/api/claims", {
+            **base_payload,
+            "email": "six-category-claim@example.test",
+            "draft": {"category_id": self.business.category_id, "additional_category_ids": [item.id for item in additional[:5]]},
+        }, format="json")
+        self.assertEqual(allowed.status_code, 202)
+        saved_claim = BusinessClaimRequest.objects.get(listing=self.business, email="six-category-claim@example.test")
+        self.assertEqual(len(saved_claim.private_draft["additional_category_ids"]), 5)
+
+        over_limit = self.client.post("/api/claims", {
+            **base_payload,
+            "email": "seven-category-claim@example.test",
+            "draft": {"category_id": self.business.category_id, "additional_category_ids": [item.id for item in additional]},
+        }, format="json")
+        self.assertEqual(over_limit.status_code, 400)
+        self.assertEqual(over_limit.data["code"], "CLAIM_INVALID_CATEGORIES")
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_claim_multipart_media_and_string_services_seed_claimed_draft(self):
         response = self.client.post("/api/claims", {
             "listing_id": self.business.id,
@@ -2126,11 +2157,13 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
         owner = get_user_model().objects.create_user(username="language-categories@example.test", email="language-categories@example.test", password="safe-password-123")
         AccountVerificationToken.objects.create(user=owner, used_at=timezone.now(), expires_at=timezone.now() + timedelta(hours=1))
         self.client.force_authenticate(owner)
-        additional_one = Category.objects.create(name="Additional One", slug="additional-one")
-        additional_two = Category.objects.create(name="Additional Two", slug="additional-two")
+        additional = [
+            Category.objects.create(name=f"Additional {index}", slug=f"additional-{index}")
+            for index in range(1, 7)
+        ]
         response = self.client.post("/api/dashboard/create-business/", {
             "name": "Multi Category Language Demo", "primary_language": "pt", "category_id": self.category.id,
-            "additional_category_ids": [additional_one.id, additional_two.id],
+            "additional_category_ids": [item.id for item in additional[:5]],
             "languages": ["pt", "en", "fr"],
             "city_id": self.city.id, "country_id": self.country.id,
             "description": "A listing with explicit language and categories.",
@@ -2140,11 +2173,11 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
         self.assertEqual(business.spoken_languages[0], "pt")
         self.assertEqual(business.spoken_languages, ["pt", "en", "fr"])
         self.assertEqual(business.onboarding_source_data["primary_language"], "pt")
-        self.assertEqual(set(business.additional_categories.values_list("id", flat=True)), {additional_one.id, additional_two.id})
+        self.assertEqual(set(business.additional_categories.values_list("id", flat=True)), {item.id for item in additional[:5]})
 
         duplicate = self.client.post("/api/dashboard/create-business/", {
             "name": "Duplicate Additional Demo", "primary_language": "pt", "category_id": self.category.id,
-            "additional_category_ids": [additional_one.id, additional_one.id],
+            "additional_category_ids": [additional[0].id, additional[0].id],
             "city_id": self.city.id, "country_id": self.country.id,
             "description": "A duplicate category selection should be rejected.",
         }, format="json")
@@ -2153,11 +2186,20 @@ class ListingAccountVerificationFlowTests(CommittedEmailTestCase):
 
         too_many = self.client.post("/api/dashboard/create-business/", {
             "name": "Too Many Additional Demo", "primary_language": "pt", "category_id": self.category.id,
-            "additional_category_ids": [additional_one.id, additional_two.id, self.category.id],
+            "additional_category_ids": [additional[0].id, additional[1].id, self.category.id],
             "city_id": self.city.id, "country_id": self.country.id,
             "description": "A third additional category should be rejected.",
         }, format="json")
         self.assertEqual(too_many.status_code, 400)
+
+        seven_total = self.client.post("/api/dashboard/create-business/", {
+            "name": "Seven Total Categories Demo", "primary_language": "pt", "category_id": self.category.id,
+            "additional_category_ids": [item.id for item in additional],
+            "city_id": self.city.id, "country_id": self.country.id,
+            "description": "A listing over the allowed category count.",
+        }, format="json")
+        self.assertEqual(seven_total.status_code, 400)
+        self.assertIn("no more than 5 additional categories", str(seven_total.data).lower())
 
 
 class CategorySuggestionFlowTests(CommittedEmailTestCase):
