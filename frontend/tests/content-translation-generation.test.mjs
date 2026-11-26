@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { translationActionState, translationProgressLabels } from '../src/lib/translation-progress.ts';
+import { translationActionState, translationProgress, translationProgressLabels } from '../src/lib/translation-progress.ts';
+import { translationTitleProtectionCopy } from '../src/lib/translation-title-protection-copy.ts';
 
 const component = readFileSync('src/components/dashboard/ContentTranslationControls.tsx', 'utf8');
 const api = readFileSync('../backend/listings/api/business_translations.py', 'utf8');
@@ -96,6 +97,41 @@ test('completed translations keep controls visible but disabled with no-work rea
   assert.equal(state.retryDisabledReason, 'noFailedFields');
 });
 
+test('original-preserved video titles count as complete and stay out of generation scopes', () => {
+  const fields = [
+    field('translated', 'generated', 'Saved translation'),
+    field('video-title', 'original-preserved', 'Original title'),
+    field('missing', 'missing'),
+  ];
+  const progress = translationProgress(fields);
+  assert.equal(progress.translated, 1);
+  assert.equal(progress.originalPreserved, 1);
+  assert.equal(progress.completed, 2);
+  assert.equal(progress.percent, 67);
+  const actions = translationActionState(fields, [], true, 2);
+  assert.deepEqual(actions.batchKeys, ['missing']);
+  assert.match(component, /checked=\{field\.keep_original !== false\}/);
+  assert.match(component, /mutate\('keep_original'/);
+  assert.match(component, /field\.status === 'original-preserved' \? field\.source/);
+  for (const language of ['en', 'nl', 'pt', 'fr', 'de', 'es']) {
+    assert.ok(translationTitleProtectionCopy(language).help);
+    assert.ok(translationTitleProtectionCopy(language).keepOriginal);
+  }
+});
+
+test('Cathedral Steel Portuguese completion includes original-preserved video titles', () => {
+  const fields = Array.from({ length: 16 }, (_, index) => index < 5
+    ? field(`video-${index}`, 'original-preserved', `Original title ${index}`)
+    : field(`translated-${index}`, 'generated', `Saved translation ${index}`));
+  const progress = translationProgress(fields);
+  assert.equal(progress.total, 16);
+  assert.equal(progress.translated, 11);
+  assert.equal(progress.originalPreserved, 5);
+  assert.equal(progress.completed, 16);
+  assert.equal(progress.percent, 100);
+  assert.equal(progress.missing, 0);
+});
+
 test('generation and retry controls remain disabled with localized quota and feature reasons', () => {
   const fields = [field('missing', 'missing'), field('failed', 'failed')];
   const quota = translationActionState(fields, ['failed'], true, 0);
@@ -114,7 +150,7 @@ test('generation and retry controls remain disabled with localized quota and fea
 
 test('saved textarea values follow the selected language row and manual save is not feature gated', () => {
   assert.match(component, /const selectedRow = rows\.find\(row => row\.language === target\)/);
-  assert.match(component, /value=\{active \? edit\.value : field\.value \|\| ''\}/);
+  assert.match(component, /value=\{active \? edit\.value : field\.value \|\| \(field\.status === 'original-preserved' \? field\.source : ''\)\}/);
   assert.match(component, /onChange=\{event => \{ setEdit\(\{ language: selectedRow\.language/);
   assert.match(component, /onClick=\{\(\) => void mutate\('edit'\)\}/);
   assert.match(component, /disabled=\{dirty \|\| busy \|\| edit\.revision !== status\?\.revision\}/);

@@ -195,6 +195,97 @@ class PerFieldTranslationGenerationTests(TestCase):
         self.assertEqual(rejected.status_code, 409)
         self.assertEqual(self._fields(self._review())[key]["value"], "Handmatige vertaling")
 
+    def test_video_title_protection_manual_override_and_source_change(self):
+        key = '["videos","items","clip-1","title"]'
+        sidebar = deepcopy(self.business.premium_sidebar)
+        for channel in ('draft', 'published'):
+            sidebar['_claimed_listing'][channel]['microsite_videos'] = [
+                {'id': 'clip-1', 'title': 'English title'},
+            ]
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=['premium_sidebar'])
+
+        initial = self._review()
+        title = self._fields(initial)[key]
+        self.assertEqual(title['status'], 'original-preserved')
+        self.assertEqual(title['value'], 'English title')
+        self.assertTrue(title['keep_original'])
+
+        preference = self.client.post(self.url, {
+            'action': 'keep_original', 'language': 'nl', 'key': key,
+            'keep_original': False, 'revision': initial['revision'],
+        }, format='json')
+        self.assertEqual(preference.status_code, 200, preference.data)
+        opted_in = self._review()
+        self.assertEqual(self._fields(opted_in)[key]['status'], 'missing')
+        self.assertFalse(self._fields(opted_in)[key]['keep_original'])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
+
+        queued = self._post('generate_missing', opted_in, [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        mocked = self._run_worker(lambda payload: {key: 'Nederlandse titel'})
+        self.assertEqual(set(mocked.call_args.args[0]['fields']), {key})
+        generated = self._review()
+        self.assertEqual(self._fields(generated)[key]['status'], 'generated')
+        self.assertEqual(self._fields(generated)[key]['value'], 'Nederlandse titel')
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+
+        preserve = self.client.post(self.url, {
+            'action': 'keep_original', 'language': 'nl', 'key': key,
+            'keep_original': True, 'revision': generated['revision'],
+        }, format='json')
+        self.assertEqual(preserve.status_code, 200, preserve.data)
+        preserved = self._review()
+        self.assertEqual(self._fields(preserved)[key]['status'], 'original-preserved')
+        self.assertEqual(self._fields(preserved)[key]['value'], 'English title')
+        self.business.refresh_from_db()
+        saved_value = self.business.businesstranslation.state['channels']['draft']['targets']['nl'][key]['value']
+        self.assertEqual(saved_value, 'Nederlandse titel')
+
+        restore_localized = self.client.post(self.url, {
+            'action': 'keep_original', 'language': 'nl', 'key': key,
+            'keep_original': False, 'revision': preserved['revision'],
+        }, format='json')
+        self.assertEqual(restore_localized.status_code, 200, restore_localized.data)
+        localized_again = self._review()
+        self.assertEqual(self._fields(localized_again)[key]['status'], 'generated')
+        self.assertEqual(self._fields(localized_again)[key]['value'], 'Nederlandse titel')
+
+        self.business.refresh_from_db()
+        updated = deepcopy(self.business.premium_sidebar)
+        updated['_claimed_listing']['draft']['microsite_videos'][0]['title'] = 'Changed source title'
+        self.business.premium_sidebar = updated
+        self.business.save(update_fields=['premium_sidebar'])
+        self.assertEqual(self._fields(self._review())[key]['status'], 'stale')
+
+        edit = self.client.post(self.url, {
+            'action': 'edit', 'language': 'nl', 'key': key,
+            'value': 'Aangepaste videotitel', 'revision': self._review()['revision'],
+        }, format='json')
+        self.assertEqual(edit.status_code, 200, edit.data)
+        self.assertEqual(self._fields(self._review())[key]['status'], 'owner-edited')
+
+    def test_default_protected_titles_are_excluded_from_worker_payload(self):
+        key = '["videos","items","clip-2","title"]'
+        about_key = '["about","body"]'
+        sidebar = deepcopy(self.business.premium_sidebar)
+        for channel in ('draft', 'published'):
+            sidebar['_claimed_listing'][channel]['microsite_videos'] = [
+                {'id': 'clip-2', 'title': 'Original title'},
+            ]
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=['premium_sidebar'])
+
+        enqueue(
+            self.business, channel='draft', targets=('nl',), target_scope=('nl',),
+            field_scope=[key, about_key], charge_credits=False,
+        )
+        provider = self._run_worker(lambda payload: {about_key: 'Vertaalde About-tekst'})
+        self.assertEqual(set(provider.call_args.args[0]['fields']), {about_key})
+        fields = self._fields(self._review())
+        self.assertEqual(fields[key]['status'], 'original-preserved')
+        self.assertEqual(fields[about_key]['status'], 'generated')
+
     def test_generated_field_can_be_explicitly_regenerated_and_request_is_idempotent(self):
         key = '["about","body"]'
         first_review = self._review()
@@ -372,8 +463,12 @@ class PerFieldTranslationGenerationTests(TestCase):
         job = BusinessTranslation.objects.get(business=self.business)
         state = deepcopy(job.state)
         row = state["channels"]["draft"]
-        failed_keys = sorted(key for key in source_fields if key != about_key)
-        self.assertEqual(len(failed_keys), 15)
+        video_title_keys = sorted(
+            key for key in source_fields
+            if key.startswith('["videos","items",') and key.endswith(',"title"]')
+        )
+        failed_keys = sorted(key for key in source_fields if key != about_key and key not in video_title_keys)
+        self.assertEqual(len(failed_keys), 10)
         row["targets"]["pt"] = {
             key: {
                 "value": "",
@@ -412,6 +507,7 @@ class PerFieldTranslationGenerationTests(TestCase):
             if field["status"] == "failed" and field["source"].strip()
         ]
         self.assertEqual(set(frontend_failed_keys), set(failed_keys))
+        self.assertTrue(all(review_fields[key]["status"] == "original-preserved" for key in video_title_keys))
         self.assertTrue(all(not review_fields[key]["retryable"] for key in failed_keys))
 
         response = self.client.post(self.url, {
@@ -439,6 +535,8 @@ class PerFieldTranslationGenerationTests(TestCase):
         self.assertEqual(completed_row["status"], "done")
         self.assertEqual(completed_row["targets"]["pt"][about_key]["value"], "Tradução portuguesa guardada.")
         self.assertTrue(all(completed_row["targets"]["pt"][key]["status"] == "generated" for key in failed_keys))
+        completed_review_fields = self._fields(self._review(), "pt")
+        self.assertTrue(all(completed_review_fields[key]["status"] == "original-preserved" for key in video_title_keys))
 
     def test_ineligible_batch_response_identifies_rejected_field_and_reason(self):
         missing_key = '["business","type"]'

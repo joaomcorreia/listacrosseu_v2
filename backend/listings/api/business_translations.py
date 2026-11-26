@@ -18,6 +18,7 @@ from listings.models import (Business, BusinessAdditionalLanguagePolicy, Busines
 from listings.services.business_translation import (
     PUBLIC_TARGETS, LEASE, saved_snapshot, extract_source, translation_status, digest, enqueue,
     retryable_translation_error, is_optional_translation_field,
+    is_original_text_protected_field, original_text_is_protected, set_original_text_preference,
 )
 from listings.services.microsite_translation_locales import public_locale
 from listings.services.source_language import source_language_conflict
@@ -79,7 +80,7 @@ def site_language_config(business, source_language, *, channel='draft', review=N
         return [field for field in fields if not is_optional_translation_field(field.get('key'))]
 
     def fields_ready(fields):
-        return all(field['status'] in ('generated', 'owner-edited') and bool(field['value'])
+        return all(field['status'] in ('generated', 'owner-edited', 'original-preserved') and bool(field['value'])
                    for field in required_fields(fields))
 
     ready = [primary] if primary else []
@@ -90,7 +91,7 @@ def site_language_config(business, source_language, *, channel='draft', review=N
     else:
         for language, fields in review.get('targets', {}).items():
             if language in enabled and all(
-                value in ('generated', 'owner-edited')
+                value in ('generated', 'owner-edited', 'original-preserved')
                 for key, value in fields.items() if not is_optional_translation_field(key)
             ):
                 ready.append(language)
@@ -105,7 +106,7 @@ def site_language_config(business, source_language, *, channel='draft', review=N
     if not has_ready_metadata:
         has_ready_metadata = any(
             fields and all(
-                value in ('generated', 'owner-edited')
+                value in ('generated', 'owner-edited', 'original-preserved')
                 for key, value in fields.items() if not is_optional_translation_field(key)
             )
             for fields in review.get('targets', {}).values()
@@ -182,6 +183,26 @@ def review_payload(business, registered_at=None):
              or not any(language in config['enabled'] and language != config['primary']
                         for language in explicit_active_targets))
     )
+    def display_status(language, key, source_value):
+        field_status = status['targets'].get(language, {}).get(key, 'missing')
+        cell = row.get('targets', {}).get(language, {}).get(key, {}) if matches else {}
+        value = cell.get('value', '') if isinstance(cell, dict) else ''
+        keep_original = original_text_is_protected(key, cell, source_value)
+        if keep_original:
+            value = source_value
+        return field_status, value, keep_original
+
+    displayed_status = row.get('status', status['status']) if matches else status['status']
+    if matches and displayed_status in ('pending', 'running', 'failed'):
+        relevant = [
+            status['targets'].get(language, {}).get(key, 'missing')
+            for language in active_targets
+            if language in config['enabled'] and language != config['primary']
+            for key in source['fields']
+            if row.get('active_field_scope') is None or key in row.get('active_field_scope', [])
+        ]
+        if not any(value in ('missing', 'stale', 'failed') for value in relevant):
+            displayed_status = 'done'
     payload = {
         'revision': digest({'source': source, 'state': state, 'site_languages': config,
                             'source_language_conflict': language_conflict}),
@@ -197,7 +218,7 @@ def review_payload(business, registered_at=None):
                    'temporarily_unavailable' if matches and row.get('error') in ('PlatformBudgetStopped', 'CreditsUnavailable') else
                    'running' if job and matches and job.status == 'running'
                    and state.get('active_channel') == 'draft' and job.updated_at > timezone.now() - LEASE
-                   else row.get('status', status['status']) if matches else status['status']),
+                   else displayed_status),
         'active_targets': [language for language in active_targets if language in config['enabled']],
         'queue_eligible': queue_eligible,
         'error': row.get('error', '') if matches else '',
@@ -205,9 +226,10 @@ def review_payload(business, registered_at=None):
             'language': language,
             'fields': [{
                 'key': key, 'source': value,
-                'value': row.get('targets', {}).get(language, {}).get(key, {}).get('value', '') if matches else '',
-                'status': status['targets'].get(language, {}).get(key, 'missing'),
+                'value': display_status(language, key, value)[1],
+                'status': display_status(language, key, value)[0],
                 'owner_edited': row.get('targets', {}).get(language, {}).get(key, {}).get('status') == 'owner-edited',
+                'keep_original': display_status(language, key, value)[2],
                 'queue_status': ('generating' if draft_is_running and active_language == language
                                  and key in active_field_keys else 'queued')
                     if (draft_is_queued and language in active_targets
@@ -296,7 +318,8 @@ class BusinessTranslationsView(APIView):
                 settings, 'MICROSITE_TRANSLATION_GENERATION_ENABLED', False):
             return Response({'detail': 'MicroSite translation generation is disabled.'}, status=503)
         lock = refresh_request_lock(owned.pk) if action in (
-            'refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'confirm_source_language') else nullcontext()
+            'refresh', 'retry', 'translate', 'generate_missing', 'regenerate',
+            'confirm_source_language', 'keep_original') else nullcontext()
         with lock:
             return self._post_owned(request, owned.pk)
 
@@ -305,14 +328,14 @@ class BusinessTranslationsView(APIView):
         from .dashboard import _claimed_business_for_private_editing
         payload = request.data
         action = payload.get('action') if isinstance(payload, dict) else None
-        if connection.vendor == 'sqlite' and action in ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'confirm_source_language'):
+        if connection.vendor == 'sqlite' and action in ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'confirm_source_language', 'keep_original'):
             # SQLite ignores SELECT FOR UPDATE. Acquire its writer reservation
             # before any reads in this transaction; this no-op update changes
             # no business data and serializes quota decisions in file databases.
             Business.objects.filter(pk=business_id).update(slug=F('slug'))
         owned = _claimed_business_for_private_editing(request, business_id)
         business = Business.objects.select_for_update().get(pk=owned.pk)
-        actions = ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'edit', 'enable', 'disable', 'replace_language', 'confirm_source_language', 'set_source_language')
+        actions = ('refresh', 'retry', 'translate', 'generate_missing', 'regenerate', 'edit', 'enable', 'disable', 'replace_language', 'confirm_source_language', 'set_source_language', 'keep_original')
         if not isinstance(payload, dict) or payload.get('action') not in actions:
             return Response({'detail': 'Choose a supported translation action.'}, status=400)
         current = review_payload(business, request.user.date_joined)
@@ -478,6 +501,40 @@ class BusinessTranslationsView(APIView):
                 business.save(update_fields=['premium_sidebar'])
                 if payload['action'] == 'disable':
                     enqueue(business, channel='draft', targets=())
+            elif payload['action'] == 'keep_original':
+                language = public_locale(payload.get('language'))
+                key = payload.get('key')
+                keep_original = payload.get('keep_original')
+                config = current['site_languages']
+                if (language not in PUBLIC_TARGETS or language == config['primary']
+                        or language not in config['enabled']):
+                    return Response({'detail': 'Choose an enabled target language.'}, status=400)
+                if not isinstance(key, str) or not is_original_text_protected_field(key):
+                    return Response({'detail': 'Original-text preferences are available for video titles.'}, status=400)
+                if type(keep_original) is not bool:
+                    return Response({'detail': 'Choose whether to keep the original video title.'}, status=400)
+                current_fields = {
+                    field['key']: field for item in current['languages']
+                    if item['language'] == language for field in item['fields']
+                }
+                if key not in current_fields:
+                    return Response({'detail': 'The video title is no longer in the current source.'}, status=409)
+                job = BusinessTranslation.objects.filter(business=business).first()
+                draft_row = (job.state.get('channels', {}).get('draft', {}) if job else {})
+                active_scope = draft_row.get('active_field_scope')
+                scope = active_scope if isinstance(active_scope, list) else list(current_fields)
+                active_pending = any(
+                    current_fields.get(field_key, {}).get('status') in ('missing', 'stale')
+                    and not original_text_is_protected(
+                        field_key,
+                        (draft_row.get('targets', {}).get(language, {}) or {}).get(field_key, {}),
+                        current_fields.get(field_key, {}).get('source'),
+                    )
+                    for field_key in scope
+                )
+                if job and (job.status == 'running' or job.status == 'pending' and active_pending):
+                    return Response({'detail': 'Wait for the active translation batch to finish before changing this title preference.'}, status=409)
+                set_original_text_preference(business, language, key, keep_original)
             elif payload['action'] in ('refresh', 'retry', 'translate', 'regenerate'):
                 if current['source_language_conflict']:
                     return Response({**current, 'detail': 'Review the existing source text and confirm its language before translating.'}, status=409)

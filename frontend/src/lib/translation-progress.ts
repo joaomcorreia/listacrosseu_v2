@@ -40,6 +40,8 @@ export function translationActionState(
 export type TranslationProgress = {
   total: number;
   translated: number;
+  completed: number;
+  originalPreserved: number;
   missing: number;
   outdated: number;
   failed: number;
@@ -56,8 +58,11 @@ export function translationProgress(fields: TranslationProgressField[]): Transla
   const translated = eligible.filter((field) =>
     ['generated', 'owner-edited'].includes(field.status) && field.value.trim().length > 0,
   );
+  const originalPreserved = eligible.filter((field) => field.status === 'original-preserved').length;
+  const completed = translated.length + originalPreserved;
   const missing = eligible.filter((field) =>
-    ['missing', 'failed'].includes(field.status) || !field.value.trim(),
+    ['missing', 'failed'].includes(field.status)
+    || field.status !== 'original-preserved' && !field.value.trim(),
   );
   const outdated = eligible.filter((field) => field.status === 'stale' && field.value.trim().length > 0);
   const failed = eligible.filter((field) => field.status === 'failed').length;
@@ -65,12 +70,34 @@ export function translationProgress(fields: TranslationProgressField[]): Transla
   return {
     total: eligible.length,
     translated: translated.length,
+    completed,
+    originalPreserved,
     missing: missing.length,
     outdated: outdated.length,
     failed,
     translatedWords,
-    percent: eligible.length ? Math.round((translated.length / eligible.length) * 100) : 0,
+    percent: eligible.length ? Math.round((completed / eligible.length) * 100) : 0,
   };
+}
+
+const originalPreservedLabels: Record<string, string> = {
+  en: 'Original text kept', nl: 'Originele tekst behouden', pt: 'Texto original mantido',
+  fr: 'Texte original conservé', es: 'Texto original conservado', de: 'Originaltext beibehalten',
+};
+
+const completionLabels: Record<string, string> = {
+  en: '{completed} of {total} fields complete', nl: '{completed} van {total} velden voltooid',
+  pt: '{completed} de {total} campos concluídos', fr: '{completed} champs sur {total} terminés',
+  es: '{completed} de {total} campos completados', de: '{completed} von {total} Feldern abgeschlossen',
+};
+
+export function originalPreservedLabel(language: string): string {
+  return originalPreservedLabels[language] || originalPreservedLabels.en;
+}
+
+export function translationCompletionLabel(language: string, completed: number, total: number): string {
+  return (completionLabels[language] || completionLabels.en)
+    .replace('{completed}', String(completed)).replace('{total}', String(total));
 }
 
 const labels = {

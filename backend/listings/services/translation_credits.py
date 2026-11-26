@@ -161,6 +161,7 @@ def release_job(reservation_id):
 def attach_job_credits(business, row, old, source, *, registered_at=None,
                        operation_key=None, retry=False, target_scope=None, field_scope=None):
     """Reserve changed/missing V1 fields while grandfathering pre-ledger work."""
+    from .business_translation import original_text_is_protected
     selected = ((business.premium_sidebar or {}).get('_claimed_listing') or {}).get('site_languages')
     if (not isinstance(selected, dict) or not isinstance(selected.get('enabled'), list)
             or not selected.get('primary') or row.get('source_language') != selected.get('primary')):
@@ -197,6 +198,7 @@ def attach_job_credits(business, row, old, source, *, registered_at=None,
         cells = row.get('targets', {}).get(language, {})
         pending = {key for key, cell in cells.items()
                    if cell.get('status') in ('missing', 'stale')
+                   and not original_text_is_protected(key, cell, source['fields'].get(key))
                    and (field_scope is None or key in field_scope)}
         if not pending:
             continue

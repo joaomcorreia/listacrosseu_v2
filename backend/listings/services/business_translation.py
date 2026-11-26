@@ -115,14 +115,43 @@ def _path(parts):
 
 
 def is_optional_translation_field(key):
-    """Video titles and descriptions do not determine language readiness."""
+    """Video descriptions remain optional for language readiness."""
     try:
         parts = json.loads(key)
     except (TypeError, ValueError):
         return False
     return (isinstance(parts, list) and len(parts) == 4
             and parts[0] == 'videos' and parts[1] == 'items'
-            and parts[3] in ('title', 'body'))
+            and parts[3] == 'body')
+
+
+def is_original_text_protected_field(key):
+    """Video titles default to their source text until an owner opts in."""
+    try:
+        parts = json.loads(key)
+    except (TypeError, ValueError):
+        return False
+    return (isinstance(parts, list) and len(parts) == 4
+            and parts[0] == 'videos' and parts[1] == 'items'
+            and isinstance(parts[2], str) and parts[3] == 'title')
+
+
+def original_text_is_protected(key, cell=None, source_value=None):
+    """Resolve an explicit owner preference or the safe original-text default."""
+    if not is_original_text_protected_field(key):
+        return False
+    cell = cell if isinstance(cell, dict) else {}
+    preference = cell.get('keep_original')
+    if type(preference) is bool:
+        return preference
+    value = cell.get('value')
+    is_current_localization = (
+        isinstance(source_value, str)
+        and cell.get('status') in ('generated', 'owner-edited')
+        and isinstance(value, str) and bool(value.strip())
+        and value.strip() != source_value.strip()
+    )
+    return not is_current_localization
 
 
 def _bindings(snapshot):
@@ -263,6 +292,10 @@ def translation_status(snapshot, state, channel, source_language=None):
                     cell_status = 'stale'
                 elif cell_status == 'generated' and (not isinstance(cell.get('value'), str) or not cell['value'].strip()):
                     cell_status = 'missing'
+                elif cell_status == 'generated' and cell['value'].strip() == value.strip():
+                    cell_status = 'missing'
+            if original_text_is_protected(key, cell, value):
+                cell_status = 'original-preserved'
             statuses[target][key] = cell_status
     return {'source_language': language, 'source_hash': source['hash'],
             'status': stored.get('status', 'missing') if matches else 'missing', 'targets': statuses}
@@ -294,11 +327,9 @@ def apply_overlay(snapshot, state, language, *, channel, source_language=None):
             and bool(value.strip())
             and row.get('source') == digest(source['fields'][key])
         )
-        # YouTube titles are identifiers (often song names or proper nouns).
-        # Keep the owner's original title by default; the existing owner-edited
-        # translation cell is the opt-in localized display title.
-        if (location[0] == 'microsite_videos' and location[-1] == 'title'
-                and row.get('status') != 'owner-edited'):
+        # Protected original titles remain source text unless the owner has
+        # explicitly opted into a current generated or manual localization.
+        if original_text_is_protected(key, row, source['fields'].get(key)):
             continue
         if not usable:
             if is_optional_translation_field(key) and location[0] == 'microsite_videos':
@@ -332,7 +363,9 @@ def _pending(row):
         if row.get('credit_version'):
             allowed = set(row.get('credit_fields_by_target', {}).get(lang, [])) | set(row.get('credit_exempt_fields_by_target', {}).get(lang, []))
         blocked = set(row.get('credit_blocked_fields_by_target', {}).get(lang, []))
-        if any(cell['status'] in ('missing', 'stale') and (field_scope is None or key in field_scope)
+        if any(cell['status'] in ('missing', 'stale')
+               and not original_text_is_protected(key, cell, row.get('fields', {}).get(key))
+               and (field_scope is None or key in field_scope)
                and (allowed is None or key in allowed) and key not in blocked
                for key, cell in cells.items()):
             return True
@@ -347,7 +380,9 @@ def _row_status(row):
     active = row.get('active_targets')
     field_scope = row.get('active_field_scope')
     return 'failed' if any(
-        cell['status'] == 'failed' and (field_scope is None or key in field_scope)
+        cell['status'] == 'failed'
+        and not original_text_is_protected(key, cell, row.get('fields', {}).get(key))
+        and (field_scope is None or key in field_scope)
         for lang, cells in row['targets'].items()
         if lang != row.get('source_language') and (active is None or lang in active)
         for key, cell in cells.items()) else 'done'
@@ -421,7 +456,9 @@ def _fail_language(row, language, error):
     row.setdefault('target_errors', {})[language] = error
     field_scope = row.get('active_field_scope')
     for key, cell in row['targets'][language].items():
-        if cell['status'] in ('missing', 'stale') and (field_scope is None or key in field_scope):
+        if (cell['status'] in ('missing', 'stale')
+                and not original_text_is_protected(key, cell, row.get('fields', {}).get(key))
+                and (field_scope is None or key in field_scope)):
             cell['status'] = 'failed'
     row['status'] = _row_status(row)
     row['error'] = error if row['status'] == 'failed' else ''
@@ -579,6 +616,13 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
                 # Empty machine output is never complete. Normalize it when
                 # re-enqueuing too, so the worker can actually pick it up.
                 cells[key] = {**previous, 'status': 'missing'}
+            elif (previous.get('status') == 'generated'
+                  and isinstance(previous.get('value'), str)
+                  and previous.get('value', '').strip() == value.strip()
+                  and previous.get('source') == digest(value)):
+                # A provider echo is never a translation. Protected titles
+                # resolve to original-preserved; every other field can retry.
+                cells[key] = {**previous, 'status': 'missing'}
             elif (row.get('active_targets') is not None and row.get('source_language')
                   and lang != row['source_language'] and _approved_shared_term(key, value, lang)):
                 cells[key] = {'value': value, 'source': digest(value),
@@ -601,6 +645,8 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
             if key == _path(('about', 'rich')):
                 value = sanitize_about_rich(value)[0]
             row['targets'].setdefault(lang, {})[key] = {'value': value, 'source': digest(source['fields'][key]), 'status': 'owner-edited'}
+            if is_original_text_protected_field(key):
+                row['targets'][lang][key]['keep_original'] = False
     # Draft translation work is private. Defer any previously queued public
     # channel until an explicit published-channel enqueue (for example, a
     # deliberate publish or public-language action) resumes it.
@@ -675,6 +721,62 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
         return job
     channels[channel] = row
     state['token'] = ''  # Invalidate an in-flight request after any owner write.
+    job.state = state
+    job.status = _job_status(state)
+    job.save(update_fields=['state', 'status', 'updated_at'])
+    return job
+
+
+@transaction.atomic
+def set_original_text_preference(business, language, key, keep_original):
+    """Persist a title preference without queueing work or reserving credits."""
+    if not is_original_text_protected_field(key) or type(keep_original) is not bool:
+        raise ValueError('Choose a protected video title and a boolean original-text preference.')
+    business = Business.objects.select_for_update().get(pk=business.pk)
+    snapshot = saved_snapshot(business, 'draft')
+    if snapshot is None:
+        raise ValueError('No saved MicroSite draft is available.')
+    source = extract_source(snapshot)
+    if key not in source['fields']:
+        raise ValueError('The video title is no longer in the current source.')
+
+    job, _ = BusinessTranslation.objects.select_for_update().get_or_create(business=business)
+    state = deepcopy(job.state)
+    channels = state.setdefault('channels', {})
+    row = channels.get('draft')
+    if row is None:
+        claimed = (business.premium_sidebar or {}).get('_claimed_listing') or {}
+        selection = claimed.get('site_languages') or {}
+        primary = normalize_language(selection.get('primary')) or source['source_language']
+        row = {
+            **source, 'language_override': None, 'targets': {}, 'attempts': 0,
+            'attempts_by_language': {}, 'target_errors': {}, 'batches': 0,
+            'error': '', 'status': 'done',
+            'active_targets': [value for value in selection.get('enabled', [])
+                               if value in PUBLIC_TARGETS and value != primary],
+            'active_field_scope': [],
+        }
+        channels['draft'] = row
+    elif row.get('hash') != source['hash'] or row.get('source_language') != source['source_language']:
+        raise ValueError('Refresh translations after the source changes before changing this title preference.')
+
+    cell = row.setdefault('targets', {}).setdefault(language, {}).setdefault(key, {
+        'value': '', 'source': digest(source['fields'][key]),
+        'source_language': source['source_language'], 'status': 'missing',
+    })
+    cell['keep_original'] = keep_original
+    if not keep_original:
+        is_current_translation = (
+            cell.get('status') in ('generated', 'owner-edited')
+            and isinstance(cell.get('value'), str) and bool(cell['value'].strip())
+            and cell.get('source') == digest(source['fields'][key])
+        )
+        if not is_current_translation:
+            cell['status'] = 'stale' if cell.get('value') else 'missing'
+            if cell['status'] == 'missing':
+                cell['source'] = digest(source['fields'][key])
+                cell['source_language'] = source['source_language']
+    state['token'] = ''
     job.state = state
     job.status = _job_status(state)
     job.save(update_fields=['state', 'status', 'updated_at'])
@@ -756,8 +858,9 @@ def _fail(row, error):
     for lang, cells in row['targets'].items():
         if lang == row.get('source_language') or active is not None and lang not in active:
             continue
-        for cell in cells.values():
-            if cell['status'] in ('missing', 'stale'):
+        for key, cell in cells.items():
+            if (cell['status'] in ('missing', 'stale')
+                    and not original_text_is_protected(key, cell, row.get('fields', {}).get(key))):
                 cell['status'] = 'failed'
 
 
@@ -842,6 +945,7 @@ def process_one(business_id=None, *, v1_only=False):
                 field_scope = row.get('active_field_scope')
                 pending = {key: row['fields'][key] for key, cell in cells.items()
                            if cell['status'] in ('missing', 'stale')
+                           and not original_text_is_protected(key, cell, row['fields'].get(key))
                            and (field_scope is None or key in field_scope)
                            and (allowed_credit_fields is None or key in allowed_credit_fields)
                            and key not in blocked_credit_fields}
