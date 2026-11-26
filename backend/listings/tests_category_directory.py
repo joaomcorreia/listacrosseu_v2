@@ -59,6 +59,40 @@ class PublicCategoryDirectoryTests(TestCase):
         self.assertEqual(payload[0]["business_count"], 2)
         self.assertEqual(payload[1]["business_count"], 1)
 
+    def test_category_link_eligibility_requires_visible_unique_populated_route(self):
+        visible = Category.objects.create(name="Visible", slug="visible", is_public=True)
+        duplicate = Category.objects.create(name="Duplicate", slug="duplicate", is_public=True, localized_slugs={"pt": "visivel"})
+        visible.localized_slugs = {"pt": "visivel"}
+        visible.save(update_fields=["localized_slugs"])
+        Business.objects.create(name="Visible business", slug="visible-business", country=self.country, city=self.city, category=visible, is_published=True)
+        Business.objects.create(name="Duplicate business", slug="duplicate-business", country=self.country, city=self.city, category=duplicate, is_published=True)
+
+        payload = self.client.get("/api/listings/categories/", {"lang": "pt"}).json()
+        rows = {row["id"]: row for row in payload}
+        self.assertFalse(rows[visible.id]["directory_link_eligible"])
+        self.assertFalse(rows[duplicate.id]["directory_link_eligible"])
+        self.assertNotIn(self.empty.id, rows)
+
+        visible.localized_slugs = {"pt": "visivel"}
+        duplicate.localized_slugs = {"pt": "duplicado"}
+        visible.save(update_fields=["localized_slugs"])
+        duplicate.save(update_fields=["localized_slugs"])
+        payload = self.client.get("/api/listings/categories/", {"lang": "pt"}).json()
+        rows = {row["id"]: row for row in payload}
+        self.assertTrue(rows[visible.id]["directory_link_eligible"])
+        self.assertEqual(rows[visible.id]["localized_slug"], "visivel")
+
+    def test_restricted_and_unpublished_categories_are_not_link_eligible(self):
+        hidden = Category.objects.create(name="Hidden", slug="hidden", is_public=False)
+        search_only = Category.objects.create(name="Search only", slug="search-only", is_public=True, visibility_mode="search_only")
+        Business.objects.create(name="Visible child", slug="visible-child", country=self.country, city=self.city, category=self.child, is_published=True)
+        Business.objects.create(name="Search business", slug="search-business", country=self.country, city=self.city, category=search_only, is_published=True)
+        response = self.client.get("/api/listings/categories/", {"lang": "en"})
+        rows = {row["id"]: row for row in response.json()}
+        self.assertTrue(rows[self.child.id]["directory_link_eligible"])
+        self.assertNotIn(hidden.id, rows)
+        self.assertNotIn(search_only.id, rows)
+
     def test_country_and_city_scopes_return_only_their_public_category_counts(self):
         other_city = City.objects.create(country=self.country, name="Braga", slug="braga")
         Business.objects.create(name="Porto restaurant", slug="porto-restaurant", country=self.country, city=self.city, category=self.child, is_published=True)

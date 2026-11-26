@@ -52,6 +52,8 @@ export interface Category {
   name: string;
   slug: string;
   is_public?: boolean;
+  visibility_mode?: string;
+  directory_link_eligible?: boolean;
   business_count?: number;
   default_name?: string;
   localized_name?: string;

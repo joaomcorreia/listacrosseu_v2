@@ -10,6 +10,8 @@ import { ChevronLeft, ChevronRight, Mail, MapPin, MessageCircle, Phone } from 'l
 import { resolvePublishedMicrositeAppearance } from '@/lib/micrositeAppearance';
 import { MICROSITE_PAGE_REGISTRY, MICROSITE_SYSTEM_PAGE_ORDER, normalizeMicrositePageOrder, resolvePublicMicrositePageIds, type RegisteredMicrositePageId } from '@/lib/microsite-page-order';
 import MicroSiteLanguageSelector from './MicroSiteLanguageSelector';
+import Link from 'next/link';
+import { localizedCategoryPath } from '@/lib/localized-routes';
 
 type Key = RegisteredMicrositePageId;
 type Service = { name?: string; description?: string };
@@ -23,7 +25,7 @@ const categoryPills = ['bg-blue-600 text-white', 'bg-orange-600 text-white', 'bg
 const phoneDigits = (value?: string) => trim(value).replace(/\D/g, '');
 const telHref = (value?: string) => { const raw = trim(value); return raw ? (raw.startsWith('+') ? `+${phoneDigits(raw)}` : phoneDigits(raw)) : ''; };
 
-export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en', editorSection, onEditorSectionChange, onMicroSiteLanguageChange }: { listing: Listing; lang?: string; editorSection?: Key; onEditorSectionChange?: (section: Key) => void; onMicroSiteLanguageChange?: (language: string) => void }) {
+export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en', categoryLinkLang = lang, editorSection, onEditorSectionChange, onMicroSiteLanguageChange }: { listing: Listing; lang?: string; categoryLinkLang?: string; editorSection?: Key; onEditorSectionChange?: (section: Key) => void; onMicroSiteLanguageChange?: (language: string) => void }) {
   const listing = { ...source, website: trim(source.website) };
   const ui = getMicroSiteUiCopy(lang);
   const labels = Object.fromEntries(MICROSITE_PAGE_REGISTRY.map(({ id, uiKey }) => [id, id === 'videos' ? listing.videos_section_title?.trim() || 'Videos' : ui[uiKey as keyof typeof ui]])) as Record<Key, string>;
@@ -64,10 +66,17 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
   const identity = <div className="mx-auto flex min-w-0 flex-col items-center"><div className={`${identitySize} overflow-hidden rounded-full border-2 border-white bg-white shadow-lg`}>{listing.logo_url ? <img src={listing.logo_url} alt="" className="h-full w-full object-contain" /> : <span className="flex h-full items-center justify-center text-xl font-black text-slate-800">{listing.name.slice(0, 1)}</span>}</div><p data-microsite-text-key={editorSection ? 'name' : undefined} tabIndex={editorSection ? 0 : undefined} className="mt-1 max-w-full truncate text-base font-black sm:text-lg" style={{ color: appearance(active).heading_color }}>{listing.name}</p></div>;
   const sectionContent = (key: Key) => {
     if (key === 'business') {
-      const categories = [listing.category, ...(listing.additional_categories || [])].filter(Boolean).slice(0, 3);
+      const categories = [listing.category, ...(listing.additional_categories || [])].filter(Boolean).slice(0, 6);
       const city = '';
       const country = '';
-      return <div className="w-full max-w-3xl"><div className="flex flex-wrap justify-center gap-2">{categories.map((item, index) => <span key={`${item?.id || item?.name || 'category'}-${index}`} className={`rounded-full px-4 py-2 text-sm font-bold ${categoryPills[index] || categoryPills[0]}`}>{item?.localized_name || item?.name}</span>)}</div>{trim(listing.business_type) && <p className="mt-4 text-lg font-semibold text-white/85">{listing.business_type}</p>}<BusinessInformationBlock listing={listing} languages={languages} ui={ui} /><p className="mt-6 text-lg font-bold">{city}{country && <>{city ? ' · ' : ''}{listing.country?.code && <MicroSiteFlag countryCode={listing.country.code} className="mr-2 h-5 w-8 align-middle" />}{country}</>}</p></div>;
+      return <div className="w-full max-w-3xl"><div className="flex flex-wrap justify-center gap-2">{categories.map((item, index) => {
+        const eligible = !editorSection && item?.id && item.slug && item.is_public === true && item.visibility_mode === 'normal' && item.directory_link_eligible === true && item.slug !== 'uncategorized';
+        const className = `rounded-full px-4 py-2 text-sm font-bold ${categoryPills[index] || categoryPills[0]}`;
+        const label = item?.localized_name || item?.name;
+        return eligible
+          ? <Link key={`${item.id}-${index}`} href={localizedCategoryPath(categoryLinkLang, item.localized_slug || item.slug!)} className={className}>{label}</Link>
+          : <span key={`${item?.id || item?.name || 'category'}-${index}`} className={className}>{label}</span>;
+      })}</div>{trim(listing.business_type) && <p className="mt-4 text-lg font-semibold text-white/85">{listing.business_type}</p>}<BusinessInformationBlock listing={listing} languages={languages} ui={ui} /><p className="mt-6 text-lg font-bold">{city}{country && <>{city ? ' · ' : ''}{listing.country?.code && <MicroSiteFlag countryCode={listing.country.code} className="mr-2 h-5 w-8 align-middle" />}{country}</>}</p></div>;
     }
     // An optional About image is opt-in.  Keep an explicitly enabled owner
     // choice, but never turn an absent setting into a visible image/default.

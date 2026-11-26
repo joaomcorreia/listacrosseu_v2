@@ -1,5 +1,16 @@
 import SinglePageClaimedMicroSite from './SinglePageClaimedMicroSite';
 
+type MicroSiteCategory = {
+  id?: number;
+  name: string;
+  slug?: string;
+  localized_name?: string;
+  localized_slug?: string;
+  is_public?: boolean;
+  visibility_mode?: string;
+  directory_link_eligible?: boolean;
+};
+
 export type ClaimedListingViewData = {
   name: string;
   description?: string;
@@ -40,8 +51,8 @@ export type ClaimedListingViewData = {
   microsite_defaults?: Record<string, import('@/lib/micrositeAppearance').PublishedMicrositeAppearance>;
   microsite_page_order?: import('@/lib/microsite-page-order').MicrositePageId[] | null;
   microsite_page_order_default?: import('@/lib/microsite-page-order').MicrositePageId[];
-  category?: { id?: number; name: string; localized_name?: string } | null;
-  additional_categories?: Array<{ id?: number; name: string; localized_name?: string }>;
+  category?: MicroSiteCategory | null;
+  additional_categories?: Array<MicroSiteCategory>;
   business_type?: string;
   city?: { name: string; localized_name?: string } | null;
   country?: { name: string; code?: string; localized_name?: string } | null;
@@ -50,10 +61,10 @@ export type ClaimedListingViewData = {
   microsite_appearance?: Record<string, import('@/lib/micrositeAppearance').PublishedMicrositeAppearance>;
 };
 
-export default function ClaimedListingRenderer({ listing, lang = 'en', preview = false, onMicroSiteLanguageChange }: { listing: ClaimedListingViewData; lang?: string; preview?: boolean; onMicroSiteLanguageChange?: (language: string) => void }) {
+export default function ClaimedListingRenderer({ listing, lang = 'en', categoryLinkLang = lang, preview = false, onMicroSiteLanguageChange }: { listing: ClaimedListingViewData; lang?: string; categoryLinkLang?: string; preview?: boolean; onMicroSiteLanguageChange?: (language: string) => void }) {
   // Preview and public output intentionally share the same read-only layout.
   // Keep the prop for existing callers, but do not create a second visual
   // representation for previews.
   void preview;
-  return <SinglePageClaimedMicroSite listing={{ ...listing, visibility: listing.visibility || {} }} lang={lang} onMicroSiteLanguageChange={onMicroSiteLanguageChange} />;
+  return <SinglePageClaimedMicroSite listing={{ ...listing, visibility: listing.visibility || {} }} lang={lang} categoryLinkLang={categoryLinkLang} onMicroSiteLanguageChange={onMicroSiteLanguageChange} />;
 }

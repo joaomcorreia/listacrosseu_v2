@@ -7,8 +7,10 @@ import { resolvePresentationStyle } from '@/lib/presentationStyle';
 import UserSuppliedLink from '@/components/UserSuppliedLink';
 import { normalizeSpokenLanguages, spokenLanguageCountryName, spokenLanguageDetails, spokenLanguageName } from '@/lib/spokenLanguages';
 import MicroSiteFlag from '@/components/business/MicroSiteFlag';
+import Link from 'next/link';
+import { localizedCategoryPath } from '@/lib/localized-routes';
 
-type CategoryLike = { id?: number; name?: string; slug?: string; localized_name?: string };
+type CategoryLike = { id?: number; name?: string; slug?: string; localized_name?: string; localized_slug?: string; is_public?: boolean; visibility_mode?: string; directory_link_eligible?: boolean };
 export type MicroSiteMenuState = 'future' | 'current' | 'completed' | 'skipped';
 
 type Props = {
@@ -127,7 +129,15 @@ export default function BusinessMicroSiteExample({ category, additionalCategorie
           </div>
           {editable ? <label className="w-full max-w-2xl"><span className="sr-only">{screenCopy.businessName}</span><input required value={businessName || ''} onChange={(event) => onBusinessNameChange?.(event.target.value)} placeholder={screenCopy.businessName} className="w-full border-b border-white/35 bg-transparent px-2 text-center text-2xl font-black tracking-tight text-white outline-none placeholder:text-white/55 focus:border-blue-300 sm:text-4xl" /></label> : <h2 className="text-4xl font-black tracking-tight sm:text-5xl">{displayName}</h2>}
           <div className={`flex max-w-4xl flex-wrap justify-center gap-2 ${homeScreen ? 'mt-8 sm:gap-4' : 'mt-7'}`}>
-            {!replaceCategoryDisplay && chips.map((chip, index) => <span key={`${chip.id || chip.name}-${index}`} className="rounded-xl px-5 py-2 text-lg font-black shadow-lg sm:text-2xl" style={{ backgroundColor: index === 0 ? 'var(--microsite-accent)' : 'color-mix(in srgb, var(--microsite-accent) 78%, white)' }}>{chip.localized_name || chip.name}</span>)}
+            {!replaceCategoryDisplay && chips.slice(0, 6).map((chip, index) => {
+              const eligible = !editable && chip.id && chip.slug && chip.is_public === true && chip.visibility_mode === 'normal' && chip.directory_link_eligible === true && chip.slug !== 'uncategorized';
+              const className = 'rounded-xl px-5 py-2 text-lg font-black shadow-lg sm:text-2xl';
+              const style = { backgroundColor: index === 0 ? 'var(--microsite-accent)' : 'color-mix(in srgb, var(--microsite-accent) 78%, white)' };
+              const label = chip.localized_name || chip.name;
+              return eligible
+                ? <Link key={`${chip.id || chip.name}-${index}`} href={localizedCategoryPath(lang, chip.localized_slug || chip.slug!)} className={className} style={style}>{label}</Link>
+                : <span key={`${chip.id || chip.name}-${index}`} className={className} style={style}>{label}</span>;
+            })}
             {editable && categoryEditor}
           </div>
           {showBusinessType && (editable ? <label className="mt-7 w-full max-w-xl"><span className="sr-only">{screenCopy.businessType}</span><input required value={businessType || ''} onChange={(event) => onBusinessTypeChange?.(event.target.value)} placeholder={screenCopy.businessType} className="w-full border-b-2 border-white/30 bg-transparent px-2 text-center text-2xl font-bold tracking-wide text-white outline-none placeholder:text-white/55 focus:border-blue-300 sm:text-4xl" /></label> : <p className="mt-7 text-2xl font-bold tracking-wide sm:text-4xl">{businessType || (cafeExample ? 'Portuguese café and light meals' : uiCopy.localBusinessServices)}</p>)}

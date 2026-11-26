@@ -159,7 +159,7 @@ function PublishedBusinessMicroSiteContent({ business, lang, discovery, discover
 
   return <div className="min-h-screen bg-white">
     <section className="w-full" aria-label="Published Business MicroSite">
-      <ClaimedListingRenderer listing={microSiteBusiness} lang={microSiteLanguage} onMicroSiteLanguageChange={chooseMicroSiteLanguage} />
+      <ClaimedListingRenderer listing={microSiteBusiness} lang={microSiteLanguage} categoryLinkLang={lang} onMicroSiteLanguageChange={chooseMicroSiteLanguage} />
     </section>
     <div className="container mx-auto px-4">{discoverySlot}{discovery && <div className="mt-10"><BusinessDiscoverySections discovery={discovery} lang={lang} cityName={business.city?.localized_name || business.city?.name} citySlug={business.city?.localized_slug || business.city?.slug} countryName={business.country?.localized_name || business.country?.name} countrySlug={business.country?.localized_slug || business.country?.slug} /></div>}</div>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({

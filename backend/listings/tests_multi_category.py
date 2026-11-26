@@ -131,6 +131,24 @@ class MultiCategoryTests(TestCase):
         self.assertEqual(max_additional_categories(has_primary=True), 5)
         self.assertEqual(max_additional_categories(has_primary=False), 6)
 
+    def test_five_additional_categories_can_be_assigned_and_restricted_ones_are_rejected(self):
+        extras = [Category.objects.create(name=f"Allowed {index}", slug=f"allowed-{index}") for index in range(5)]
+        allowed = self.client.patch(
+            f"/api/listings/dashboard/businesses/{self.business.id}/",
+            {"additional_category_ids": [item.id for item in extras]}, format="json",
+        )
+        self.assertEqual(allowed.status_code, 200)
+        self.assertEqual(set(allowed.data["additional_category_ids"]), {item.id for item in extras})
+
+        prohibited = Category.objects.create(name="Restricted", slug="restricted", visibility_mode="prohibited")
+        unpublished = Category.objects.create(name="Unpublished", slug="unpublished", is_public=False)
+        for category in (prohibited, unpublished):
+            response = self.client.patch(
+                f"/api/listings/dashboard/businesses/{self.business.id}/",
+                {"additional_category_ids": [category.id]}, format="json",
+            )
+            self.assertEqual(response.status_code, 400)
+
     def test_category_assignment_policy_api_reports_configured_limit(self):
         with override_settings(CATEGORY_ASSIGNMENT_LIMIT=4):
             response = self.client.get("/api/listings/category-assignment-policy/")

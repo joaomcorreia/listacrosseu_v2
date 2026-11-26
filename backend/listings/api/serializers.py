@@ -159,6 +159,7 @@ class TownSerializer(serializers.ModelSerializer):
 
 class CategorySerializer(serializers.ModelSerializer):
     business_count = serializers.SerializerMethodField()
+    directory_link_eligible = serializers.SerializerMethodField()
     default_name = serializers.CharField(source="name", read_only=True)
     localized_name = serializers.SerializerMethodField()
     localized_slug = serializers.SerializerMethodField()
@@ -168,7 +169,7 @@ class CategorySerializer(serializers.ModelSerializer):
     
     class Meta:
         model = Category
-        fields = ["id", "name", "default_name", "localized_name", "slug", "localized_slug", "is_public", "visibility_mode", "business_count", "recommended_template_family", "parent_id", "parent_slug", "parent_localized_slug", "aliases"]
+        fields = ["id", "name", "default_name", "localized_name", "slug", "localized_slug", "is_public", "visibility_mode", "business_count", "directory_link_eligible", "recommended_template_family", "parent_id", "parent_slug", "parent_localized_slug", "aliases"]
 
     def get_localized_name(self, obj):
         language = requested_language(self.context)
@@ -209,6 +210,31 @@ class CategorySerializer(serializers.ModelSerializer):
             for row in additional:
                 cache[row["additional_categories"]] = cache.get(row["additional_categories"], 0) + row["total"]
         return cache.get(obj.id, 0)
+
+    def get_directory_link_eligible(self, obj):
+        if not obj.is_public or obj.visibility_mode != "normal" or obj.slug == "uncategorized":
+            return False
+
+        # Category pages use localized slugs when present. Do not emit a link
+        # when two visible category pages resolve to the same slug in a locale.
+        language = requested_language(self.context)
+        cache = self.context.get("_directory_category_linkability")
+        if cache is None:
+            from listings.category_directory import public_categories_with_counts
+
+            slug_counts = {}
+            category_slugs = {}
+            for category in public_categories_with_counts():
+                values = category.localized_slugs if isinstance(category.localized_slugs, dict) else {}
+                slug = str(values.get(language) or category.slug)
+                slug_counts[slug] = slug_counts.get(slug, 0) + 1
+                category_slugs[category.id] = slug
+            cache = self.context["_directory_category_linkability"] = (category_slugs, slug_counts)
+        category_slugs, slug_counts = cache
+        slug = category_slugs.get(obj.id)
+        if not slug:
+            return False
+        return slug_counts.get(slug, 0) == 1
 
 
 class BusinessSerializer(serializers.ModelSerializer):
