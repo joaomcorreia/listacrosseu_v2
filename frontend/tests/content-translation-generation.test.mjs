@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { translationActionState, translationProgressLabels } from '../src/lib/translation-progress.ts';
 
 const component = readFileSync('src/components/dashboard/ContentTranslationControls.tsx', 'utf8');
 const api = readFileSync('../backend/listings/api/business_translations.py', 'utf8');
@@ -28,14 +29,69 @@ test('eligible field controls stay visible when generation is disabled', () => {
   assert.match(component, /generationEligible && <div/);
   assert.match(component, /disabled=\{!generationAvailable \|\|/);
   assert.match(component, /progressCopy\.generationDisabled/);
-  assert.match(component, /aria-describedby=\{!generationAvailable \? disabledReasonId/);
+  assert.match(component, /aria-describedby=\{!generationAvailable \|\| generationQuotaExhausted \? disabledReasonId/);
 });
 
 test('bulk controls remain visible but disabled when generation is off', () => {
-  assert.match(component, /missingKeys\.length > 0 && <button/);
-  assert.match(component, /retryableFailure && <button/);
-  assert.match(component, /disabled=\{!status\?\.generation_enabled \|\| dirty \|\| busy/);
-  assert.match(component, /field\.status === 'failed' && field\.retryable === true/);
+  assert.match(component, /!isPrimary && <button type="button" disabled=\{dirty \|\| busy \|\| translationPending \|\| Boolean\(actionState\.batchDisabledReason\)\}/);
+  assert.match(component, /!isPrimary && <button type="button" disabled=\{dirty \|\| busy \|\| translationPending \|\| Boolean\(actionState\.retryDisabledReason\)\}/);
+  assert.match(component, /progressCopy\.generationDisabled/);
+  assert.match(component, /progressCopy\.quotaExhausted/);
+  assert.match(component, /const canRetryField = field\.status === 'failed' && field\.source\.trim\(\)\.length > 0/);
+});
+
+const field = (key, status, value = '', extras = {}) => ({ key, source: `source ${key}`, value, status, ...extras });
+
+test('missing and outdated fields are included in the generate batch', () => {
+  const state = translationActionState([
+    field('missing', 'missing'),
+    field('outdated', 'stale', 'old translation'),
+    field('manual-stale', 'stale', 'owner text', { owner_edited: true }),
+  ], [], true, 2);
+  assert.deepEqual(state.incompleteKeys, ['missing', 'outdated']);
+  assert.deepEqual(state.batchKeys, ['missing', 'outdated']);
+  assert.equal(state.batchDisabledReason, null);
+});
+
+test('a non-retryable failed field can be selected for an explicit combined batch retry', () => {
+  const state = translationActionState([
+    field('missing', 'missing'),
+    field('failed', 'failed', '', { retryable: false }),
+  ], ['failed'], true, 2);
+  assert.deepEqual(state.failedKeys, ['failed']);
+  assert.deepEqual(state.batchKeys, ['missing', 'failed']);
+  assert.equal(state.retryDisabledReason, null);
+});
+
+test('completed translations keep controls visible but disabled with no-work reasons', () => {
+  const state = translationActionState([field('done', 'generated', 'saved translation')], [], true, 2);
+  assert.deepEqual(state.batchKeys, []);
+  assert.equal(state.batchDisabledReason, 'noIncompleteFields');
+  assert.equal(state.retryDisabledReason, 'noFailedFields');
+});
+
+test('generation and retry controls remain disabled with localized quota and feature reasons', () => {
+  const fields = [field('missing', 'missing'), field('failed', 'failed')];
+  const quota = translationActionState(fields, ['failed'], true, 0);
+  assert.equal(quota.batchDisabledReason, 'quotaExhausted');
+  assert.equal(quota.retryDisabledReason, 'quotaExhausted');
+  const disabled = translationActionState(fields, ['failed'], false, 5);
+  assert.equal(disabled.batchDisabledReason, 'generationDisabled');
+  assert.equal(disabled.retryDisabledReason, 'generationDisabled');
+  for (const language of ['en', 'nl', 'pt', 'fr', 'de', 'es']) {
+    const labels = translationProgressLabels(language);
+    assert.ok(labels.generationDisabled);
+    assert.ok(labels.quotaExhausted);
+    assert.ok(labels.retryFailedExplanation);
+  }
+});
+
+test('saved textarea values follow the selected language row and manual save is not feature gated', () => {
+  assert.match(component, /const selectedRow = rows\.find\(row => row\.language === target\)/);
+  assert.match(component, /value=\{active \? edit\.value : field\.value \|\| ''\}/);
+  assert.match(component, /onChange=\{event => \{ setEdit\(\{ language: selectedRow\.language/);
+  assert.match(component, /onClick=\{\(\) => void mutate\('edit'\)\}/);
+  assert.match(component, /disabled=\{dirty \|\| busy \|\| edit\.revision !== status\?\.revision\}/);
 });
 
 test('queued work is distinct from active generation', () => {

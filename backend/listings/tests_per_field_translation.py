@@ -1,6 +1,6 @@
 from contextlib import nullcontext
 from copy import deepcopy
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 from uuid import uuid4
 
@@ -305,6 +305,33 @@ class PerFieldTranslationGenerationTests(TestCase):
         completed = self._fields(self._review())[key]
         self.assertEqual(completed["status"], "generated")
         self.assertEqual(completed["value"], "In heel België.")
+
+    def test_owner_can_explicitly_retry_a_previously_non_retryable_provider_failure(self):
+        key = '["faq","items","coverage","body"]'
+        missing_key = '["business","type"]'
+        queued = self._post("generate_missing", self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        failed_request = self._run_worker(lambda payload: (_ for _ in ()).throw(
+            HTTPError("https://provider.invalid", 400, "Bad Request", {}, None)))
+        self.assertEqual(failed_request.call_count, 1)
+        self.assertFalse(process_one(self.business.pk, v1_only=True))
+        failed = self._review()
+        self.assertEqual(self._fields(failed)[key]["status"], "failed")
+        self.assertFalse(self._fields(failed)[key]["retryable"])
+
+        retry = self._post("retry", failed, [missing_key, key])
+        self.assertEqual(retry.status_code, 200, retry.data)
+        succeeded = self._run_worker(lambda payload: {
+            key: "In heel België.",
+            missing_key: "Verhuisdiensten.",
+        })
+        self.assertEqual(succeeded.call_count, 1)
+        self.assertEqual(set(succeeded.call_args.args[0]["fields"]), {key, missing_key})
+        completed_fields = self._fields(self._review())
+        completed = completed_fields[key]
+        self.assertEqual(completed["status"], "generated")
+        self.assertEqual(completed["value"], "In heel België.")
+        self.assertEqual(completed_fields[missing_key]["status"], "generated")
 
     def test_uncertain_provider_failure_refunds_refresh_and_keeps_operation_idempotent(self):
         key = '["business","type"]'

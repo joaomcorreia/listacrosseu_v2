@@ -500,9 +500,6 @@ class BusinessTranslationsView(APIView):
                         if (not field or field['status'] not in allowed_statuses
                                 or field.get('owner_edited') and field['status'] == 'stale'):
                             return Response({'detail': 'A selected field is no longer eligible. Reload translations and try again.'}, status=409)
-                        if (payload['action'] == 'retry' and field['status'] == 'failed'
-                                and not field.get('retryable')):
-                            return Response({'detail': 'A selected failed field is not eligible for retry.'}, status=409)
                         scoped.append(field)
                     field_scope = [field['key'] for field in scoped]
                     scoped_fields_by_target[language] = scoped
@@ -603,8 +600,7 @@ class BusinessTranslationsView(APIView):
                         except (TypeError, ValueError):
                             parts = []
                         if (not field or field['status'] not in ('missing', 'stale', 'failed')
-                                or field.get('owner_edited') and field['status'] == 'stale'
-                                or field['status'] == 'failed' and not field.get('retryable')):
+                                or field.get('owner_edited') and field['status'] == 'stale'):
                             return Response({'detail': 'A selected field is no longer eligible for this batch. Reload translations and try again.'}, status=409)
                         missing_fields.append(key)
                 if not missing_fields:
