@@ -23,7 +23,7 @@ from django.views.decorators.cache import never_cache
 from rest_framework.views import APIView
 from rest_framework.pagination import PageNumberPagination
 from listings.models import Business, Country, City, Town, Category, CategoryAlias, BusinessClaimRequest
-from listings.category_assignments import resolve_additional_categories
+from listings.category_assignments import max_business_categories, resolve_additional_categories
 from listings.url_localization import normalize_location_term, public_business_slug, resolve_city_param, resolve_country_param, localized_city_category_path, localized_country_category_path, localized_country_path, precompute_public_business_slugs
 from listings.directory_indexability import is_country_category_indexable
 from listings.public_querysets import public_businesses, public_businesses_for_search, public_business_relation_q, public_claimed_businesses, public_categories, public_presentation_priority
@@ -313,6 +313,13 @@ class CategoryList(generics.ListAPIView):
             if any(normalized in term for term in (*category_terms, *alias_terms)):
                 matching_ids.append(category.id)
         return [category for category in queryset if category.id in matching_ids]
+
+
+class CategoryAssignmentPolicyView(APIView):
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response({"max_categories": max_business_categories()})
 
 
 class BusinessClaimRequestCreate(generics.CreateAPIView):

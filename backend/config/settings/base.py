@@ -371,6 +371,9 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = get_env_bool(
 SECURE_HSTS_PRELOAD = get_env_bool("DJANGO_SECURE_HSTS_PRELOAD", default=False)
 
 LOG_LEVEL = get_env("DJANGO_LOG_LEVEL", default="DEBUG" if DEBUG else "INFO")
+# Total ListAcrossEU categories per business, including the primary category.
+# Kept configurable without a schema change; six is the approved starting value.
+CATEGORY_ASSIGNMENT_LIMIT = max(1, get_env_int("CATEGORY_ASSIGNMENT_LIMIT", default=6))
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,

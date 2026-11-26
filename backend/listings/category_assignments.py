@@ -1,16 +1,30 @@
 from django.core.exceptions import ValidationError
+from django.conf import settings
 
 from .models import Category
 
 
-MAX_ADDITIONAL_CATEGORIES = 2
+DEFAULT_MAX_BUSINESS_CATEGORIES = 6
+
+
+def max_business_categories():
+    """Configured total category limit, including the primary category."""
+    try:
+        value = int(getattr(settings, "CATEGORY_ASSIGNMENT_LIMIT", DEFAULT_MAX_BUSINESS_CATEGORIES))
+    except (TypeError, ValueError):
+        value = DEFAULT_MAX_BUSINESS_CATEGORIES
+    return max(1, value)
+
+
+def max_additional_categories(*, has_primary=True):
+    return max(0, max_business_categories() - int(bool(has_primary)))
 
 
 def canonical_category_queryset():
     return Category.objects.filter(is_public=True, visibility_mode__in=("normal", "search_only")).exclude(slug="uncategorized")
 
 
-def parse_additional_category_ids(value):
+def parse_additional_category_ids(value, *, has_primary=True):
     if value in (None, ""):
         return []
     if not isinstance(value, (list, tuple)):
@@ -26,13 +40,14 @@ def parse_additional_category_ids(value):
         if category_id in ids:
             raise ValidationError({"additional_category_ids": "Do not select the same additional category twice."})
         ids.append(category_id)
-    if len(ids) > MAX_ADDITIONAL_CATEGORIES:
-        raise ValidationError({"additional_category_ids": "Select no more than two additional categories."})
+    limit = max_additional_categories(has_primary=has_primary)
+    if len(ids) > limit:
+        raise ValidationError({"additional_category_ids": f"Select no more than {limit} additional categories."})
     return ids
 
 
 def resolve_additional_categories(value, *, primary_id=None):
-    ids = parse_additional_category_ids(value)
+    ids = parse_additional_category_ids(value, has_primary=primary_id not in (None, ""))
     if primary_id is not None and str(primary_id).strip():
         try:
             primary_id = int(primary_id)

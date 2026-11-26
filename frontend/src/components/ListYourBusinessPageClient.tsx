@@ -8,7 +8,7 @@ import BusinessMicroSiteExample, { type MicroSiteMenuState } from '@/components/
 import BusinessMicroSiteTextScreen, { type TextScreenKey } from '@/components/BusinessMicroSiteTextScreen';
 import BusinessMicroSiteGalleryScreen from '@/components/BusinessMicroSiteGalleryScreen';
 import BusinessMicroSiteContactScreen from '@/components/BusinessMicroSiteContactScreen';
-import CategoryAutocomplete, { type CategoryOption } from '@/components/business/CategoryAutocomplete';
+import CategoryAutocomplete, { useCategoryAssignmentLimit, type CategoryOption } from '@/components/business/CategoryAutocomplete';
 import PrimaryLanguageSelect from '@/components/business/PrimaryLanguageSelect';
 import { getBusinessMicroSiteScreen1Copy, getOnboardingFormCopy, getTranslations } from '@/i18n/translations';
 
@@ -40,6 +40,7 @@ function csrfToken() { return document.cookie.split(';').map((value) => value.tr
 function objectUrl(ref: MutableRefObject<string>, file: File) { if (ref.current) URL.revokeObjectURL(ref.current); const url = URL.createObjectURL(file); ref.current = url; return url; }
 
 export default function ListYourBusinessPageClient({ lang }: { lang: string }) {
+  const categoryAssignmentLimit = useCategoryAssignmentLimit();
   const t = getTranslations(lang);
   const copy = getOnboardingFormCopy(lang);
   const screenCopy = getBusinessMicroSiteScreen1Copy(lang);
@@ -275,7 +276,8 @@ export default function ListYourBusinessPageClient({ lang }: { lang: string }) {
 
   if (loading) return <div className="mx-auto max-w-3xl p-10 text-center text-slate-600"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></div>;
 
-  const additionalCategorySlots = [...form.additional_category_ids, '', ''].slice(0, 2);
+  const additionalCategoryLimit = Math.max(0, categoryAssignmentLimit - (form.category_id ? 1 : 0));
+  const additionalCategorySlots = [...form.additional_category_ids, ...Array(additionalCategoryLimit).fill('')].slice(0, additionalCategoryLimit);
   const categoryEditor = <div className="mt-4 grid w-full max-w-4xl gap-3 text-left sm:grid-cols-3"><div id="listing-field-primary-language"><PrimaryLanguageSelect value={form.primary_language} onChange={(value) => update('primary_language', value)} className="text-white" /></div><div id="listing-field-category"><CategoryAutocomplete valueId={form.category_id} selectedCategory={category} onSelect={selectCategory} onSuggest={(term) => { setSuggestingCategory(true); update('category_suggestion', term); }} suggesting={suggestingCategory} suggestionValue={form.category_suggestion} onSuggestionChange={(value) => update('category_suggestion', value)} onCancelSuggestion={() => { setSuggestingCategory(false); update('category_suggestion', ''); }} inputClassName="w-full rounded-lg border border-white/25 bg-slate-950/45 px-3 py-2 text-sm text-white placeholder:text-white/60 outline-none focus:border-blue-300" />{additionalCategorySlots.map((id, index) => <CategoryAutocomplete key={`category-slot-${index}`} valueId={id} selectedCategory={categories.find((item) => item.id === Number(id))} onSelect={(item) => selectAdditional(index, item)} allowSuggest={false} inputClassName="w-full rounded-lg border border-white/25 bg-slate-950/45 px-3 py-2 text-sm text-white placeholder:text-white/60 outline-none focus:border-blue-300" />)}</div></div>;
   const mediaControls = <div className="absolute left-1/2 top-full mt-2 flex -translate-x-1/2 gap-2 whitespace-nowrap"><label className="cursor-pointer rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-bold text-white"><span>{form.logo_url ? screenCopy.changeLogo : screenCopy.uploadLogo}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => uploadLogo(event.target.files?.[0])} className="sr-only" /></label>{form.logo_url && <button type="button" onClick={removeLogo} className="rounded-full bg-slate-950/75 px-3 py-1.5 text-xs font-bold text-white">{screenCopy.remove}</button>}</div>;
   const backgroundControls = <div className="absolute right-0 top-0 z-10 flex gap-2"><label className="cursor-pointer rounded-full border border-white/25 bg-slate-950/70 px-4 py-2 text-xs font-bold text-white backdrop-blur-sm"><span>{screenCopy.changeBackground}</span><input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => uploadBackground(event.target.files?.[0])} className="sr-only" /></label>{form.background_image && <button type="button" onClick={removeBackground} className="rounded-full border border-white/25 bg-slate-950/70 px-3 py-2 text-xs font-bold text-white">{screenCopy.remove}</button>}</div>;

@@ -7,9 +7,9 @@ from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django import forms
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import Count, Exists, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, Trim
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
 from urllib.parse import urlsplit
 from django.utils import timezone
 from .models import Country, City, Town, Category, CategoryAlias, Business, BusinessClaimRequest, CategorySuggestion, CategoryImportBatch, CategoryImportCandidate, CategoryImportAlias, CategoryImportAudit
@@ -53,7 +53,18 @@ class CategoryAdmin(CategoryImportExportMixin, admin.ModelAdmin):
     actions = ("export_selected",)
     list_display = ("name", "slug", "visibility_mode", "recommended_template_family", "is_public")
     list_filter = ("visibility_mode", "is_public")
-    search_fields = ("name", "slug")
+    search_fields = ("name", "slug", "aliases__term")
+
+    def get_search_results(self, request, queryset, search_term):
+        queryset, use_distinct = super().get_search_results(request, queryset, search_term)
+        term = (search_term or "").strip()
+        if term:
+            multilingual = Q()
+            for language in ("en", "pt", "nl", "fr", "de", "es", "it", "pl"):
+                multilingual |= Q(**{f"localized_names__{language}__icontains": term})
+            queryset = queryset | self.model.objects.filter(multilingual)
+            use_distinct = True
+        return queryset, use_distinct
 
     def import_export_view(self, request):
         # Canonical categories must enter through private proposals and explicit
@@ -149,17 +160,108 @@ class CategoryImportBatchAdmin(admin.ModelAdmin):
         return render(request, "admin/listings/category_import_upload.html", context)
 
 
+class CategoryImportScopeFilter(admin.SimpleListFilter):
+    title = "review scope"
+    parameter_name = "review_scope"
+
+    def lookups(self, request, model_admin):
+        return (("restricted", "Restricted review"), ("unresolved", "Unresolved parent"))
+
+    def queryset(self, request, queryset):
+        if self.value() == "restricted":
+            return queryset.filter(Q(restricted_review_required=True) | ~Q(proposed_visibility="normal"))
+        if self.value() == "unresolved":
+            return queryset.filter(status="pending", parent_name__gt="", parent_category__isnull=True, parent_candidate__isnull=True, parent_slug="")
+        return queryset
+
+
 @admin.register(CategoryImportCandidate)
 class CategoryImportCandidateAdmin(admin.ModelAdmin):
-    list_display = ("proposed_name", "proposed_slug", "batch", "status", "restricted_review_required", "existing_category", "imported_category")
-    list_filter = ("status", "restricted_review_required", "proposed_visibility", "batch__source_name")
-    search_fields = ("proposed_name", "proposed_slug", "candidate_key", "batch__source_name")
-    actions = ("dry_run_selected", "approve_selected", "reject_selected")
-    readonly_fields = ("batch", "candidate_key", "status", "imported_category", "reviewed_by", "reviewed_at", "created_at", "classification_references")
-    fields = ("batch", "candidate_key", "proposed_name", "proposed_slug", "description", "parent_category", "parent_name", "parent_slug", "parent_candidate", "existing_category", "localized_names", "localized_slugs", "classification_references", "proposed_visibility", "restricted_review_required", "restricted_review_approved", "status", "imported_category", "review_notes", "reviewed_by", "reviewed_at", "created_at")
+    change_list_template = "admin/listings/category_import_batch_change_list.html"
+    list_display = ("proposed_name", "industry_section_code", "industry_section", "suggested_parent_category", "parent_category", "status", "restricted_review_required", "imported_category")
+    list_filter = (
+        "status", "industry_section_code", "restricted_review_required", "proposed_visibility",
+        ("parent_category", admin.RelatedOnlyFieldListFilter),
+        ("suggested_parent_category", admin.RelatedOnlyFieldListFilter),
+        "batch__source_name", CategoryImportScopeFilter,
+    )
+    search_fields = ("proposed_name", "proposed_slug", "candidate_key", "industry_section", "parent_name", "batch__source_name", "alias_proposals__term")
+    actions = ("apply_parent_suggestions", "dry_run_selected", "approve_selected", "reject_selected")
+    readonly_fields = ("batch", "candidate_key", "status", "imported_category", "reviewed_by", "reviewed_at", "created_at", "classification_references", "industry_section_code", "industry_section", "suggested_parent_category", "validation_warnings")
+    fields = (
+        "batch", "candidate_key", "proposed_name", "proposed_slug", "description",
+        "industry_section_code", "industry_section", "suggested_parent_category", "parent_category",
+        "parent_name", "parent_slug", "parent_candidate", "existing_category", "localized_names",
+        "localized_slugs", "classification_references", "proposed_visibility",
+        "restricted_review_required", "restricted_review_approved", "validation_warnings", "status",
+        "imported_category", "review_notes", "reviewed_by", "reviewed_at", "created_at",
+    )
+    autocomplete_fields = ("parent_category", "parent_candidate", "existing_category")
+    list_select_related = ("batch", "suggested_parent_category", "parent_category", "parent_candidate", "existing_category", "imported_category")
+    list_per_page = 50
+    show_full_result_count = False
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = extra_context or {}
+        from django.urls import reverse
+        extra_context["category_import_upload_url"] = reverse("admin:listings_categoryimportbatch_upload")
+        extra_context["queue_counts"] = CategoryImportCandidate.objects.aggregate(
+            pending=Count("pk", filter=Q(status="pending")),
+            approved=Count("pk", filter=Q(status__in=("approved", "imported"))),
+            rejected=Count("pk", filter=Q(status="rejected")),
+            restricted=Count("pk", filter=Q(restricted_review_required=True) | ~Q(proposed_visibility="normal")),
+            unresolved=Count("pk", filter=Q(status="pending", parent_name__gt="", parent_category__isnull=True, parent_candidate__isnull=True, parent_slug="")),
+        )
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def get_search_results(self, request, queryset, search_term):
+        queryset, use_distinct = super().get_search_results(request, queryset, search_term)
+        term = (search_term or "").strip()
+        if term:
+            multilingual = Q()
+            for language in ("en", "pt", "nl", "fr", "de", "es", "it", "pl"):
+                multilingual |= Q(**{f"localized_names__{language}__icontains": term})
+            queryset = queryset | self.model.objects.filter(multilingual)
+            use_distinct = True
+        return queryset, use_distinct
+
+    @admin.display(description="Validation warnings")
+    def validation_warnings(self, obj):
+        if not obj:
+            return "Save the proposal to see collision and mapping warnings."
+        from .category_import_engine import validate_records
+        preview = validate_records([{
+            "candidate_key": obj.candidate_key, "proposed_name": obj.proposed_name,
+            "proposed_slug": obj.proposed_slug, "description": obj.description,
+            "localized_names": obj.localized_names, "localized_slugs": obj.localized_slugs,
+            "classification_references": obj.classification_references,
+            "proposed_visibility": obj.proposed_visibility,
+            "restricted_review_required": obj.restricted_review_required,
+        }], metadata={"attribution": obj.batch.attribution})
+        warnings = list(preview["warnings"])
+        if obj.parent_name and not (obj.parent_category_id or obj.parent_candidate_id or obj.parent_slug):
+            suggestion = f" Suggested parent: {obj.suggested_parent_category.name}." if obj.suggested_parent_category_id else " No parent suggestion is available."
+            warnings.append("Parent source label needs an explicit canonical mapping." + suggestion)
+        if preview["errors"]:
+            warnings.extend(preview["errors"])
+        if not warnings:
+            return "No current collision or validation warnings."
+        return format_html("<ul>{}</ul>", format_html_join("", "<li>{}</li>", ((warning,) for warning in warnings)))
 
     def has_delete_permission(self, request, obj=None):
         return False
+
+    @admin.action(description="Apply suggested parents to selected proposals", permissions=["change"])
+    def apply_parent_suggestions(self, request, queryset):
+        pending = queryset.select_for_update().filter(status="pending", parent_category__isnull=True, suggested_parent_category__isnull=False)
+        applied = 0
+        with transaction.atomic():
+            for candidate in pending:
+                candidate.parent_category = candidate.suggested_parent_category
+                candidate.save(update_fields=("parent_category",))
+                CategoryImportAudit.objects.create(batch=candidate.batch, actor=request.user, action="parent_suggestion_applied", details={"candidate_id": candidate.pk, "parent_category_id": candidate.parent_category_id})
+                applied += 1
+        self.message_user(request, f"Applied {applied} suggested parent mapping(s). Candidates remain pending and unpublished.", level=messages.SUCCESS)
 
     @admin.action(description="Approve selected proposals", permissions=["change"])
     def approve_selected(self, request, queryset):
@@ -364,11 +466,31 @@ class ClaimStateFilter(admin.SimpleListFilter):
         return queryset
 
 
+class BusinessAdminForm(forms.ModelForm):
+    class Meta:
+        model = Business
+        fields = "__all__"
+
+    def clean(self):
+        cleaned = super().clean()
+        additional = cleaned.get("additional_categories")
+        if additional is not None:
+            from .category_assignments import max_additional_categories
+            primary = cleaned.get("category")
+            limit = max_additional_categories(has_primary=primary is not None)
+            if additional.count() > limit:
+                self.add_error("additional_categories", f"Select no more than {limit} additional categories.")
+            elif primary and additional.filter(pk=primary.pk).exists():
+                self.add_error("additional_categories", "The primary category cannot also be additional.")
+        return cleaned
+
+
 @admin.register(Business)
 class BusinessAdmin(BusinessImportExportMixin, admin.ModelAdmin):
+    form = BusinessAdminForm
     change_list_template = "admin/listings/import_export_change_list.html"
     actions = ("export_selected",)
-    filter_horizontal = ("additional_categories",)
+    autocomplete_fields = ("category", "additional_categories")
     list_display = (
         "name",
         "tier",

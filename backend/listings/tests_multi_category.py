@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from listings.api.dashboard import _website_content_from_draft
@@ -111,8 +111,11 @@ class MultiCategoryTests(TestCase):
         self.assertEqual(response.data["additional_category_ids"], [])
 
     def test_additional_category_validation_is_server_side(self):
+        additional = [self.pastry.id, self.coffee.id, self.bakery.id]
+        for index in range(3):
+            additional.append(Category.objects.create(name=f"Extra category {index}", slug=f"extra-category-{index}").id)
         for value, message in (
-            ([self.pastry.id, self.coffee.id, self.bakery.id], "Select no more than two"),
+            (additional, "Select no more than 5"),
             ([self.pastry.id, self.pastry.id], "same additional category"),
             ([self.primary.id], "primary category"),
         ):
@@ -122,6 +125,17 @@ class MultiCategoryTests(TestCase):
             )
             self.assertEqual(response.status_code, 400)
             self.assertIn(message.lower(), str(response.data).lower())
+
+    def test_configured_default_allows_six_categories_including_primary(self):
+        from listings.category_assignments import max_additional_categories
+        self.assertEqual(max_additional_categories(has_primary=True), 5)
+        self.assertEqual(max_additional_categories(has_primary=False), 6)
+
+    def test_category_assignment_policy_api_reports_configured_limit(self):
+        with override_settings(CATEGORY_ASSIGNMENT_LIMIT=4):
+            response = self.client.get("/api/listings/category-assignment-policy/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["max_categories"], 4)
 
     def test_secondary_category_search_returns_business_once(self):
         self.business.additional_categories.add(self.pastry)

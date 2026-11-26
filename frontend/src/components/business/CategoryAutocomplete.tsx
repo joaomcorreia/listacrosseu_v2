@@ -6,6 +6,23 @@ import { PUBLIC_API_BASE_URL } from '@/lib/env.public';
 import { getClaimedListingUiCopy, useTranslations } from '@/i18n/translations';
 
 export type CategoryOption = { id: number; name: string; default_name?: string; localized_name?: string; slug?: string };
+const DEFAULT_CATEGORY_ASSIGNMENT_LIMIT = 6;
+
+export function useCategoryAssignmentLimit() {
+  const [limit, setLimit] = useState(DEFAULT_CATEGORY_ASSIGNMENT_LIMIT);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`${PUBLIC_API_BASE_URL}/api/listings/category-assignment-policy/`, { cache: 'no-store', signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data: unknown) => {
+        const value = data && typeof data === 'object' ? Number((data as { max_categories?: unknown }).max_categories) : NaN;
+        if (Number.isInteger(value) && value >= 1) setLimit(value);
+      })
+      .catch((error: unknown) => { if ((error as { name?: string })?.name !== 'AbortError') return; });
+    return () => controller.abort();
+  }, []);
+  return limit;
+}
 
 type Props = {
   valueId?: number | string | null;
@@ -122,20 +139,22 @@ export default function CategoryAutocomplete({ valueId, selectedCategory, onSele
 
 export function CategorySelectionFields({ options, primaryId, additionalIds, onPrimarySelect, onAdditionalChange, onSuggest, className = '', inputClassName = '' }: { options: CategoryOption[]; primaryId?: number | string | null; additionalIds: Array<number | string>; onPrimarySelect: (category: CategoryOption | null) => void; onAdditionalChange: (ids: Array<number | string>) => void; onSuggest?: (term: string) => void; className?: string; inputClassName?: string }) {
   const copy = getClaimedListingUiCopy(String(useParams()?.lang || 'en'));
+  const maxAdditionalCategories = Math.max(0, useCategoryAssignmentLimit() - (primaryId ? 1 : 0));
   const selected = (id: number | string | null | undefined) => options.find((item) => item.id === Number(id)) || null;
   const add = (category: CategoryOption | null, index: number) => {
     if (!category || Number(category.id) === Number(primaryId) || additionalIds.some((id, itemIndex) => itemIndex !== index && Number(id) === Number(category.id))) return;
     const next = [...additionalIds]; next[index] = category.id; onAdditionalChange(next);
   };
-  return <div className={className}><p className="mb-1 text-xs font-bold uppercase tracking-wide opacity-75">{copy.category}</p><CategoryAutocomplete valueId={primaryId} selectedCategory={selected(primaryId)} onSelect={onPrimarySelect} onSuggest={onSuggest} inputClassName={inputClassName} /><p className="mt-3 text-xs font-bold uppercase tracking-wide opacity-75">{copy.category} <span className="font-normal normal-case">{copy.optional}</span></p>{additionalIds.map((id, index) => <div key={`${id}-${index}`} className="mt-2 flex items-start gap-2"><div className="min-w-0 flex-1"><CategoryAutocomplete valueId={id} selectedCategory={selected(id)} onSelect={(category) => add(category, index)} allowSuggest={false} inputClassName={inputClassName} /></div><button type="button" onClick={() => onAdditionalChange(additionalIds.filter((_, itemIndex) => itemIndex !== index))} className="rounded px-2 py-2 text-xs font-bold opacity-80 hover:bg-white/10" aria-label={copy.removeCategory}>{copy.removeCategory}</button></div>)}{additionalIds.length < 2 && <button type="button" onClick={() => onAdditionalChange([...additionalIds, ''])} className="mt-2 text-xs font-bold underline">+ {copy.addCategory}</button>}</div>;
+  return <div className={className}><p className="mb-1 text-xs font-bold uppercase tracking-wide opacity-75">{copy.category}</p><CategoryAutocomplete valueId={primaryId} selectedCategory={selected(primaryId)} onSelect={onPrimarySelect} onSuggest={onSuggest} inputClassName={inputClassName} /><p className="mt-3 text-xs font-bold uppercase tracking-wide opacity-75">{copy.category} <span className="font-normal normal-case">{copy.optional}</span></p>{additionalIds.map((id, index) => <div key={`${id}-${index}`} className="mt-2 flex items-start gap-2"><div className="min-w-0 flex-1"><CategoryAutocomplete valueId={id} selectedCategory={selected(id)} onSelect={(category) => add(category, index)} allowSuggest={false} inputClassName={inputClassName} /></div><button type="button" onClick={() => onAdditionalChange(additionalIds.filter((_, itemIndex) => itemIndex !== index))} className="rounded px-2 py-2 text-xs font-bold opacity-80 hover:bg-white/10" aria-label={copy.removeCategory}>{copy.removeCategory}</button></div>)}{additionalIds.length < maxAdditionalCategories && <button type="button" onClick={() => onAdditionalChange([...additionalIds, ''])} className="mt-2 text-xs font-bold underline">+ {copy.addCategory}</button>}</div>;
 }
 
 export function AdditionalCategoryFields({ options, primaryId, additionalIds, onChange, className = '' }: { options: CategoryOption[]; primaryId?: number | string | null; additionalIds: Array<number | string>; onChange: (ids: Array<number | string>) => void; className?: string }) {
   const copy = getClaimedListingUiCopy(String(useParams()?.lang || 'en'));
+  const maxAdditionalCategories = Math.max(0, useCategoryAssignmentLimit() - (primaryId ? 1 : 0));
   const selected = (id: number | string) => options.find((item) => item.id === Number(id)) || null;
   const update = (category: CategoryOption | null, index: number) => {
     if (!category || Number(category.id) === Number(primaryId) || additionalIds.some((id, itemIndex) => itemIndex !== index && Number(id) === Number(category.id))) return;
     const next = [...additionalIds]; next[index] = category.id; onChange(next);
   };
-  return <div className={className}><p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-600">{copy.category} <span className="font-normal normal-case">{copy.optional}</span></p>{additionalIds.map((id, index) => <div key={`${id}-${index}`} className="mt-2 flex items-start gap-2"><div className="min-w-0 flex-1"><CategoryAutocomplete valueId={id} selectedCategory={selected(id)} onSelect={(category) => update(category, index)} allowSuggest={false} /></div><button type="button" onClick={() => onChange(additionalIds.filter((_, itemIndex) => itemIndex !== index))} className="rounded px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100" aria-label={copy.removeCategory}>{copy.removeCategory}</button></div>)}{additionalIds.length < 2 && <button type="button" onClick={() => onChange([...additionalIds, ''])} className="mt-2 text-xs font-bold text-blue-700 underline">+ {copy.addCategory}</button>}</div>;
+  return <div className={className}><p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-600">{copy.category} <span className="font-normal normal-case">{copy.optional}</span></p>{additionalIds.map((id, index) => <div key={`${id}-${index}`} className="mt-2 flex items-start gap-2"><div className="min-w-0 flex-1"><CategoryAutocomplete valueId={id} selectedCategory={selected(id)} onSelect={(category) => update(category, index)} allowSuggest={false} /></div><button type="button" onClick={() => onChange(additionalIds.filter((_, itemIndex) => itemIndex !== index))} className="rounded px-2 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100" aria-label={copy.removeCategory}>{copy.removeCategory}</button></div>)}{additionalIds.length < maxAdditionalCategories && <button type="button" onClick={() => onChange([...additionalIds, ''])} className="mt-2 text-xs font-bold text-blue-700 underline">+ {copy.addCategory}</button>}</div>;
 }

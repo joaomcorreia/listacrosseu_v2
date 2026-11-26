@@ -16,6 +16,7 @@ from .views import (
     HomepageClaimedBusinessesView,
     LatestPublishedMicrositesView,
     CategoryList,
+    CategoryAssignmentPolicyView,
     CityList,
     CountryList,
     CountryStatsListView,
@@ -155,6 +156,7 @@ urlpatterns = [
     path("all-cities/", CityList.as_view(), name="city-list"),
     path("all-towns/", TownList.as_view(), name="town-list"),
     path("all-categories/", CategoryList.as_view(), name="category-list"),
+    path("category-assignment-policy/", CategoryAssignmentPolicyView.as_view(), name="category-assignment-policy"),
     path("claims", create_claim, name="create-claim"),
     path("verify", verify_claim, name="verify-claim"),
 ]

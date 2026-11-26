@@ -18,6 +18,24 @@ from .models import (
 
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
 VISIBILITIES = {key for key, _label in Category.VISIBILITY_MODE_CHOICES}
+SECTION_PARENT_SUGGESTIONS = {
+    "A": "Agriculture",
+    "C": "Manufacturing & Industrial",
+    "D": "Renewable Energy",
+    "E": "Environmental Services",
+    "F": "Construction",
+    "G": "Shopping & Retail",
+    "H": "Transportation",
+    "I": "Food & Beverage",
+    "J": "Information Technology",
+    "L": "Real Estate Agencies",
+    "M": "Professional Services",
+    "N": "Business Services",
+    "P": "Education & Training",
+    "Q": "Health & Medical",
+    "R": "Arts & Entertainment",
+    "S": "Personal Services",
+}
 
 
 def decode_import(upload):
@@ -81,6 +99,8 @@ def normalize_record(row):
     return {
         "candidate_key": key, "proposed_name": name, "proposed_slug": slug,
         "description": str(row.get("description") or "").strip(),
+        "industry_section_code": str(row.get("industry_section_code", "") or "").strip()[:20],
+        "industry_section": str(row.get("industry_section", "") or "").strip()[:150],
         "parent_name": str(row.get("parent_name", row.get("parent_source_name", "")) or "").strip(),
         "parent_slug": slugify(str(row.get("parent_slug") or "")),
         "parent_candidate_key": str(row.get("parent_candidate_key") or "").strip(),
@@ -176,7 +196,7 @@ def _references(row):
         if str(ref.get("reference_status", "resolved")).casefold() in {"unresolved", "quarantined", "pending"}:
             raise ValueError("Unresolved or quarantined external references cannot be staged for import.")
         item = {key: str(value or "").strip() for key, value in ref.items()}
-        if len(item["scheme"]) > 50 or len(item["code"]) > 20 or len(item.get("version", "")) > 80 or len(item.get("label", "")) > 500 or len(item.get("source_url", "")) > 500:
+        if len(item["scheme"]) > 50 or len(item["code"]) > 255 or len(item.get("version", "")) > 80 or len(item.get("label", "")) > 500 or len(item.get("source_url", "")) > 500:
             raise ValueError("External reference fields exceed their supported lengths.")
         if item.get("source_url"):
             try:
@@ -290,10 +310,15 @@ def stage_import(*, actor, raw, metadata, rows, alias_rows):
     if not created:
         return batch, False
     candidates = {}
+    parent_suggestion_names = set(SECTION_PARENT_SUGGESTIONS.values())
+    parent_suggestions = {category.name: category for category in Category.objects.filter(name__in=parent_suggestion_names).order_by("id")}
     for row in preview["rows"]:
+        suggested_parent = parent_suggestions.get(SECTION_PARENT_SUGGESTIONS.get(row["industry_section_code"], ""))
         candidate = CategoryImportCandidate.objects.create(
             batch=batch, candidate_key=row["candidate_key"], proposed_name=row["proposed_name"],
-            proposed_slug=row["proposed_slug"], description=row["description"], parent_name=row["parent_name"],
+            proposed_slug=row["proposed_slug"], description=row["description"],
+            industry_section_code=row["industry_section_code"], industry_section=row["industry_section"],
+            parent_name=row["parent_name"], suggested_parent_category=suggested_parent,
             parent_slug=row["parent_slug"], localized_names=row["localized_names"], localized_slugs=row["localized_slugs"],
             classification_references=row["classification_references"], proposed_visibility=row["proposed_visibility"],
             restricted_review_required=row["restricted_review_required"],
@@ -354,10 +379,10 @@ def _resolve_parent(candidate):
             return parent
         raise ValidationError(f"Parent slug '{candidate.parent_slug}' was not found. Select a parent category before approval.")
     if candidate.parent_name:
-        parent = Category.objects.filter(name__iexact=candidate.parent_name).first()
-        if parent:
-            return parent
-        raise ValidationError(f"Parent '{candidate.parent_name}' was not found. Select or edit a parent category before approval.")
+        # Source hierarchy is advisory. Staff may approve a valid category
+        # without manually building a parent tree; an explicit selected parent
+        # remains honored above.
+        return None
     return None
 
 

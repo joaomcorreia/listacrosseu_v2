@@ -309,7 +309,7 @@ class CategoryClassificationReference(models.Model):
 
     category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name="classification_references")
     scheme = models.CharField(max_length=50, default="nace_rev_2_1")
-    code = models.CharField(max_length=20)
+    code = models.CharField(max_length=255)
     label = models.CharField(max_length=500, blank=True)
     level = models.CharField(max_length=20, blank=True)
     source_url = models.URLField(max_length=500, blank=True)
@@ -358,10 +358,13 @@ class CategoryImportCandidate(models.Model):
     proposed_name = models.CharField(max_length=200)
     proposed_slug = models.SlugField(max_length=200, blank=True, default="")
     description = models.TextField(blank=True, default="")
+    industry_section_code = models.CharField(max_length=20, blank=True, default="", db_index=True)
+    industry_section = models.CharField(max_length=150, blank=True, default="")
     parent_name = models.CharField(max_length=200, blank=True, default="")
     parent_slug = models.SlugField(max_length=200, blank=True, default="")
     parent_candidate = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="child_candidates")
     parent_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT, related_name="child_import_candidates")
+    suggested_parent_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT, related_name="suggested_child_import_candidates")
     existing_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT, related_name="import_candidates")
     localized_names = models.JSONField(default=dict, blank=True)
     localized_slugs = models.JSONField(default=dict, blank=True)
@@ -613,8 +616,10 @@ class Business(models.Model):
         super().clean()
         if self.pk:
             selected = list(self.additional_categories.all())
-            if len(selected) > 2:
-                raise ValidationError({"additional_categories": "Select no more than two additional categories."})
+            from .category_assignments import max_additional_categories
+            limit = max_additional_categories(has_primary=self.category_id is not None)
+            if len(selected) > limit:
+                raise ValidationError({"additional_categories": f"Select no more than {limit} additional categories."})
             if self.category_id and any(item.pk == self.category_id for item in selected):
                 raise ValidationError({"additional_categories": "The primary category cannot also be additional."})
 
