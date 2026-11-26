@@ -22,7 +22,12 @@ from listings.models import Business, BusinessTranslation
 from listings.microsite_rich_text import sanitize_about_rich
 from .generated_engine_registry import normalize_language
 from .generated_engine_translation import text_fields
-from .ai_suggestions import generate_website_translation
+from .ai_suggestions import (
+    generate_website_translation,
+    sanitize_provider_error_message,
+    sanitize_provider_error_code,
+    sanitize_provider_request_id,
+)
 from .source_language import resolve_source_language, detect_source_language, source_language_conflict
 from .microsite_translation_locales import TRANSLATION_LOCALES, translation_target
 
@@ -886,6 +891,7 @@ def process_one(business_id=None, *, v1_only=False):
         job.save(update_fields=['state', 'status', 'updated_at'])
         expected = deepcopy(row)
     error, translated, detected, budget_failed = '', {}, None, False
+    provider_error_code, provider_error_message, provider_request_id = '', '', ''
     from .translation_provider_budget import rollout_budget, platform_budget, BudgetError
     marker = expected.get('rollout')
     try:
@@ -914,10 +920,14 @@ def process_one(business_id=None, *, v1_only=False):
             error = 'ProviderNetworkError'
         else:
             error = type(exc).__name__
-        diagnostic = getattr(exc, 'diagnostic_code', '')
-        logger.warning('business_translation_provider_failure business_id=%s channel=%s language=%s units=%s error=%s diagnostic=%s retryable=%s',
+        diagnostic = sanitize_provider_error_code(getattr(exc, 'diagnostic_code', ''), '')
+        provider_error_code = sanitize_provider_error_code(getattr(exc, 'provider_error_code', ''), '')
+        provider_error_message = sanitize_provider_error_message(getattr(exc, 'diagnostic_message', ''))
+        provider_request_id = sanitize_provider_request_id(getattr(exc, 'provider_request_id', ''))
+        logger.warning('business_translation_provider_failure business_id=%s channel=%s language=%s units=%s error=%s provider_code=%s diagnostic=%s request_id=%s provider_message=%s retryable=%s',
                        business_id or candidate['business_id'], channel, language,
-                       ','.join(sorted({json.loads(key)[0] for key in fields})), error, diagnostic,
+                       ','.join(sorted({json.loads(key)[0] for key in fields})), error,
+                       provider_error_code, diagnostic, provider_request_id, provider_error_message,
                        error in ('ProviderHTTP429', 'ProviderNetworkError', 'TimeoutError', 'URLError'))
     with transaction.atomic():
         business = Business.objects.select_for_update().get(pk=candidate['business_id'])
@@ -996,9 +1006,10 @@ def process_one(business_id=None, *, v1_only=False):
             # A later attempt requires a new owner action; the worker never
             # retries a failed batch on a subsequent polling tick.
             _fail_language(row, language, failure)
-            logger.warning('business_translation_batch_incomplete business_id=%s channel=%s language=%s units=%s error=%s attempt=%s retryable=%s',
+            logger.warning('business_translation_batch_incomplete business_id=%s channel=%s language=%s units=%s error=%s provider_code=%s request_id=%s provider_message=%s attempt=%s retryable=%s',
                            business.pk, channel, language,
                            ','.join(sorted({json.loads(key)[0] for key in fields})), failure,
+                           provider_error_code, provider_request_id, provider_error_message,
                            row['attempts_by_language'][language],
                            failure in ('ProviderHTTP429', 'ProviderNetworkError', 'TimeoutError', 'URLError'))
         refresh_operation = row.get('refresh_operation_key')

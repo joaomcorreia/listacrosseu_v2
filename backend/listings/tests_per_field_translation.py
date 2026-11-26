@@ -333,6 +333,23 @@ class PerFieldTranslationGenerationTests(TestCase):
         self.assertEqual(completed["value"], "In heel België.")
         self.assertEqual(completed_fields[missing_key]["status"], "generated")
 
+    def test_provider_http_error_log_includes_sanitized_message_code_and_request_id(self):
+        key = '["business","type"]'
+        queued = self._post("generate_missing", self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        provider_error = HTTPError("https://provider.invalid", 400, "Bad Request", {}, None)
+        provider_error.provider_error_code = "invalid_json_schema"
+        provider_error.diagnostic_code = "invalid_json_schema"
+        provider_error.diagnostic_message = "Invalid response schema; bearer sk-secret-token-123456 is redacted"
+        provider_error.provider_request_id = "req_mocked_400"
+        with self.assertLogs("listings.services.business_translation", level="WARNING") as captured:
+            self._run_worker(lambda _payload: (_ for _ in ()).throw(provider_error))
+        log = "\n".join(captured.output)
+        self.assertIn("provider_code=invalid_json_schema", log)
+        self.assertIn("request_id=req_mocked_400", log)
+        self.assertIn("Invalid response schema", log)
+        self.assertNotIn("sk-secret-token-123456", log)
+
     def test_uncertain_provider_failure_refunds_refresh_and_keeps_operation_idempotent(self):
         key = '["business","type"]'
         operation = uuid4()

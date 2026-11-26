@@ -15,6 +15,59 @@ from .generated_engine_registry import LANGUAGES
 SUPPORTED_LANGUAGES = LANGUAGES
 logger = logging.getLogger(__name__)
 
+_PROVIDER_ERROR_CODE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+_PROVIDER_REQUEST_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+
+
+def sanitize_provider_error_message(value):
+    """Return a short provider message with credentials and control text removed."""
+    text = str(value or "")[:2000]
+    text = re.sub(r"[\x00-\x1f\x7f]+", " ", text)
+    text = re.sub(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]+=*", "Bearer [redacted]", text)
+    text = re.sub(r"\b(?:sk|rk)-[A-Za-z0-9_-]{8,}\b", "[redacted]", text)
+    text = re.sub(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b", "[redacted email]", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:500]
+
+
+def sanitize_provider_error_code(value, fallback="ProviderHTTPError"):
+    text = str(value or "").strip()
+    return text[:80] if _PROVIDER_ERROR_CODE.fullmatch(text) else fallback
+
+
+def sanitize_provider_request_id(value):
+    text = str(value or "").strip()
+    return text[:128] if _PROVIDER_REQUEST_ID.fullmatch(text) else ""
+
+
+def provider_http_error_details(exc):
+    """Read only bounded JSON error fields and the safe request-ID header."""
+    headers = getattr(exc, "headers", None)
+    request_id = ""
+    if headers is not None:
+        request_id = sanitize_provider_request_id(
+            headers.get("x-request-id") or headers.get("request-id") or ""
+        )
+    try:
+        raw = exc.read(65537)
+    except Exception:
+        raw = b""
+    if len(raw) > 65536:
+        raw = b""
+    try:
+        payload = json.loads(raw.decode("utf-8")) if raw else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        payload = {}
+    provider_error = payload.get("error") if isinstance(payload, dict) else None
+    if not isinstance(provider_error, dict):
+        provider_error = {}
+    fallback = f"ProviderHTTP{getattr(exc, 'code', '') or 'Error'}"
+    code = sanitize_provider_error_code(provider_error.get("code"), fallback)
+    message = sanitize_provider_error_message(provider_error.get("message"))
+    if not message:
+        message = f"Provider rejected the request with HTTP {getattr(exc, 'code', 'error')}."
+    return {"code": code, "message": message, "request_id": request_id}
+
 
 class ProviderTransportError(urllib.error.URLError):
     """Transport failure with a bounded, non-sensitive diagnostic category."""
@@ -259,6 +312,14 @@ def _request_completion(api_key, api_url, payload):
         error = RuntimeError("The AI suggestion response was invalid.")
         raise error from exc
     except urllib.error.HTTPError as exc:
+        details = provider_http_error_details(exc)
+        request_id = details["request_id"]
+        if request_id:
+            record_request_id(reservation, request_id)
+        exc.provider_error_code = details["code"]
+        exc.diagnostic_code = details["code"]
+        exc.diagnostic_message = details["message"]
+        exc.provider_request_id = request_id
         error = exc
         raise
     except (urllib.error.URLError, TimeoutError, socket.timeout, ssl.SSLError, OSError) as exc:

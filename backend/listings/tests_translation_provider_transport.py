@@ -1,12 +1,18 @@
 import json
+from io import BytesIO
 import socket
 import ssl
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase
 
-from listings.services.ai_suggestions import ProviderTransportError, _request_completion, _transport_diagnostic
+from listings.services.ai_suggestions import (
+    ProviderTransportError,
+    _request_completion,
+    _transport_diagnostic,
+    sanitize_provider_error_message,
+)
 
 
 class TranslationProviderTransportTests(SimpleTestCase):
@@ -75,3 +81,48 @@ class TranslationProviderTransportTests(SimpleTestCase):
         self.assertEqual(_transport_diagnostic(ssl.SSLError("certificate detail")), "TLSHandshakeFailure")
         self.assertEqual(_transport_diagnostic(URLError(ProxyError("proxy credential detail"))), "ProxyFailure")
         self.assertEqual(_transport_diagnostic(ConnectionResetError("peer detail")), "ConnectionInterrupted")
+
+    @patch("listings.services.translation_provider_budget.finish_request")
+    @patch("listings.services.translation_provider_budget.record_request_id")
+    @patch("listings.services.translation_provider_budget.reserve_request", return_value="reservation")
+    @patch("listings.services.ai_suggestions.urllib.request.urlopen")
+    def test_http_400_captures_sanitized_provider_details_and_request_id(
+        self, urlopen, reserve, record_id, finish
+    ):
+        body = {
+            "error": {
+                "message": "Invalid schema for response_format; bearer sk-test-secret-123456 and owner@example.test",
+                "type": "invalid_request_error",
+                "param": "response_format",
+                "code": "invalid_json_schema",
+            }
+        }
+        urlopen.side_effect = HTTPError(
+            "https://api.openai.com/v1/chat/completions",
+            400,
+            "Bad Request",
+            {"x-request-id": "req_test-400_01"},
+            BytesIO(json.dumps(body).encode("utf-8")),
+        )
+
+        with self.assertRaises(HTTPError) as raised:
+            _request_completion("synthetic-test-key", "https://api.openai.com/v1/chat/completions", {
+                "model": "gpt-4o-mini", "response_format": {"type": "json_schema"}, "messages": []
+            })
+
+        exc = raised.exception
+        self.assertEqual(exc.provider_error_code, "invalid_json_schema")
+        self.assertEqual(exc.diagnostic_code, "invalid_json_schema")
+        self.assertEqual(exc.diagnostic_message,
+                         "Invalid schema for response_format; Bearer [redacted] and [redacted email]")
+        self.assertEqual(exc.provider_request_id, "req_test-400_01")
+        record_id.assert_called_once_with("reservation", "req_test-400_01")
+        finish.assert_called_once_with("reservation", error=exc, request_id="req_test-400_01")
+        reserve.assert_called_once()
+
+    def test_provider_error_message_sanitizer_bounds_and_redacts_secrets(self):
+        message = sanitize_provider_error_message("Token sk-test-secret-123456; bearer abcdefghijk; owner@example.test\n" + "x" * 900)
+        self.assertNotIn("sk-test-secret-123456", message)
+        self.assertNotIn("abcdefghijk", message)
+        self.assertNotIn("owner@example.test", message)
+        self.assertLessEqual(len(message), 500)
