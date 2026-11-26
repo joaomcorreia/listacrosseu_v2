@@ -128,8 +128,8 @@ class StructuredTranslationResponseTests(SimpleTestCase):
     def test_batch_uses_strict_stable_key_schema_and_exact_response_validation(self, request_mock, _):
         fields = {'["about","body"]': "Description", '["business","type"]': "Repairs"}
         request_mock.return_value = ({}, json.dumps({"translations": {
-            '["about","body"]': "Omschrijving",
-            '["business","type"]': "Herstellingen",
+            'field_0001': "Omschrijving",
+            'field_0002': "Herstellingen",
         }}))
         result = generate_website_translation({
             "source_language": "en", "language": "nl", "business_name": "Batch Fixture", "fields": fields,
@@ -139,8 +139,56 @@ class StructuredTranslationResponseTests(SimpleTestCase):
         response_format = payload["response_format"]
         self.assertEqual(response_format["type"], "json_schema")
         schema = response_format["json_schema"]["schema"]
-        self.assertEqual(schema["properties"]["translations"]["required"], list(fields))
-        self.assertFalse(schema["properties"]["translations"]["additionalProperties"])
+        translations_schema = schema["properties"]["translations"]
+        self.assertEqual(translations_schema["required"], ["field_0001", "field_0002"])
+        self.assertEqual(set(translations_schema["properties"]), {"field_0001", "field_0002"})
+        self.assertTrue(all(key.startswith("field_") for key in translations_schema["properties"]))
+        self.assertFalse(translations_schema["additionalProperties"])
+        self.assertEqual(result, {
+            '["about","body"]': "Omschrijving",
+            '["business","type"]': "Herstellingen",
+        })
+        provider_text = payload["messages"][1]["content"]
+        self.assertNotIn('["about","body"]', provider_text)
+        self.assertNotIn('["business","type"]', provider_text)
+        self.assertIn('"field_0001"', provider_text)
+        request_mock.return_value = ({}, json.dumps({"translations": {
+            'field_0001': "Omschrijving",
+            'field_0002': "Herstellingen",
+        }}))
+        generate_website_translation({
+            "source_language": "en", "language": "nl", "business_name": "Batch Fixture",
+            "fields": dict(reversed(list(fields.items()))),
+        })
+        reversed_schema = request_mock.call_args.args[2]["response_format"]["json_schema"]["schema"]
+        self.assertEqual(
+            reversed_schema["properties"]["translations"]["required"],
+            translations_schema["required"],
+        )
+
+    @override_settings(OPENAI_API_KEY="synthetic-test-key")
+    @patch("listings.services.ai_suggestions._get_api_config", return_value=("synthetic", "https://example.invalid", "gpt-4o-mini"))
+    @patch("listings.services.ai_suggestions._request_completion")
+    def test_missing_and_unexpected_temporary_identifiers_are_rejected(self, request_mock, _):
+        context = {"language": "nl", "fields": {'["business","type"]': "Repairs"}}
+        for response in (
+            {"translations": {}},
+            {"translations": {"wrong": "Herstellingen"}},
+        ):
+            request_mock.return_value = ({}, json.dumps(response))
+            with self.subTest(response=response), self.assertRaisesMessage(
+                RuntimeError, "Incomplete or invalid translation fields."
+            ):
+                generate_website_translation(context)
+
+    @override_settings(OPENAI_API_KEY="synthetic-test-key")
+    @patch("listings.services.ai_suggestions._get_api_config", return_value=("synthetic", "https://example.invalid", "gpt-4o-mini"))
+    @patch("listings.services.ai_suggestions._request_completion")
+    def test_duplicate_temporary_identifier_is_rejected(self, request_mock, _):
+        context = {"language": "nl", "fields": {'["business","type"]': "Repairs"}}
+        request_mock.return_value = ({}, '{"translations":{"field_0001":"one","field_0001":"two"}}')
+        with self.assertRaisesMessage(RuntimeError, "Invalid translation response."):
+            generate_website_translation(context)
 
     @override_settings(OPENAI_API_KEY="synthetic-test-key")
     @patch("listings.services.ai_suggestions._get_api_config", return_value=("synthetic", "https://example.invalid", "gpt-4o-mini"))

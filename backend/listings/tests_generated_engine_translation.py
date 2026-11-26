@@ -154,7 +154,7 @@ class TranslationProviderTests(TestCase):
         for invalid in ({}, {'service.body':''}, {'wrong':'Unexpected'}):
             request.return_value = ({}, json.dumps({'translations':invalid}))
             with self.assertRaises(RuntimeError): generate_website_translation(context)
-        request.return_value = ({}, json.dumps({'translations':{'service.body':'Beschrijving'}}))
+        request.return_value = ({}, json.dumps({'translations':{'field_0001':'Beschrijving'}}))
         self.assertEqual(generate_website_translation(context), {'service.body':'Beschrijving'})
         payload = request.call_args.args[2]
         self.assertIn('Do not invent', payload['messages'][0]['content'])
