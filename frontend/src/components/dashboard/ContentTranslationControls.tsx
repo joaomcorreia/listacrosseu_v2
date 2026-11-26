@@ -457,7 +457,8 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
           const fieldLabel = section.id === 'videos' && videoField
             ? videoField.field === 'title' ? videoCopy.fieldTitle : videoCopy.fieldDescription
             : copy.translated;
-          const canTranslateField = field.source.trim().length > 0 && ['missing', 'stale'].includes(field.status);
+          const canTranslateField = field.source.trim().length > 0 && ['missing', 'stale'].includes(field.status)
+            && !(field.status === 'stale' && field.owner_edited);
           const canRetryField = field.status === 'failed' && field.retryable === true;
           const canRegenerateField = field.status === 'generated' && field.source.trim().length > 0;
           const generationAvailable = status?.generation_enabled === true;
