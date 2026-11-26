@@ -992,10 +992,10 @@ def process_one(business_id=None, *, v1_only=False):
         if row['status'] != 'failed' and language and (error or not accepted):
             failure = error or 'EmptyTranslation'
             row.setdefault('target_errors', {})[language] = failure
-            if row.setdefault('attempts_by_language', {}).get(language, 0) >= MAX_ATTEMPTS:
-                _fail_language(row, language, failure)
-            else:
-                row['status'] = _row_status(row)
+            # Provider and response failures end this explicit owner request.
+            # A later attempt requires a new owner action; the worker never
+            # retries a failed batch on a subsequent polling tick.
+            _fail_language(row, language, failure)
             logger.warning('business_translation_batch_incomplete business_id=%s channel=%s language=%s units=%s error=%s attempt=%s retryable=%s',
                            business.pk, channel, language,
                            ','.join(sorted({json.loads(key)[0] for key in fields})), failure,

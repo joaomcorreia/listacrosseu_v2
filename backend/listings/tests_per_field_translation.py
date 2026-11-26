@@ -290,8 +290,9 @@ class PerFieldTranslationGenerationTests(TestCase):
         key = '["faq","items","coverage","body"]'
         queued = self._post("generate_missing", self._review(), [key])
         self.assertEqual(queued.status_code, 200, queued.data)
-        for _ in range(3):
-            self._run_worker(lambda payload: (_ for _ in ()).throw(URLError("mock failure")))
+        provider = self._run_worker(lambda payload: (_ for _ in ()).throw(URLError("mock failure")))
+        self.assertEqual(provider.call_count, 1)
+        self.assertFalse(process_one(self.business.pk, v1_only=True))
         failed = self._review()
         cell = self._fields(failed)[key]
         self.assertEqual(cell["status"], "failed")
@@ -316,7 +317,7 @@ class PerFieldTranslationGenerationTests(TestCase):
 
         job = BusinessTranslation.objects.get(business=self.business)
         row = job.state["channels"]["draft"]
-        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["status"], "failed")
         self.assertEqual(row["target_errors"]["nl"], "ProviderNetworkError")
         self.assertNotIn("refresh_operation_key", row)
         self.assertIn(str(operation), row["operation_keys"])
@@ -390,8 +391,8 @@ class PerFieldTranslationGenerationTests(TestCase):
             reservation = BusinessTranslationCreditReservation.objects.get(business=self.business)
             self.assertGreater(account.reserved, 0)
 
-            for _ in range(3):
-                self._run_worker(lambda payload: (_ for _ in ()).throw(URLError("mock provider failure")))
+            provider = self._run_worker(lambda payload: (_ for _ in ()).throw(URLError("mock provider failure")))
+            self.assertEqual(provider.call_count, 1)
 
             account.refresh_from_db()
             reservation.refresh_from_db()
