@@ -291,6 +291,80 @@ class PerFieldTranslationGenerationTests(TestCase):
         self.assertEqual(fields[key]['status'], 'original-preserved')
         self.assertEqual(fields[about_key]['status'], 'generated')
 
+    def test_owner_and_public_readiness_share_original_preserved_field_resolution(self):
+        title_key = '["videos","items","public-clip","title"]'
+        snapshot = deepcopy(self.source)
+        snapshot['microsite_videos'] = [{
+            'id': 'public-clip',
+            'title': 'Original public video title',
+            'description': 'A source video description.',
+        }]
+        sidebar = deepcopy(self.business.premium_sidebar)
+        for channel in ('draft', 'published'):
+            sidebar['_claimed_listing'][channel] = deepcopy(snapshot)
+        sidebar['_claimed_listing']['site_languages'] = {
+            'primary': 'en', 'enabled': ['en', 'nl'], 'locked': True,
+        }
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=['premium_sidebar'])
+
+        source = extract_source(snapshot, 'en')
+        cells = {
+            key: {
+                'value': '' if key == title_key else f'Nederlandse vertaling {index}',
+                'source': digest(value),
+                'source_language': 'en',
+                'status': 'missing' if key == title_key else 'generated',
+            }
+            for index, (key, value) in enumerate(source['fields'].items(), start=1)
+        }
+        self.assertIn(title_key, cells)
+        BusinessTranslation.objects.create(
+            business=self.business,
+            status='done',
+            state={'channels': {
+                channel: {
+                    **source,
+                    'status': 'done',
+                    'active_targets': ['nl'],
+                    'active_field_scope': [],
+                    'targets': {'nl': deepcopy(cells)},
+                }
+                for channel in ('draft', 'published')
+            }},
+        )
+
+        owner_review = self._review()
+        self.assertIn('nl', owner_review['site_languages']['ready'])
+        owner_title = self._fields(owner_review, 'nl')[title_key]
+        self.assertEqual(owner_title['status'], 'original-preserved')
+        self.assertEqual(owner_title['value'], 'Original public video title')
+
+        public_url = f'/api/listings/businesses/{self.business.slug}/?lang=nl&include_localized_paths=1'
+        public_response = self.client.get(public_url)
+        self.assertEqual(public_response.status_code, 200)
+        self.assertIn('nl', public_response.data['site_languages']['ready'])
+        self.assertIn('nl', public_response.data['localized_paths'])
+        self.assertEqual(public_response.data['business_type'], cells['["business","type"]']['value'])
+        self.assertEqual(public_response.data['microsite_videos'][0]['title'], 'Original public video title')
+
+        # Draft readiness must not publish a language whose published snapshot
+        # still has a required untranslated field.
+        job = BusinessTranslation.objects.get(business=self.business)
+        state = deepcopy(job.state)
+        about_key = '["about","body"]'
+        state['channels']['published']['targets']['nl'][about_key].update(
+            value='', status='missing',
+        )
+        job.state = state
+        job.save(update_fields=['state', 'updated_at'])
+        owner_review = self._review()
+        self.assertIn('nl', owner_review['site_languages']['ready'])
+        public_response = self.client.get(public_url)
+        self.assertEqual(public_response.status_code, 200)
+        self.assertNotIn('nl', public_response.data['site_languages']['ready'])
+        self.assertNotIn('nl', public_response.data['localized_paths'])
+
     def test_completed_protected_portuguese_reconciles_and_languages_are_business_scoped(self):
         video_key = '["videos","items","clip-pt","title"]'
         sidebar = deepcopy(self.business.premium_sidebar)

@@ -154,6 +154,17 @@ def original_text_is_protected(key, cell=None, source_value=None):
     return not is_current_localization
 
 
+def resolve_translation_field(key, source_value, cell, status):
+    """Return the same effective value/status for owner and public projections."""
+    cell = cell if isinstance(cell, dict) else {}
+    keep_original = original_text_is_protected(key, cell, source_value)
+    return {
+        'value': source_value if keep_original else cell.get('value', ''),
+        'status': 'original-preserved' if keep_original else status,
+        'keep_original': keep_original,
+    }
+
+
 def _bindings(snapshot):
     """Canonical website paths -> exact source locations; never positional IDs."""
     for field, path in SCALARS.items():
@@ -294,9 +305,9 @@ def translation_status(snapshot, state, channel, source_language=None):
                     cell_status = 'missing'
                 elif cell_status == 'generated' and cell['value'].strip() == value.strip():
                     cell_status = 'missing'
-            if original_text_is_protected(key, cell, value):
-                cell_status = 'original-preserved'
-            statuses[target][key] = cell_status
+            statuses[target][key] = resolve_translation_field(
+                key, value, cell, cell_status,
+            )['status']
     return {'source_language': language, 'source_hash': source['hash'],
             'status': stored.get('status', 'missing') if matches else 'missing', 'targets': statuses}
 
@@ -938,8 +949,11 @@ def status(business, channel='draft'):
         fields = []
         for key, value in source['fields'].items():
             cell = rows.get(target, {}).get(key, {})
-            fields.append({'key': key, 'source': value, 'value': cell.get('value', ''),
-                           'status': field_status['targets'].get(target, {}).get(key, 'missing')})
+            resolved = resolve_translation_field(
+                key, value, cell,
+                field_status['targets'].get(target, {}).get(key, 'missing'),
+            )
+            fields.append({'key': key, 'source': value, **resolved})
         languages.append({'language': target, 'fields': fields})
     job_status = stored.get('status', 'missing') if matches else 'missing'
     if matches and job and job.status == 'running' and state.get('active_channel') == channel:

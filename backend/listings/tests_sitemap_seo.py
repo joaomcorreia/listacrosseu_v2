@@ -54,9 +54,7 @@ class SitemapSeoRulesTests(SimpleTestCase):
         business = SimpleNamespace(is_published=True, tier="claimed", premium_sidebar={})
         with (
             patch("listings.claim_flow.is_public_claimed_listing", return_value=True),
-            patch("listings.services.business_translation.saved_snapshot", return_value={}),
-            patch("listings.services.business_translation.translation_job_for_business", return_value=None),
-            patch("listings.services.business_translation.translation_status", return_value={"source_language": "en"}),
+            patch("listings.services.business_translation.status", return_value={"source_language": "en", "languages": []}),
             patch(
                 "listings.api.business_translations.site_language_config",
                 return_value={"ready": ["en", "nl"], "legacy_language_unknown": False},

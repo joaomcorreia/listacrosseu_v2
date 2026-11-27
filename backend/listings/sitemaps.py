@@ -26,18 +26,12 @@ def business_sitemap_languages(*, claimed_microsite, ready_languages=(), legacy_
 def _published_microsite_languages(business):
     from listings.api.business_translations import site_language_config
     from listings.claim_flow import is_public_claimed_listing
-    from listings.services.business_translation import (
-        saved_snapshot,
-        translation_job_for_business,
-        translation_status,
-    )
+    from listings.services.business_translation import status as translation_review_status
 
     if not is_public_claimed_listing(business):
         return business_sitemap_languages(claimed_microsite=False)
 
-    snapshot = saved_snapshot(business, "published") or {}
-    job = translation_job_for_business(business)
-    review = translation_status(snapshot, job.state if job else {}, "published")
+    review = translation_review_status(business, "published")
     config = site_language_config(
         business,
         review["source_language"],

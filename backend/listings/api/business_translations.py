@@ -18,8 +18,9 @@ from listings.models import (Business, BusinessAdditionalLanguagePolicy, Busines
 from listings.services.business_translation import (
     PUBLIC_TARGETS, LEASE, saved_snapshot, extract_source, translation_status, digest, enqueue,
     retryable_translation_error, is_optional_translation_field,
-    is_original_text_protected_field, original_text_is_protected, set_original_text_preference,
+    is_original_text_protected_field, set_original_text_preference,
     reconcile_translation_job, translation_job_has_active_attempt,
+    resolve_translation_field, status as translation_review_status,
 )
 from listings.services.microsite_translation_locales import public_locale
 from listings.services.source_language import source_language_conflict
@@ -159,7 +160,8 @@ def review_payload(business, registered_at=None):
     row = state.get('channels', {}).get('draft', {})
     matches = row.get('source_language') == source['source_language']
     status = translation_status(snapshot, state, 'draft')
-    config = site_language_config(business, status['source_language'], review=status)
+    readiness_review = translation_review_status(business, 'draft')
+    config = site_language_config(business, status['source_language'], review=readiness_review)
     active_targets = row.get('active_targets')
     if not isinstance(active_targets, list):
         active_targets = config['enabled']
@@ -185,13 +187,13 @@ def review_payload(business, registered_at=None):
                         for language in explicit_active_targets))
     )
     def display_status(language, key, source_value):
-        field_status = status['targets'].get(language, {}).get(key, 'missing')
         cell = row.get('targets', {}).get(language, {}).get(key, {}) if matches else {}
-        value = cell.get('value', '') if isinstance(cell, dict) else ''
-        keep_original = original_text_is_protected(key, cell, source_value)
-        if keep_original:
-            value = source_value
-        return field_status, value, keep_original
+        return resolve_translation_field(
+            key,
+            source_value,
+            cell,
+            status['targets'].get(language, {}).get(key, 'missing'),
+        )
 
     displayed_status = row.get('status', status['status']) if matches else status['status']
     if matches and displayed_status in ('pending', 'running', 'failed'):
@@ -227,10 +229,10 @@ def review_payload(business, registered_at=None):
             'language': language,
             'fields': [{
                 'key': key, 'source': value,
-                'value': display_status(language, key, value)[1],
-                'status': display_status(language, key, value)[0],
+                'value': display_status(language, key, value)['value'],
+                'status': display_status(language, key, value)['status'],
                 'owner_edited': row.get('targets', {}).get(language, {}).get(key, {}).get('status') == 'owner-edited',
-                'keep_original': display_status(language, key, value)[2],
+                'keep_original': display_status(language, key, value)['keep_original'],
                 'queue_status': ('generating' if draft_is_running and active_language == language
                                  and key in active_field_keys else 'queued')
                     if (draft_is_queued and language in active_targets

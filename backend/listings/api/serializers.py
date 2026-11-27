@@ -388,13 +388,14 @@ class BusinessSerializer(serializers.ModelSerializer):
                 and self.context.get("translation_scope") != "source"):
             from listings.api.business_translations import site_language_config
             from listings.services.business_translation import (
-                saved_snapshot, translation_job_for_business, apply_overlay, translation_status,
-                SCALARS, COLLECTIONS,
+                saved_snapshot, translation_job_for_business, apply_overlay,
+                status as translation_review_status, SCALARS, COLLECTIONS,
             )
             snapshot = saved_snapshot(instance, "published")
-            status = translation_status(snapshot or {}, translation_job_for_business(instance).state
-                if translation_job_for_business(instance) else {}, "published")
-            config = site_language_config(instance, status["source_language"], channel="published")
+            review = translation_review_status(instance, "published")
+            config = site_language_config(
+                instance, review["source_language"], channel="published", review=review,
+            )
             data["site_languages"] = config
             data["localized_paths"] = {
                 language: instance.get_canonical_path(language)
@@ -411,8 +412,8 @@ class BusinessSerializer(serializers.ModelSerializer):
                     if field in translated and field in data:
                         data[field] = translated[field]
             data["content_translation"] = {
-                "source_language": status["source_language"], "language": language,
-                "status": status["status"],
+                "source_language": review["source_language"], "language": language,
+                "status": review["status"],
             }
 
         if visibility.get("description", True) is False:

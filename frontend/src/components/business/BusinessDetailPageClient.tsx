@@ -119,22 +119,23 @@ export default BusinessDetailPageClient;
 
 function PublishedBusinessMicroSiteContent({ business, lang, discovery, discoverySlot }: { business: BusinessDetail; lang: string; discovery?: BusinessDiscovery; discoverySlot?: ReactNode }) {
   const defaultMicroSiteLanguage = business.site_languages?.primary || (business.site_languages?.legacy_language_unknown ? 'en' : lang);
-  const [microSiteLanguage, setMicroSiteLanguage] = useState(defaultMicroSiteLanguage);
-  const [microSiteBusiness, setMicroSiteBusiness] = useState(business);
   const ready = business.site_languages?.ready || [];
   const readyKey = ready.join(',');
   const available = new Set([defaultMicroSiteLanguage, business.site_languages?.primary, ...ready].filter((value): value is string => Boolean(value)));
+  const routeMicroSiteLanguage = available.has(lang) ? lang : defaultMicroSiteLanguage;
+  const [microSiteLanguage, setMicroSiteLanguage] = useState(routeMicroSiteLanguage);
+  const [microSiteBusiness, setMicroSiteBusiness] = useState(business);
 
   useEffect(() => {
     const applyQueryLanguage = () => {
       const requested = new URLSearchParams(window.location.search).get('microsite_language');
       const queryLanguages = new Set([defaultMicroSiteLanguage, business.site_languages?.primary, ...readyKey.split(',')].filter(Boolean));
-      setMicroSiteLanguage(requested && queryLanguages.has(requested) ? requested : defaultMicroSiteLanguage);
+      setMicroSiteLanguage(requested && queryLanguages.has(requested) ? requested : routeMicroSiteLanguage);
     };
     applyQueryLanguage();
     window.addEventListener('popstate', applyQueryLanguage);
     return () => window.removeEventListener('popstate', applyQueryLanguage);
-  }, [lang, business.id, business.site_languages?.primary, business.site_languages?.legacy_language_unknown, readyKey, defaultMicroSiteLanguage]);
+  }, [lang, business.id, business.site_languages?.primary, business.site_languages?.legacy_language_unknown, readyKey, defaultMicroSiteLanguage, routeMicroSiteLanguage]);
 
   useEffect(() => {
     let cancelled = false;
