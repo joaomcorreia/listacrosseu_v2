@@ -20,7 +20,10 @@ from listings.models import (
     BusinessTranslationRefresh,
     Country,
 )
-from listings.services.business_translation import apply_overlay, digest, enqueue, extract_source, process_one, saved_snapshot
+from listings.services.business_translation import (
+    apply_overlay, digest, enqueue, extract_source, process_one,
+    reconcile_translation_job, saved_snapshot,
+)
 from listings.services.translation_refresh import reserve_refresh
 from listings.services.translation_provider_budget import BudgetError
 
@@ -287,6 +290,196 @@ class PerFieldTranslationGenerationTests(TestCase):
         fields = self._fields(self._review())
         self.assertEqual(fields[key]['status'], 'original-preserved')
         self.assertEqual(fields[about_key]['status'], 'generated')
+
+    def test_completed_protected_portuguese_reconciles_and_languages_are_business_scoped(self):
+        video_key = '["videos","items","clip-pt","title"]'
+        sidebar = deepcopy(self.business.premium_sidebar)
+        for channel in ('draft', 'published'):
+            sidebar['_claimed_listing'][channel]['microsite_videos'] = [
+                {'id': 'clip-pt', 'title': 'Original Portuguese source title'},
+            ]
+        sidebar['_claimed_listing']['site_languages'] = {
+            'primary': 'en', 'enabled': ['en', 'pt', 'es'], 'locked': True,
+        }
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=['premium_sidebar'])
+
+        source_fields = extract_source(saved_snapshot(self.business, 'draft'))['fields']
+        enqueue(self.business, channel='draft', targets=('pt',), target_scope=('pt',),
+                field_scope=list(source_fields), charge_credits=False)
+        job = BusinessTranslation.objects.get(business=self.business)
+        state = deepcopy(job.state)
+        row = state['channels']['draft']
+        for key, cell in row['targets']['pt'].items():
+            cell.update(
+                value=source_fields[key] if key == video_key else f'PT {key}',
+                source=digest(source_fields[key]), source_language='en',
+                status='missing' if key == video_key else 'generated',
+            )
+        row['targets']['pt'][video_key].pop('keep_original', None)
+        row['status'] = 'pending'
+        job.state = state
+        job.status = 'pending'
+        job.save(update_fields=['state', 'status', 'updated_at'])
+
+        review = self._review()
+        pt_fields = self._fields(review, 'pt')
+        self.assertTrue(all(field['status'] in ('generated', 'original-preserved')
+                            for field in pt_fields.values()))
+        self.assertEqual(pt_fields[video_key]['status'], 'original-preserved')
+        spanish_key = '["business","type"]'
+        with patch('listings.services.business_translation.generate_website_translation') as provider:
+            spanish = self.client.post(self.url, {
+                'action': 'generate_missing', 'language': 'es', 'field_keys': [spanish_key],
+                'operation_id': str(uuid4()), 'revision': review['revision'],
+            }, format='json')
+            self.assertEqual(spanish.status_code, 200, spanish.data)
+            provider.assert_not_called()
+
+        job.refresh_from_db()
+        self.assertEqual(job.state['channels']['draft']['targets']['pt']['["about","body"]']['status'],
+                         'generated')
+        self.assertEqual(job.state['channels']['draft']['status'], 'pending')
+        self.assertEqual(job.state['channels']['draft']['active_targets'], ['es'])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+
+        second_owner = get_user_model().objects.create_user('second-language-owner')
+        second_business = Business.objects.create(
+            name='Second Translation Fixture', country=self.business.country,
+            tier='claimed', is_published=True,
+            premium_sidebar={'_claimed_listing': {
+                'draft': deepcopy(self.source), 'published': deepcopy(self.source),
+                'site_languages': {'primary': 'en', 'enabled': ['en', 'nl'], 'locked': True},
+            }},
+        )
+        BusinessClaimRequest.objects.create(
+            listing=second_business, owner=second_owner, name='Owner',
+            email='second-owner@example.invalid', business_name=second_business.name,
+            business_address='Test address', business_post_code='1000', status='verified',
+        )
+        second_client = APIClient()
+        second_client.force_authenticate(second_owner)
+        second_url = f'/api/dashboard/businesses/{second_business.pk}/content-translations/'
+        second_review = second_client.get(second_url)
+        dutch = second_client.post(second_url, {
+            'action': 'generate_missing', 'language': 'nl',
+            'field_keys': ['["business","type"]'], 'operation_id': str(uuid4()),
+            'revision': second_review.data['revision'],
+        }, format='json')
+        self.assertEqual(dutch.status_code, 200, dutch.data)
+        self.business.refresh_from_db()
+        second_business.refresh_from_db()
+        self.assertEqual(self.business.businesstranslation.state['channels']['draft']['active_targets'], ['es'])
+        self.assertEqual(second_business.businesstranslation.state['channels']['draft']['active_targets'], ['nl'])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=second_business).count(), 1)
+
+    def test_genuine_portuguese_dispatch_blocks_spanish_without_losing_worker_claim(self):
+        sidebar = deepcopy(self.business.premium_sidebar)
+        sidebar['_claimed_listing']['site_languages'] = {
+            'primary': 'en', 'enabled': ['en', 'pt', 'es'], 'locked': True,
+        }
+        for channel in ('draft', 'published'):
+            sidebar['_claimed_listing'][channel]['microsite_videos'] = [
+                {'id': 'clip-active', 'title': 'Original active title'},
+            ]
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=['premium_sidebar'])
+        key = '["business","type"]'
+        enqueue(self.business, channel='draft', targets=('pt',), target_scope=('pt',),
+                field_scope=[key], charge_credits=False)
+        job = BusinessTranslation.objects.get(business=self.business)
+        state = deepcopy(job.state)
+        token = 'dispatching-test-token'
+        state.update(token=token, active_channel='draft', active_language='pt',
+                     active_field_keys=[key],
+                     active_attempt={'token': token, 'phase': 'dispatching', 'field_keys': [key]})
+        job.state = state
+        job.status = 'running'
+        job.save(update_fields=['state', 'status', 'updated_at'])
+
+        review = self._review()
+        with patch('listings.services.business_translation.generate_website_translation') as provider:
+            preference = self.client.post(self.url, {
+                'action': 'keep_original', 'language': 'pt',
+                'key': '["videos","items","clip-active","title"]',
+                'keep_original': True, 'revision': review['revision'],
+            }, format='json')
+            self.assertEqual(preference.status_code, 409, preference.data)
+            blocked = self.client.post(self.url, {
+                'action': 'generate_missing', 'language': 'es', 'field_keys': [key],
+                'operation_id': str(uuid4()), 'revision': review['revision'],
+            }, format='json')
+            self.assertEqual(blocked.status_code, 409, blocked.data)
+            provider.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'running')
+        self.assertEqual(job.state['token'], token)
+        self.assertEqual(job.state['active_attempt']['phase'], 'dispatching')
+        self.assertEqual(job.state['channels']['draft']['active_targets'], ['pt'])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
+
+    def test_original_text_preference_reconciles_queued_completion(self):
+        key = '["videos","items","clip-pref","title"]'
+        sidebar = deepcopy(self.business.premium_sidebar)
+        for channel in ('draft', 'published'):
+            sidebar['_claimed_listing'][channel]['microsite_videos'] = [
+                {'id': 'clip-pref', 'title': 'Original title'},
+            ]
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=['premium_sidebar'])
+        review = self._review()
+        unprotect = self.client.post(self.url, {
+            'action': 'keep_original', 'language': 'nl', 'key': key,
+            'keep_original': False, 'revision': review['revision'],
+        }, format='json')
+        self.assertEqual(unprotect.status_code, 200, unprotect.data)
+        opted_in = self._review()
+        queued = self._post('generate_missing', opted_in, [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        before = BusinessTranslationRefresh.objects.filter(business=self.business).count()
+        self.assertEqual(before, 1)
+
+        protect = self.client.post(self.url, {
+            'action': 'keep_original', 'language': 'nl', 'key': key,
+            'keep_original': True, 'revision': self._review()['revision'],
+        }, format='json')
+        self.assertEqual(protect.status_code, 200, protect.data)
+        job = BusinessTranslation.objects.get(business=self.business)
+        self.assertEqual(job.status, 'done')
+        self.assertEqual(job.state['channels']['draft']['status'], 'done')
+        self.assertEqual(self._fields(self._review())[key]['status'], 'original-preserved')
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), before)
+
+        source_fields = extract_source(saved_snapshot(self.business, 'draft'))['fields']
+        state = deepcopy(job.state)
+        row = state['channels']['draft']
+        title_cell = row['targets']['nl'][key]
+        title_cell.update(value='', status='failed', keep_original=True)
+        row['active_field_scope'] = [key]
+        row['status'] = 'failed'
+        job.state = state
+        job.status = 'failed'
+        job.save(update_fields=['state', 'status', 'updated_at'])
+        self.assertTrue(reconcile_translation_job(job))
+        self.assertEqual(job.state['channels']['draft']['status'], 'done')
+        self.assertEqual(job.status, 'done')
+
+        row = deepcopy(job.state['channels']['draft'])
+        row['targets']['nl'][key].update(
+            value='', status='failed', keep_original=False,
+            source=digest(source_fields[key]),
+        )
+        row['active_field_scope'] = [key]
+        row['status'] = 'done'
+        state = deepcopy(job.state)
+        state['channels']['draft'] = row
+        job.state = state
+        job.status = 'done'
+        job.save(update_fields=['state', 'status', 'updated_at'])
+        self.assertTrue(reconcile_translation_job(job))
+        self.assertEqual(job.state['channels']['draft']['status'], 'failed')
+        self.assertEqual(job.status, 'failed')
 
     def test_worker_recovers_a_pre_dispatch_crash_without_sending_twice(self):
         key = '["about","body"]'

@@ -19,6 +19,7 @@ from listings.services.business_translation import (
     PUBLIC_TARGETS, LEASE, saved_snapshot, extract_source, translation_status, digest, enqueue,
     retryable_translation_error, is_optional_translation_field,
     is_original_text_protected_field, original_text_is_protected, set_original_text_preference,
+    reconcile_translation_job, translation_job_has_active_attempt,
 )
 from listings.services.microsite_translation_locales import public_locale
 from listings.services.source_language import source_language_conflict
@@ -519,20 +520,10 @@ class BusinessTranslationsView(APIView):
                 }
                 if key not in current_fields:
                     return Response({'detail': 'The video title is no longer in the current source.'}, status=409)
-                job = BusinessTranslation.objects.filter(business=business).first()
-                draft_row = (job.state.get('channels', {}).get('draft', {}) if job else {})
-                active_scope = draft_row.get('active_field_scope')
-                scope = active_scope if isinstance(active_scope, list) else list(current_fields)
-                active_pending = any(
-                    current_fields.get(field_key, {}).get('status') in ('missing', 'stale')
-                    and not original_text_is_protected(
-                        field_key,
-                        (draft_row.get('targets', {}).get(language, {}) or {}).get(field_key, {}),
-                        current_fields.get(field_key, {}).get('source'),
-                    )
-                    for field_key in scope
-                )
-                if job and (job.status == 'running' or job.status == 'pending' and active_pending):
+                job = BusinessTranslation.objects.select_for_update().filter(business=business).first()
+                if job:
+                    reconcile_translation_job(job)
+                if translation_job_has_active_attempt(job):
                     return Response({'detail': 'Wait for the active translation batch to finish before changing this title preference.'}, status=409)
                 set_original_text_preference(business, language, key, keep_original)
             elif payload['action'] in ('refresh', 'retry', 'translate', 'regenerate'):
@@ -590,7 +581,9 @@ class BusinessTranslationsView(APIView):
                             any(field['status'] == 'generated' for field in actionable[target])
                             for target in targets):
                         return Response(current)
-                job = BusinessTranslation.objects.filter(business=business).first()
+                job = BusinessTranslation.objects.select_for_update().filter(business=business).first()
+                if job:
+                    reconcile_translation_job(job)
                 draft_row = (job.state.get('channels', {}).get('draft', {}) if job else {})
                 if draft_row.get('rollout'):
                     return Response({'detail': 'Translation review is currently managed by an approved rollout.'}, status=409)
@@ -677,7 +670,9 @@ class BusinessTranslationsView(APIView):
                         missing_fields.append(key)
                 if not missing_fields:
                     return Response(current)
-                job = BusinessTranslation.objects.filter(business=business).first()
+                job = BusinessTranslation.objects.select_for_update().filter(business=business).first()
+                if job:
+                    reconcile_translation_job(job)
                 draft_row = (job.state.get('channels', {}).get('draft', {}) if job else {})
                 if draft_row.get('rollout'):
                     return Response({'detail': 'Translation review is currently managed by an approved rollout.'}, status=409)

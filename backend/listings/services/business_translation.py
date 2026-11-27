@@ -375,10 +375,19 @@ def _pending(row):
 def _row_status(row):
     if _pending(row):
         return 'pending'
-    if any(row.get('credit_blocked_fields_by_target', {}).values()):
-        return 'held'
     active = row.get('active_targets')
     field_scope = row.get('active_field_scope')
+    if any(
+        lang != row.get('source_language')
+        and (active is None or lang in active)
+        and (field_scope is None or key in field_scope)
+        and key in row.get('fields', {})
+        and not original_text_is_protected(key, row.get('targets', {}).get(lang, {}).get(key),
+                                           row.get('fields', {}).get(key))
+        for lang, keys in row.get('credit_blocked_fields_by_target', {}).items()
+        for key in keys
+    ):
+        return 'held'
     return 'failed' if any(
         cell['status'] == 'failed'
         and not original_text_is_protected(key, cell, row.get('fields', {}).get(key))
@@ -469,6 +478,55 @@ def _job_status(state):
     return 'pending' if any(row['status'] == 'pending' and not row.get('draft_only_deferred') for row in rows) else (
         'held' if any(row['status'] == 'held' for row in rows) else
         'failed' if any(row['status'] == 'failed' for row in rows) else 'done')
+
+
+def translation_job_has_active_attempt(job, state=None):
+    """Return true while a worker owns a claimed or dispatched batch."""
+    if not job or job.status != 'running':
+        return False
+    state = state if isinstance(state, dict) else (
+        job.state if isinstance(job.state, dict) else {}
+    )
+    token = state.get('token')
+    attempt = state.get('active_attempt')
+    return bool(token and isinstance(attempt, dict)
+                and attempt.get('token') == token
+                and attempt.get('phase') in ('claimed', 'dispatching')
+                and state.get('active_channel') in (state.get('channels') or {}))
+
+
+def reconcile_translation_job(job):
+    """Persist effective channel completion without disturbing a worker claim."""
+    if not job:
+        return False
+    state = deepcopy(job.state or {})
+    channels = state.get('channels') or {}
+    active_attempt = translation_job_has_active_attempt(job, state)
+    active_channel = state.get('active_channel') if active_attempt else None
+    changed = False
+    for channel, row in channels.items():
+        if not isinstance(row, dict) or channel == active_channel:
+            continue
+        # These holds represent explicit operator/safety decisions and are not
+        # completion states that can be inferred from field eligibility.
+        if row.get('status') == 'held' and (
+            row.get('error') == 'SourceLanguageConflict'
+            or isinstance(row.get('error'), str) and row['error'].startswith('Rollout')
+        ):
+            continue
+        effective = _row_status(row)
+        if row.get('status') != effective:
+            row['status'] = effective
+            if effective != 'failed':
+                row['error'] = ''
+            changed = True
+    effective_job_status = 'running' if active_attempt else _job_status(state)
+    if changed or job.status != effective_job_status:
+        job.state = state
+        job.status = effective_job_status
+        job.save(update_fields=['state', 'status', 'updated_at'])
+        return True
+    return False
 
 
 def _next_worker_candidate(business_id=None, *, v1_only=False, target_language=None, channel_filter=None):
@@ -820,6 +878,8 @@ def set_original_text_preference(business, language, key, keep_original):
 
     job, _ = BusinessTranslation.objects.select_for_update().get_or_create(business=business)
     state = deepcopy(job.state)
+    if translation_job_has_active_attempt(job, state):
+        raise ValueError('Wait for the active translation batch to finish before changing this title preference.')
     channels = state.setdefault('channels', {})
     row = channels.get('draft')
     if row is None:
@@ -854,10 +914,9 @@ def set_original_text_preference(business, language, key, keep_original):
             if cell['status'] == 'missing':
                 cell['source'] = digest(source['fields'][key])
                 cell['source_language'] = source['source_language']
-    state['token'] = ''
     job.state = state
-    job.status = _job_status(state)
-    job.save(update_fields=['state', 'status', 'updated_at'])
+    job.save(update_fields=['state', 'updated_at'])
+    reconcile_translation_job(job)
     return job
 
 
