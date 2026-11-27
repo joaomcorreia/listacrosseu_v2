@@ -40,6 +40,17 @@ test('section frame applies separate heading and body colours to content despite
   assert.match(html, /#AABBCC/);
   assert.match(html, /#223344/);
   assert.match(html, /color:#223344/);
+  assert.match(html, /:where\(:not\(svg\):not\(svg \*\)\)/);
+  assert.match(html, /#AABBCC/);
+});
+
+test('owner editor preview can hide its duplicate section navigation', () => {
+  const html = renderToStaticMarkup(React.createElement(MicroSiteFrame, {
+    active: 'about', sections: [{ key: 'about', label: 'About' }], direction: 'next', onSelect: () => {},
+    hideSectionNavigation: true, appearance: {},
+  }, React.createElement('div', null, 'MicroSite content')));
+  assert.doesNotMatch(html, /aria-label="MicroSite sections"/);
+  assert.match(html, /data-microsite-text-content/);
 });
 
 test('shared MicroSite frame keeps section navigation and the website link without previous/next page buttons', () => {

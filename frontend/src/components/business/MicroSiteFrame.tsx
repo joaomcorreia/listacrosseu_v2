@@ -22,10 +22,11 @@ type Props = {
   website?: string;
   navigationLabel?: string;
   languageSelector?: ReactNode;
+  hideSectionNavigation?: boolean;
   children: ReactNode;
 };
 
-export default function MicroSiteFrame({ active, sections, appearance, direction, onSelect, identity, pageTitle, identityClassName, editorAction, editorCanvasAction, compact = false, editorMode = false, website, navigationLabel = 'MicroSite sections', languageSelector, children }: Props) {
+export default function MicroSiteFrame({ active, sections, appearance, direction, onSelect, identity, pageTitle, identityClassName, editorAction, editorCanvasAction, compact = false, editorMode = false, website, navigationLabel = 'MicroSite sections', languageSelector, hideSectionNavigation = false, children }: Props) {
   const image = appearance.background_image;
   const overlayColor = appearance.overlay_color || '#0F172A';
   const appearanceBackground = appearance.background_mode === 'gradient'
@@ -55,7 +56,7 @@ export default function MicroSiteFrame({ active, sections, appearance, direction
     <div data-microsite-card className={`relative z-10 flex w-full max-w-[980px] flex-col overflow-hidden rounded-[26px] border-4 text-white sm:w-[80%] lg:w-[64%] ${compact ? 'min-h-[390px]' : 'h-full'}`} style={frameStyle}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{ backgroundColor: overlayColor, opacity: Math.max(0, Math.min(1, appearance.overlay_opacity ?? 0.72)) }} />
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
-      {compactPublicHeader ? <nav aria-label={navigationLabel} data-microsite-compact-branding className="mx-auto flex w-full max-w-[980px] min-w-0 flex-col px-3 pt-3 sm:px-4">
+      {hideSectionNavigation ? null : compactPublicHeader ? <nav aria-label={navigationLabel} data-microsite-compact-branding className="mx-auto flex w-full max-w-[980px] min-w-0 flex-col px-3 pt-3 sm:px-4">
         <div data-microsite-navigation-row="utility" className="flex min-w-0 flex-col gap-1 border-b border-current/20 pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div className="flex min-w-0 flex-1 items-center justify-between gap-3">{identity}{languageSelector}</div>
           {utilitySections.length > 0 && <div role="group" aria-label="Business hours and contact links" data-microsite-utility-links className="flex min-w-0 flex-nowrap items-center gap-x-3 overflow-x-auto whitespace-nowrap px-1 py-1 text-[10px] font-black uppercase tracking-wide sm:max-w-[55%] sm:justify-end sm:text-xs">{utilitySections.map((section, index) => <Fragment key={section.key}>{index > 0 && <span aria-hidden="true" className="shrink-0 text-current/40">|</span>}{sectionLink(section)}</Fragment>)}</div>}
@@ -75,6 +76,6 @@ export default function MicroSiteFrame({ active, sections, appearance, direction
       {website && <div className="mt-auto shrink-0 border-t border-white/20 px-7 pb-7 pt-3 text-center text-sm"><UserSuppliedLink href={website} className="inline-block max-w-full cursor-pointer truncate underline">{website}</UserSuppliedLink></div>}
       </div>
     </div>
-    <style jsx global>{`[data-microsite-text-content] h1, [data-microsite-text-content] h2, [data-microsite-text-content] h3, [data-microsite-text-content] h4 { color: ${appearance.heading_color || appearance.text_color || '#FFFFFF'} !important; } [data-microsite-text-content] p, [data-microsite-text-content] li, [data-microsite-text-content] dt, [data-microsite-text-content] dd { color: ${appearance.body_text_color || appearance.text_color || '#FFFFFF'} !important; } @keyframes micro-site-enter-next { from { opacity: 0; transform: translateX(1.25rem); } to { opacity: 1; transform: translateX(0); } } @keyframes micro-site-enter-previous { from { opacity: 0; transform: translateX(-1.25rem); } to { opacity: 1; transform: translateX(0); } } @media (prefers-reduced-motion: reduce) { .micro-site-section-transition { animation: none !important; } }`}</style>
+    <style jsx global>{`[data-microsite-text-content] { color: ${appearance.body_text_color || appearance.text_color || '#FFFFFF'}; } [data-microsite-text-content] :where(:not(svg):not(svg *)) { color: ${appearance.body_text_color || appearance.text_color || '#FFFFFF'} !important; } [data-microsite-text-content] h1, [data-microsite-text-content] h2, [data-microsite-text-content] h3, [data-microsite-text-content] h4 { color: ${appearance.heading_color || appearance.text_color || '#FFFFFF'} !important; } @keyframes micro-site-enter-next { from { opacity: 0; transform: translateX(1.25rem); } to { opacity: 1; transform: translateX(0); } } @keyframes micro-site-enter-previous { from { opacity: 0; transform: translateX(-1.25rem); } to { opacity: 1; transform: translateX(0); } } @media (prefers-reduced-motion: reduce) { .micro-site-section-transition { animation: none !important; } }`}</style>
   </section>;
 }

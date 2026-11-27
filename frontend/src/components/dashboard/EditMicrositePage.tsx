@@ -64,7 +64,6 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
   const [videosAtOpen, setVideosAtOpen] = useState<VideoSectionDraft | null>(null);
   const [faqAtOpen, setFaqAtOpen] = useState<FaqSectionDraft | null>(null);
   const [expandedFaqId, setExpandedFaqId] = useState<string | null>(null);
-  const [draggedPage, setDraggedPage] = useState<MicrositePageId | null>(null);
   const [panelPosition, setPanelPosition] = useState({ x: 8, y: 8 });
   const [anchor, setAnchor] = useState({ x: 24, y: 24 });
   const [previewSize, setPreviewSize] = useState({ width: 0, height: 700 });
@@ -75,13 +74,25 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
   const previewCopy = getDashboardUiCopy(lang);
   const inheritedPageOrder = normalizeMicrositePageOrder(business.microsite_page_order_default || MICROSITE_SYSTEM_PAGE_ORDER);
   const pageOrder = normalizeMicrositePageOrder(business.microsite_page_order || inheritedPageOrder);
-  const pageLabels = Object.fromEntries(OWNER_MICROSITE_SECTIONS.map(section => [section.id, section.label])) as Record<MicrositePageId, string>;
   const changePageOrder = (next: MicrositePageId[]) => {
     setBusiness(current => ({ ...current, microsite_page_order: next }));
     setSourceTextDirty(true);
     setSaveMessage('Unsaved page order changes. Save the draft and publish to update the live MicroSite.');
   };
-  const pageOrderPanel = <div><p className="mb-3 text-sm text-slate-600">{business.microsite_page_order ? 'Custom page order' : 'Inheriting the platform default order'}. Business / Home stays first. Changes are saved as a draft and affect the public MicroSite only when published.</p><ol className="space-y-2">{pageOrder.map((id, index) => <li key={id} draggable={id !== 'business'} onDragStart={() => setDraggedPage(id)} onDragOver={event => event.preventDefault()} onDrop={() => { if (!draggedPage || id === 'business') return; const next = [...pageOrder]; const from = next.indexOf(draggedPage); const to = next.indexOf(id); next.splice(from, 1); next.splice(to, 0, draggedPage); changePageOrder(normalizeMicrositePageOrder(next)); setDraggedPage(null); }} className="flex items-center gap-3 rounded-lg border border-slate-200 p-2"><span aria-hidden="true" className="cursor-grab px-2 text-slate-500">⠿</span><span className="min-w-0 flex-1 font-semibold">{pageLabels[id] || id}</span><button type="button" disabled={id === 'business' || index < 2} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, -1))} aria-label={`Move ${pageLabels[id] || id} up`} className="min-h-10 rounded border px-3 disabled:opacity-40">↑</button><button type="button" disabled={id === 'business' || index === pageOrder.length - 1} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, 1))} aria-label={`Move ${pageLabels[id] || id} down`} className="min-h-10 rounded border px-3 disabled:opacity-40">↓</button></li>)}</ol><button type="button" disabled={!business.microsite_page_order} onClick={() => { setBusiness(current => ({ ...current, microsite_page_order: null })); setSourceTextDirty(true); setSaveMessage('Unsaved reset to the platform default. Save the draft and publish to remove the custom order.'); }} className="mt-4 min-h-11 rounded border border-slate-300 px-4 font-bold text-slate-800 disabled:opacity-50">Reset to Default</button></div>;
+  const restoreSectionDefaults = (section: string) => {
+    setBusiness(current => {
+      const appearance = { ...(current.microsite_appearance || {}) };
+      delete appearance[section];
+      const backgrounds = { ...(current.microsite_backgrounds || {}) };
+      delete backgrounds[section];
+      return { ...current, microsite_appearance: appearance, microsite_backgrounds: backgrounds };
+    });
+    setAppearanceDirty(true);
+    setSelected(current => current?.section === section ? null : current);
+    setHovered(current => current?.section === section ? null : current);
+    setPanelOpen(false);
+    setSaveMessage('Section defaults restored for this draft. Save and publish to update the live MicroSite.');
+  };
   const sectionAppearanceControls = (section: string) => {
     const value = appearance(section);
     const backgroundMode = value.background_mode || (value.background_image ? 'image' : 'color');
@@ -109,14 +120,15 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
       <p className="text-xs text-slate-600 sm:col-span-2">Appearance changes update the preview immediately. Save the draft, then publish changes to update the public MicroSite.</p>
     </fieldset>;
   };
-  const accordionPanels = [
-    { id: 'page-order', title: 'Page Order', content: pageOrderPanel },
-    ...pageOrder.map(id => OWNER_MICROSITE_SECTIONS.find(section => section.id === id)).filter((section): section is typeof OWNER_MICROSITE_SECTIONS[number] => Boolean(section)).map(({ id, label }) => {
+  const accordionPanels = pageOrder.map(id => OWNER_MICROSITE_SECTIONS.find(section => section.id === id)).filter((section): section is typeof OWNER_MICROSITE_SECTIONS[number] => Boolean(section)).map(({ id, label }, index) => {
       const available = id === 'business' || business.microsite_defaults?.[id]?.available_to_businesses !== false;
       const visible = id === 'business' || business.section_enabled?.[id] !== false;
-      return { id: `section-${id}`, title: label, content: <><div className="flex flex-wrap items-center justify-between gap-3"><label className="inline-flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={visible} disabled={!available || id === 'business'} onChange={event => { const checked = event.target.checked; setBusiness(current => ({ ...current, section_enabled: { ...(current.section_enabled || {}), [id]: checked } })); setSourceTextDirty(true); setSaveMessage('Unsaved section visibility changes.'); }} />Show section</label>{!available && <span className="text-sm text-slate-600">This section is unavailable publicly; you can still edit its saved content.</span>}<button type="button" onClick={() => onSectionChange(id)} className="min-h-11 rounded-lg bg-blue-700 px-4 font-bold text-white">Manage {label}</button></div>{sectionAppearanceControls(id)}</> };
-    }),
-  ];
+      return {
+        id: `section-${id}`, title: label, onOpen: () => onSectionChange(id),
+        actions: <><button type="button" disabled={id === 'business' || index < 2} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, -1))} aria-label={`Move ${label} up`} className="min-h-10 rounded border px-3 disabled:opacity-40">↑</button><button type="button" disabled={id === 'business' || index === pageOrder.length - 1} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, 1))} aria-label={`Move ${label} down`} className="min-h-10 rounded border px-3 disabled:opacity-40">↓</button></>,
+        content: <><div className="flex flex-wrap items-center justify-between gap-3"><label className="inline-flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={visible} disabled={!available || id === 'business'} onChange={event => { const checked = event.target.checked; setBusiness(current => ({ ...current, section_enabled: { ...(current.section_enabled || {}), [id]: checked } })); setSourceTextDirty(true); setSaveMessage('Unsaved section visibility changes.'); }} />Show section</label>{!available && <span className="text-sm text-slate-600">This section is unavailable publicly; you can still edit its saved content.</span>}<button type="button" onClick={() => onSectionChange(id)} className="min-h-11 rounded-lg bg-blue-700 px-4 font-bold text-white">Manage {label}</button><button type="button" onClick={() => restoreSectionDefaults(id)} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 font-bold text-slate-800">Restore Defaults</button></div>{sectionAppearanceControls(id)}</>,
+      };
+    });
 
   useEffect(() => { setSelected(null); setHovered(null); setPanelOpen(false); }, [activeSection]);
   const sourceLanguage = business.source_content_language || lang;
@@ -396,7 +408,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
         {!published && <p id="microsite-view-live-hint" className="text-xs text-slate-500 sm:text-right">Save a draft, then select Publish changes.</p>}
       </div>
     </header>
-    <section aria-label={`${sectionTitle} section controls`}><h2 className="mb-3 text-xl font-black text-slate-950">MicroSite pages and order</h2><MicrositeAccordion storageKey={`owner-microsite-panels-${business.id}`} panels={accordionPanels} /></section>
+    <section aria-label={`${sectionTitle} section controls`}><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-black text-slate-950">MicroSite pages and order</h2><button type="button" disabled={!business.microsite_page_order} onClick={() => { setBusiness(current => ({ ...current, microsite_page_order: null })); setSourceTextDirty(true); setSaveMessage('Unsaved reset to the platform default order. Save the draft and publish to update the live MicroSite.'); }} className="min-h-10 rounded border border-slate-300 px-3 font-bold text-slate-800 disabled:opacity-50">Restore Default Order</button></div><MicrositeAccordion storageKey={`owner-microsite-panels-${business.id}`} panels={accordionPanels} /></section>
     <section aria-label="Microsite appearance preview" className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:p-4">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><button type="button" data-section-editor-launch onClick={openActiveSectionEditor} className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 font-bold text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Manage {sectionTitle}</button><button type="button" role="switch" aria-checked={editMode} onClick={() => { setEditMode((value) => !value); setSelected(null); setHovered(null); setPanelOpen(false); }} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{previewCopy.editMode || 'Edit mode'}: {editMode ? previewCopy.editModeOn || 'On' : previewCopy.editModeOff || 'Off'}</button></div>
       <div ref={previewRef} data-edit-microsite-preview className="edit-microsite-preview relative" data-edit-mode={editMode ? 'on' : 'off'} data-active-layer={visibleSelection?.layer || ''} data-border-editing={editMode && selected?.layer === 'border' && panelOpen ? 'true' : undefined} tabIndex={editMode ? 0 : undefined} aria-label="Microsite preview. Use left and right arrow keys to choose a visual layer, Enter to edit it, and Escape to clear selection." onPointerMove={onPointerMove} onPointerLeave={() => setHovered(null)} onClickCapture={onPreviewClick} onKeyDown={selectKeyboardLayer}>

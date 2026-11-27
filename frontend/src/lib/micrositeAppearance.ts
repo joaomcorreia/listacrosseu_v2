@@ -56,13 +56,27 @@ export function resolvePublishedMicrositeAppearance(
     || source.premium_sidebar?._claimed_listing?.published?.background_image
     || '';
   const hasSelectedColor = Boolean(validColor(selected.background_color, ''));
+  const selectedModeSuppressesImages = selected.background_mode === 'color' || selected.background_mode === 'gradient';
+  const platformHasColor = Boolean(validColor(platform.background_color, ''));
+  const platformModeSuppressesImages = !selected.background_mode && !hasSelectedColor && (
+    platform.background_mode === 'color'
+    || platform.background_mode === 'gradient'
+    || (!platform.background_image && platformHasColor)
+  );
   // A custom color is an intentional newer appearance selection and therefore
   // must win over a legacy image when no newer image was selected.
-  const resolvedImage = selectedImage || (hasSelectedColor ? '' : legacyPublishedImage) || (hasSelectedColor ? '' : platform.background_image) || (section === 'business' ? DEFAULT_CLAIMED_BUSINESS_BACKGROUND : '');
+  const inheritedImage = section === 'business'
+    ? legacyPublishedImage || platform.background_image
+    : platform.background_image || legacyPublishedImage;
+  const suppressInheritedImages = selectedModeSuppressesImages || hasSelectedColor || platformModeSuppressesImages;
+  const resolvedImage = selectedModeSuppressesImages ? '' : selectedImage || (suppressInheritedImages ? '' : inheritedImage) || (section === 'business' && !suppressInheritedImages ? DEFAULT_CLAIMED_BUSINESS_BACKGROUND : '');
+  const backgroundMode = selected.background_mode
+    || (selectedImage ? 'image' : hasSelectedColor ? 'color' : undefined)
+    || platform.background_mode
+    || (platform.background_image ? 'image' : platformHasColor ? 'color' : undefined)
+    || (legacyPublishedImage ? 'image' : section === 'business' ? 'image' : undefined);
   return {
-    background_mode: selected.background_mode || (platform.background_mode
-      ? selectedImage ? 'image' : hasSelectedColor ? 'color' : legacyPublishedImage ? 'image' : platform.background_mode
-      : undefined),
+    background_mode: backgroundMode,
     gradient_color_1: selected.gradient_color_1 || platform.gradient_color_1,
     gradient_color_2: selected.gradient_color_2 || platform.gradient_color_2,
     gradient_direction: selected.gradient_direction || platform.gradient_direction,
