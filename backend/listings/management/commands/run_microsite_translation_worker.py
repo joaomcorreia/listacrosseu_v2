@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from listings.models import BusinessTranslation
 from listings.services.ai_suggestions import suggestions_are_available
-from listings.services.business_translation import _next_worker_candidate, process_one
+from listings.services.business_translation import PUBLIC_TARGETS, _next_worker_candidate, process_one
 from listings.services.translation_provider_budget import BudgetError, platform_budget_status
 
 
@@ -19,6 +19,9 @@ class Command(BaseCommand):
         parser.add_argument("--max-runtime-seconds", type=int, default=900)
         parser.add_argument("--poll-seconds", type=float, default=2)
         parser.add_argument("--idle-timeout-seconds", type=int, default=30)
+        parser.add_argument("--business-id", type=int)
+        parser.add_argument("--target-language", choices=PUBLIC_TARGETS)
+        parser.add_argument("--channel", choices=("draft", "published"))
         parser.add_argument(
             "--continuous", action="store_true",
             help="Keep polling after bounded cycles; service managers can stop the worker with SIGTERM.",
@@ -37,6 +40,11 @@ class Command(BaseCommand):
             raise CommandError("--poll-seconds must be between 0.25 and 30.")
         if not 1 <= idle_timeout <= 300:
             raise CommandError("--idle-timeout-seconds must be between 1 and 300.")
+        scoped = any(options[key] is not None for key in ("business_id", "target_language", "channel"))
+        if scoped and (options["business_id"] is None or options["target_language"] is None):
+            raise CommandError("A scoped worker requires both --business-id and --target-language.")
+        if options["business_id"] is not None and options["business_id"] < 1:
+            raise CommandError("--business-id must be positive.")
         if not getattr(settings, "MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED", False):
             raise CommandError("Automatic translation processing is disabled for this process.")
         if settings.STAGING_NOINDEX is not True and not getattr(
@@ -58,6 +66,8 @@ class Command(BaseCommand):
             self._run_worker(
                 max_jobs=max_jobs, max_runtime=max_runtime, poll_seconds=poll_seconds,
                 idle_timeout=idle_timeout, continuous=options["continuous"],
+                business_id=options["business_id"], target_language=options["target_language"],
+                channel_filter=options["channel"],
                 stop_requested=stop_requested,
             )
         except KeyboardInterrupt:
@@ -68,7 +78,8 @@ class Command(BaseCommand):
                 signal.signal(signum, handler)
 
     def _run_worker(self, *, max_jobs, max_runtime, poll_seconds, idle_timeout,
-                    continuous, stop_requested):
+                    continuous, stop_requested, business_id=None, target_language=None,
+                    channel_filter=None):
         started = time.monotonic()
         last_work = started
         processed = 0
@@ -83,7 +94,9 @@ class Command(BaseCommand):
                 started = time.monotonic()
                 last_work = started
                 continue
-            candidate = _next_worker_candidate(v1_only=True)
+            candidate = _next_worker_candidate(
+                business_id, v1_only=True, target_language=target_language, channel_filter=channel_filter,
+            )
             if candidate is None:
                 now = time.monotonic()
                 idle_remaining = idle_timeout - (now - last_work)
@@ -114,7 +127,13 @@ class Command(BaseCommand):
                 channel: dict(row.get("attempts_by_language") or {})
                 for channel, row in before.items()
             }
-            worked = process_one(v1_only=True)
+            worker_options = {"v1_only": True}
+            if business_id is not None:
+                worker_options.update(
+                    business_id=business_id, target_language=target_language,
+                    channel_filter=channel_filter,
+                )
+            worked = process_one(**worker_options)
             if not worked:
                 time.sleep(poll_seconds)
                 continue

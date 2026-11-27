@@ -15,9 +15,12 @@
 - `--continuous` keeps the worker alive across bounded cycles, polls while idle, and pauses/rechecks when the platform budget is exhausted. Without this option the existing bounded command behavior remains available.
 - SIGTERM/SIGINT stops new claims and restores prior signal handlers after shutdown. The systemd example uses `flock`, bounded cycles, restart-on-failure, and a 60-second stop timeout; the worker has no network listener or port reservation.
 - Database claim tokens/leases prevent two workers from processing the same live job. A stale claim known to be pre-dispatch is safely requeued. A stale claim after dispatch is marked uncertain and is not automatically retried.
+- The worker accepts an optional paired `--business-id` / `--target-language` scope and optional channel filter. Candidate selection and claiming both enforce the scope, so a staging daemon can wait for the approved Spanish action without consuming Cathedral Steel's already-pending Portuguese batch. The default worker remains unrestricted for normal queue processing.
 - Owner edits made during provider execution are preserved, and stale source responses cannot overwrite newer work.
 - The dashboard continues status polling with capped backoff while a job is active, and treats protected original-title fields as complete.
 - Verification already completed with mocked responses: 40 backend tests across worker, translation, and public-projection suites; 20 backend batch/scoped-worker/provider-transport tests; 16 frontend tests; TypeScript, targeted ESLint, and `git diff --check` passed.
+- Staging preflight on 2026-11-27: the established launcher selects `.codex-recovery-02b-test.sqlite3` with `STAGING_NOINDEX=True`; Cathedral Steel is configured for `en`, `pt`, `es`; Spanish has 11 missing fields and 5 protected `original-preserved` video titles. A Portuguese batch is separately pending, so Spanish worker activation must use the new business/language/channel scope.
+- Scoped-worker regression verification: `listings.tests_automatic_translation_worker` and `listings.tests_per_field_translation` passed (36 tests) after adding the scoped wait behavior.
 
 ## Local staging activation requirements
 

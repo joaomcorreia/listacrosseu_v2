@@ -7,7 +7,7 @@ from django.core.management import call_command, CommandError
 from django.test import TestCase, override_settings
 
 from listings.models import Business, BusinessTranslation, Country
-from listings.services.business_translation import process_one
+from listings.services.business_translation import _next_worker_candidate, process_one
 
 
 class AutomaticTranslationWorkerTests(TestCase):
@@ -162,6 +162,43 @@ class AutomaticTranslationWorkerTests(TestCase):
         self.assertIn("Restart=on-failure", content)
         self.assertIn("TimeoutStopSec=60s", content)
         self.assertNotIn("ListenStream=", content)
+
+    def test_scoped_candidate_ignores_other_language_until_requested_batch_is_queued(self):
+        self.assertIsNone(_next_worker_candidate(
+            self.business.pk, v1_only=True, target_language="es", channel_filter="draft",
+        ))
+        state = deepcopy(self.job.state)
+        state["channels"]["draft"]["active_targets"] = ["es"]
+        self.job.state = state
+        self.job.save(update_fields=["state", "updated_at"])
+        candidate = _next_worker_candidate(
+            self.business.pk, v1_only=True, target_language="es", channel_filter="draft",
+        )
+        self.assertEqual(candidate["pk"], self.job.pk)
+
+    def test_continuous_scoped_worker_waits_for_business_language_and_channel(self):
+        with (
+            self._run_settings(),
+            patch("listings.management.commands.run_microsite_translation_worker.time.sleep",
+                  side_effect=KeyboardInterrupt),
+            patch("listings.management.commands.run_microsite_translation_worker._next_worker_candidate",
+                  return_value=None) as candidate,
+            patch("listings.management.commands.run_microsite_translation_worker.suggestions_are_available",
+                  return_value=True),
+        ):
+            call_command(
+                "run_microsite_translation_worker", continuous=True,
+                business_id=self.business.pk, target_language="es", channel="draft",
+                max_runtime_seconds=10, poll_seconds=0.25, stdout=StringIO(),
+            )
+        candidate.assert_called_once_with(
+            self.business.pk, v1_only=True, target_language="es", channel_filter="draft",
+        )
+
+    @override_settings(MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True)
+    def test_scoped_worker_requires_both_business_and_language(self):
+        with self.assertRaisesMessage(CommandError, "requires both --business-id and --target-language"):
+            call_command("run_microsite_translation_worker", business_id=self.business.pk, stdout=StringIO())
 
     @override_settings(
         STAGING_NOINDEX=False,

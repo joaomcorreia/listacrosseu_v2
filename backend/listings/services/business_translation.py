@@ -471,7 +471,7 @@ def _job_status(state):
         'failed' if any(row['status'] == 'failed' for row in rows) else 'done')
 
 
-def _next_worker_candidate(business_id=None, *, v1_only=False):
+def _next_worker_candidate(business_id=None, *, v1_only=False, target_language=None, channel_filter=None):
     """Skip fresh leases and legacy/deferred rows a V1 worker cannot claim."""
     query = BusinessTranslation.objects.filter(
         Q(status='pending') | Q(status='running', updated_at__lt=timezone.now()-LEASE)
@@ -487,7 +487,9 @@ def _next_worker_candidate(business_id=None, *, v1_only=False):
         if any(channel.get('status') == 'pending'
                and not channel.get('draft_only_deferred')
                and (not v1_only or bool(channel.get('active_targets')))
-               for channel in channels.values()):
+               and (channel_filter is None or name == channel_filter)
+               and (target_language is None or channel.get('active_targets') == [target_language])
+               for name, channel in channels.items()):
             return item
     return None
 
@@ -950,7 +952,7 @@ def _restore_reconfirmed_cells(row):
                 cell['status'] = 'generated'
 
 
-def process_one(business_id=None, *, v1_only=False):
+def process_one(business_id=None, *, v1_only=False, target_language=None, channel_filter=None):
     # Fail closed: recovery installs queue/read/edit support, but no worker may
     # detect or generate text until the provider path is separately approved.
     from django.conf import settings
@@ -961,7 +963,9 @@ def process_one(business_id=None, *, v1_only=False):
     ):
         return False
     """One leased provider batch, bounded even when workers crash repeatedly."""
-    candidate = _next_worker_candidate(business_id, v1_only=v1_only)
+    candidate = _next_worker_candidate(
+        business_id, v1_only=v1_only, target_language=target_language, channel_filter=channel_filter,
+    )
     if not candidate:
         return False
     with transaction.atomic():
@@ -976,7 +980,9 @@ def process_one(business_id=None, *, v1_only=False):
             return _recover_stale_worker_claim(business, job, state)
         channel = next((key for key, row in state['channels'].items()
                         if row['status'] == 'pending' and not row.get('draft_only_deferred') and
-                        (not v1_only or bool(row.get('active_targets')))), None)
+                        (not v1_only or bool(row.get('active_targets'))) and
+                        (channel_filter is None or key == channel_filter) and
+                        (target_language is None or row.get('active_targets') == [target_language])), None)
         if channel is None:
             if v1_only:
                 # A legacy published channel can still be pending on this
