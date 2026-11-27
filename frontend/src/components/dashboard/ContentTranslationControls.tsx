@@ -112,9 +112,10 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
         const needsWork = activeTargets.some((language) => language !== next.site_languages.primary &&
           next.languages.find((row) => row.language === language)?.fields.some((field) => ['missing', 'stale', 'failed'].includes(field.status)));
         const hasActiveWork = needsWork && ['pending', 'running'].includes(next.status);
-        if (hasActiveWork && pollAttempts.current < 20) {
-          pollAttempts.current += 1;
-          timer = setTimeout(read, 3000);
+        if (hasActiveWork) {
+          const delay = Math.min(3000 * (2 ** Math.min(pollAttempts.current, 3)), 15000);
+          pollAttempts.current = Math.min(pollAttempts.current + 1, 4);
+          timer = setTimeout(read, delay);
         } else if (!hasActiveWork) {
           pollAttempts.current = 0;
         }
@@ -123,7 +124,7 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
           const selectedFields = fields.filter(field => pendingGenerationFields.current.includes(field.key));
           const failed = next.status === 'failed' || selectedFields.some(field => field.status === 'failed' || field.retryable);
           const complete = pendingGenerationFields.current.length > 0 && selectedFields.length === pendingGenerationFields.current.length
-            && selectedFields.every(field => ['generated', 'owner-edited'].includes(field.status));
+            && selectedFields.every(field => ['generated', 'owner-edited', 'original-preserved'].includes(field.status));
           if (failed) {
             setMessage(queueCopy.needsAttention);
             clearPendingGeneration();

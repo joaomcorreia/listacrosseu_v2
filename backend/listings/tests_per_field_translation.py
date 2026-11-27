@@ -1,5 +1,6 @@
 from contextlib import nullcontext
 from copy import deepcopy
+from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from unittest.mock import patch
 from uuid import uuid4
@@ -7,6 +8,7 @@ from uuid import uuid4
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from listings.models import (
@@ -285,6 +287,102 @@ class PerFieldTranslationGenerationTests(TestCase):
         fields = self._fields(self._review())
         self.assertEqual(fields[key]['status'], 'original-preserved')
         self.assertEqual(fields[about_key]['status'], 'generated')
+
+    def test_worker_recovers_a_pre_dispatch_crash_without_sending_twice(self):
+        key = '["about","body"]'
+        queued = self._post('generate_missing', self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        job = BusinessTranslation.objects.get(business=self.business)
+        state = deepcopy(job.state)
+        state.update(token='interrupted-claim', active_channel='draft', active_language='nl',
+                     active_field_keys=[key], active_attempt={
+                         'token': 'interrupted-claim', 'phase': 'claimed', 'field_keys': [key],
+                     })
+        job.state = state
+        job.status = 'running'
+        job.save(update_fields=['state', 'status', 'updated_at'])
+        BusinessTranslation.objects.filter(pk=job.pk).update(updated_at=timezone.now() - timedelta(minutes=6))
+
+        with patch('listings.services.business_translation.generate_website_translation') as provider:
+            self.assertFalse(process_one(self.business.pk, v1_only=True))
+            provider.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'pending')
+        self.assertNotIn('active_attempt', job.state)
+        provider = self._run_worker(lambda payload: {key: 'Vertaalde About-tekst'})
+        self.assertEqual(provider.call_count, 1)
+        self.assertEqual(self._fields(self._review())[key]['status'], 'generated')
+
+    def test_worker_does_not_replay_a_stale_post_dispatch_claim(self):
+        key = '["about","body"]'
+        queued = self._post('generate_missing', self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        job = BusinessTranslation.objects.get(business=self.business)
+        state = deepcopy(job.state)
+        state.update(token='interrupted-request', active_channel='draft', active_language='nl',
+                     active_field_keys=[key], active_attempt={
+                         'token': 'interrupted-request', 'phase': 'dispatching', 'field_keys': [key],
+                     })
+        job.state = state
+        job.status = 'running'
+        job.save(update_fields=['state', 'status', 'updated_at'])
+        BusinessTranslation.objects.filter(pk=job.pk).update(updated_at=timezone.now() - timedelta(minutes=6))
+
+        with patch('listings.services.business_translation.generate_website_translation') as provider:
+            self.assertTrue(process_one(self.business.pk, v1_only=True))
+            self.assertFalse(process_one(self.business.pk, v1_only=True))
+            provider.assert_not_called()
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'failed')
+        self.assertEqual(job.state['channels']['draft']['target_errors']['nl'], 'WorkerInterruptedUncertain')
+        self.assertEqual(self._fields(self._review())[key]['status'], 'failed')
+
+    def test_source_change_between_claim_and_dispatch_skips_provider_call(self):
+        key = '["about","body"]'
+        queued = self._post('generate_missing', self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+        from listings.services.business_translation import _mark_translation_dispatching
+
+        def change_source_then_mark(job_id, token, expected_hash):
+            self.business.refresh_from_db()
+            sidebar = deepcopy(self.business.premium_sidebar)
+            sidebar['_claimed_listing']['draft']['description'] = 'Updated source while the worker was claiming.'
+            self.business.premium_sidebar = sidebar
+            self.business.save(update_fields=['premium_sidebar'])
+            enqueue(self.business, channel='draft', targets=('nl',), target_scope=('nl',), charge_credits=False)
+            return _mark_translation_dispatching(job_id, token, expected_hash)
+
+        with patch('listings.services.business_translation._mark_translation_dispatching', side_effect=change_source_then_mark), \
+             patch('listings.services.business_translation.generate_website_translation') as provider:
+            self.assertTrue(process_one(self.business.pk, v1_only=True))
+            provider.assert_not_called()
+        self.assertEqual(BusinessTranslation.objects.get(business=self.business).status, 'pending')
+        self.assertEqual(self.business.premium_sidebar['_claimed_listing']['draft']['description'],
+                         'Updated source while the worker was claiming.')
+
+    def test_manual_owner_edit_during_batch_wins_without_a_second_worker_claim(self):
+        key = '["about","body"]'
+        queued = self._post('generate_missing', self._review(), [key])
+        self.assertEqual(queued.status_code, 200, queued.data)
+
+        def provider(payload):
+            self.assertEqual(set(payload['fields']), {key})
+            current = self._review()
+            edited = self.client.post(self.url, {
+                'action': 'edit', 'language': 'nl', 'key': key,
+                'value': 'Handmatige vertaling tijdens de batch.',
+                'revision': current['revision'],
+            }, format='json')
+            self.assertEqual(edited.status_code, 200, edited.data)
+            self.assertEqual(BusinessTranslation.objects.get(business=self.business).status, 'running')
+            self.assertFalse(process_one(self.business.pk, v1_only=True))
+            return {key: 'Overschrijvende machinevertaling'}
+
+        mocked = self._run_worker(provider)
+        self.assertEqual(mocked.call_count, 1)
+        completed = self._fields(self._review())[key]
+        self.assertEqual(completed['status'], 'owner-edited')
+        self.assertEqual(completed['value'], 'Handmatige vertaling tijdens de batch.')
 
     def test_generated_field_can_be_explicitly_regenerated_and_request_is_idempotent(self):
         key = '["about","body"]'

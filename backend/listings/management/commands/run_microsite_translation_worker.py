@@ -1,4 +1,6 @@
+import signal
 import time
+from threading import Event
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -17,6 +19,10 @@ class Command(BaseCommand):
         parser.add_argument("--max-runtime-seconds", type=int, default=900)
         parser.add_argument("--poll-seconds", type=float, default=2)
         parser.add_argument("--idle-timeout-seconds", type=int, default=30)
+        parser.add_argument(
+            "--continuous", action="store_true",
+            help="Keep polling after bounded cycles; service managers can stop the worker with SIGTERM.",
+        )
 
     def handle(self, *args, **options):
         max_jobs = options["max_jobs"]
@@ -43,16 +49,48 @@ class Command(BaseCommand):
         if not suggestions_are_available():
             raise CommandError("The translation provider is not configured and enabled for this process.")
 
+        stop_requested = Event()
+        old_handlers = {}
+        for signum in (signal.SIGTERM, signal.SIGINT):
+            old_handlers[signum] = signal.getsignal(signum)
+            signal.signal(signum, lambda *_args: stop_requested.set())
+        try:
+            self._run_worker(
+                max_jobs=max_jobs, max_runtime=max_runtime, poll_seconds=poll_seconds,
+                idle_timeout=idle_timeout, continuous=options["continuous"],
+                stop_requested=stop_requested,
+            )
+        except KeyboardInterrupt:
+            stop_requested.set()
+            self.stdout.write(self.style.SUCCESS("Bounded worker stopped on shutdown request."))
+        finally:
+            for signum, handler in old_handlers.items():
+                signal.signal(signum, handler)
+
+    def _run_worker(self, *, max_jobs, max_runtime, poll_seconds, idle_timeout,
+                    continuous, stop_requested):
         started = time.monotonic()
         last_work = started
         processed = 0
+        total_processed = 0
         self.stdout.write("Bounded MicroSite translation worker started; provider values are not logged.")
-        while processed < max_jobs and time.monotonic() - started < max_runtime:
+        while not stop_requested.is_set():
+            elapsed = time.monotonic() - started
+            if processed >= max_jobs or elapsed >= max_runtime:
+                if not continuous:
+                    break
+                processed = 0
+                started = time.monotonic()
+                last_work = started
+                continue
             candidate = _next_worker_candidate(v1_only=True)
             if candidate is None:
                 now = time.monotonic()
                 idle_remaining = idle_timeout - (now - last_work)
                 runtime_remaining = max_runtime - (now - started)
+                if continuous:
+                    time.sleep(min(poll_seconds, runtime_remaining))
+                    continue
                 if idle_remaining <= 0 or runtime_remaining <= 0:
                     break
                 time.sleep(min(poll_seconds, idle_remaining, runtime_remaining))
@@ -65,6 +103,9 @@ class Command(BaseCommand):
                 raise CommandError(f"Translation budget is unavailable; worker stopped: {exc}") from exc
             if budget["blocked"] or budget["remaining_requests"] < 1:
                 self.stdout.write(self.style.WARNING("Provider request budget exhausted; worker stopped."))
+                if continuous:
+                    time.sleep(min(60, max(poll_seconds, max_runtime - (time.monotonic() - started))))
+                    continue
                 break
 
             job_id = candidate["pk"]
@@ -79,6 +120,7 @@ class Command(BaseCommand):
                 continue
 
             processed += 1
+            total_processed += 1
             last_work = time.monotonic()
             current = BusinessTranslation.objects.only("state").get(pk=job_id).state
             after = current.get("channels", {})
@@ -96,5 +138,5 @@ class Command(BaseCommand):
                 time.sleep(min(retry_delay, max(0, max_runtime - (time.monotonic() - started))))
 
         self.stdout.write(self.style.SUCCESS(
-            f"Bounded worker stopped after {processed} job batch(es)."
+            f"Bounded worker stopped after {total_processed} job batch(es)."
         ))

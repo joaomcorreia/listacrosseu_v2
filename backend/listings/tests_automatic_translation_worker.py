@@ -1,5 +1,6 @@
 from copy import deepcopy
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 from django.core.management import call_command, CommandError
@@ -119,6 +120,48 @@ class AutomaticTranslationWorkerTests(TestCase):
                 stdout=StringIO(),
             )
         process_one.assert_not_called()
+
+    @patch("listings.management.commands.run_microsite_translation_worker.time.sleep", side_effect=KeyboardInterrupt)
+    @patch("listings.management.commands.run_microsite_translation_worker._next_worker_candidate", return_value=None)
+    @patch("listings.management.commands.run_microsite_translation_worker.suggestions_are_available", return_value=True)
+    def test_continuous_worker_stops_gracefully_on_shutdown(self, _credential, _candidate, sleep):
+        output = StringIO()
+        with self._run_settings():
+            call_command(
+                "run_microsite_translation_worker", continuous=True,
+                max_jobs=1, max_runtime_seconds=10, poll_seconds=0.25,
+                idle_timeout_seconds=1, stdout=output,
+            )
+        sleep.assert_called_once()
+        self.assertIn("Bounded worker stopped on shutdown request.", output.getvalue())
+
+    @patch("listings.management.commands.run_microsite_translation_worker.time.sleep", side_effect=KeyboardInterrupt)
+    @patch("listings.management.commands.run_microsite_translation_worker.platform_budget_status")
+    @patch("listings.management.commands.run_microsite_translation_worker._next_worker_candidate")
+    @patch("listings.management.commands.run_microsite_translation_worker.suggestions_are_available", return_value=True)
+    @patch("listings.management.commands.run_microsite_translation_worker.process_one")
+    def test_continuous_worker_pauses_at_budget_limit_without_processing(
+        self, process_one, _credential, candidate, budget, sleep
+    ):
+        candidate.return_value = {"pk": self.job.pk, "state": deepcopy(self.state)}
+        budget.return_value = {"blocked": False, "remaining_requests": 0}
+        with self._run_settings():
+            call_command(
+                "run_microsite_translation_worker", continuous=True,
+                max_jobs=1, max_runtime_seconds=10, poll_seconds=0.25,
+                idle_timeout_seconds=1, stdout=StringIO(),
+            )
+        process_one.assert_not_called()
+        budget.assert_called_once_with("staging")
+        sleep.assert_called_once()
+
+    def test_service_template_uses_continuous_graceful_worker_without_a_listener(self):
+        template = Path(__file__).resolve().parents[2] / "deploy" / "systemd" / "listacrosseu-translation-worker.service.example"
+        content = template.read_text(encoding="utf-8")
+        self.assertIn("manage.py run_microsite_translation_worker --continuous", content)
+        self.assertIn("Restart=on-failure", content)
+        self.assertIn("TimeoutStopSec=60s", content)
+        self.assertNotIn("ListenStream=", content)
 
     @override_settings(
         STAGING_NOINDEX=False,

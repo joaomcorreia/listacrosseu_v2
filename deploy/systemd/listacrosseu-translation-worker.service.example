@@ -1,5 +1,5 @@
 [Unit]
-Description=ListAcrossEU bounded MicroSite translation worker
+Description=ListAcrossEU automatic MicroSite translation worker
 After=network-online.target
 Wants=network-online.target
 ConditionPathExists=/etc/listacrosseu/translation-worker.env
@@ -12,10 +12,10 @@ WorkingDirectory=/REPLACE/WITH/EXISTING/LISTACROSSEU/backend
 EnvironmentFile=/etc/listacrosseu/translation-worker.env
 RuntimeDirectory=listacrosseu-translation-worker
 RuntimeDirectoryMode=0750
-ExecStart=/usr/bin/flock --nonblock /run/listacrosseu-translation-worker/worker.lock /REPLACE/WITH/EXISTING/VENV/bin/python manage.py run_microsite_translation_worker --max-jobs 20 --max-runtime-seconds 300 --poll-seconds 2 --idle-timeout-seconds 30
+ExecStart=/usr/bin/flock --nonblock /run/listacrosseu-translation-worker/worker.lock /REPLACE/WITH/EXISTING/VENV/bin/python manage.py run_microsite_translation_worker --continuous --max-jobs 20 --max-runtime-seconds 300 --poll-seconds 2 --idle-timeout-seconds 30
 Restart=on-failure
 RestartSec=30s
-TimeoutStopSec=30s
+TimeoutStopSec=60s
 KillSignal=SIGTERM
 UMask=0077
 NoNewPrivileges=true

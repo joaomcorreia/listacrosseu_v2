@@ -451,10 +451,10 @@ def _merge_reconciled_channel_cells(previous, current, source):
     return merged
 
 
-def _fail_language(row, language, error):
+def _fail_language(row, language, error, field_keys=None):
     """Exhaust only the attempted target; other locales can keep progressing."""
     row.setdefault('target_errors', {})[language] = error
-    field_scope = row.get('active_field_scope')
+    field_scope = row.get('active_field_scope') if field_keys is None else set(field_keys)
     for key, cell in row['targets'][language].items():
         if (cell['status'] in ('missing', 'stale')
                 and not original_text_is_protected(key, cell, row.get('fields', {}).get(key))
@@ -504,6 +504,75 @@ def _hold_source_language_conflict(row):
     row['credit_exhausted_targets'] = []
     row['status'] = 'held'
     row['error'] = 'SourceLanguageConflict'
+
+
+def _clear_worker_claim(state):
+    state['token'] = ''
+    for key in ('active_attempt', 'active_channel', 'active_language', 'active_field_keys'):
+        state.pop(key, None)
+
+
+def _recover_stale_worker_claim(business, job, state):
+    """Requeue work before provider dispatch; never replay an uncertain call."""
+    attempt = state.get('active_attempt')
+    phase = attempt.get('phase') if isinstance(attempt, dict) else None
+    channel = state.get('active_channel')
+    row = state.get('channels', {}).get(channel) if channel else None
+    if phase == 'claimed':
+        _clear_worker_claim(state)
+        job.state = state
+        job.status = _job_status(state)
+        job.save(update_fields=['state', 'status', 'updated_at'])
+        return False
+
+    failure = 'WorkerInterruptedUncertain'
+    if isinstance(row, dict):
+        language = state.get('active_language')
+        if language in row.get('targets', {}):
+            row.setdefault('target_errors', {})[language] = failure
+            _fail_language(row, language, failure, state.get('active_field_keys') or [])
+            reservation_id = row.get('credit_reservations_by_target', {}).pop(language, None)
+            if reservation_id:
+                from .translation_credits import release_job
+                release_job(reservation_id)
+            row.get('credit_fields_by_target', {}).pop(language, None)
+            row.get('credit_exempt_fields_by_target', {}).pop(language, None)
+        else:
+            row.update(status='held', error=failure)
+        refresh_operation = row.pop('refresh_operation_key', None)
+        if refresh_operation:
+            from .translation_refresh import release_refresh
+            release_refresh(business, refresh_operation)
+            released = [value for value in row.get('released_refresh_operations', [])
+                        if isinstance(value, str)]
+            if refresh_operation not in released:
+                released.append(refresh_operation)
+            row['released_refresh_operations'] = released[-20:]
+
+    _clear_worker_claim(state)
+    job.state = state
+    job.status = _job_status(state)
+    job.save(update_fields=['state', 'status', 'updated_at'])
+    return True
+
+
+def _mark_translation_dispatching(job_id, token, expected_hash):
+    """Persist the no-replay boundary immediately before provider execution."""
+    with transaction.atomic():
+        job = BusinessTranslation.objects.select_for_update().get(pk=job_id)
+        state = deepcopy(job.state)
+        attempt = state.get('active_attempt')
+        if (state.get('token') != token or not isinstance(attempt, dict)
+                or attempt.get('token') != token):
+            return False
+        channel = state.get('active_channel')
+        row = state.get('channels', {}).get(channel, {})
+        if row.get('hash') != expected_hash:
+            return False
+        attempt['phase'] = 'dispatching'
+        job.state = state
+        job.save(update_fields=['state', 'updated_at'])
+        return True
 
 
 @transaction.atomic
@@ -720,9 +789,16 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
     if channels.get(channel) == row:
         return job
     channels[channel] = row
-    state['token'] = ''  # Invalidate an in-flight request after any owner write.
+    active_attempt = state.get('active_attempt')
+    active_claim = bool(
+        job.status == 'running' and state.get('token')
+        and isinstance(active_attempt, dict)
+        and active_attempt.get('phase') in ('claimed', 'dispatching')
+    )
+    if not active_claim:
+        state['token'] = ''
     job.state = state
-    job.status = _job_status(state)
+    job.status = 'running' if active_claim else _job_status(state)
     job.save(update_fields=['state', 'status', 'updated_at'])
     return job
 
@@ -891,9 +967,13 @@ def process_one(business_id=None, *, v1_only=False):
     with transaction.atomic():
         business = Business.objects.select_for_update().get(pk=candidate['business_id'])
         job = BusinessTranslation.objects.select_for_update().get(pk=candidate['pk'])
-        if job.status not in ('pending', 'running') or job.status == 'running' and job.updated_at > timezone.now()-LEASE:
+        if job.status not in ('pending', 'running'):
             return False
         state = deepcopy(job.state)
+        if job.status == 'running':
+            if job.updated_at > timezone.now()-LEASE:
+                return False
+            return _recover_stale_worker_claim(business, job, state)
         channel = next((key for key, row in state['channels'].items()
                         if row['status'] == 'pending' and not row.get('draft_only_deferred') and
                         (not v1_only or bool(row.get('active_targets')))), None)
@@ -978,6 +1058,9 @@ def process_one(business_id=None, *, v1_only=False):
             return True
         token = uuid.uuid4().hex
         state['token'] = token
+        state['active_attempt'] = {
+            'token': token, 'phase': 'claimed', 'field_keys': list(fields),
+        }
         state['active_channel'] = channel
         if language:
             state['active_language'] = language
@@ -999,21 +1082,24 @@ def process_one(business_id=None, *, v1_only=False):
     from .translation_provider_budget import rollout_budget, platform_budget, BudgetError
     marker = expected.get('rollout')
     try:
-        with platform_budget(), (rollout_budget(marker['run_id']) if marker else nullcontext()):
-            if not expected['source_language']:
-                detection = detect_source_language(SimpleNamespace(), snapshot)
-                detected = resolve_source_language(SimpleNamespace(), snapshot, detection=detection)['language']
-                if not detected:
-                    error = 'Confirm the source content language before translating (' + detection.get('reason', 'unresolved') + ').'
-            elif fields:
-                translated = generate_website_translation({
-                    'source_language': expected['source_language'],
-                    **translation_target(language),
-                    'business_name': expected['business_name'], 'fields': fields})
-                if not isinstance(translated, dict) or set(translated) != set(fields) or any(
-                        not isinstance(value, str) or not value.strip() or len(value) > 5000
-                        for value in translated.values()):
-                    raise ValueError('InvalidTranslation')
+        if not _mark_translation_dispatching(candidate['pk'], token, expected['hash']):
+            error = 'SourceChanged'
+        else:
+            with platform_budget(), (rollout_budget(marker['run_id']) if marker else nullcontext()):
+                if not expected['source_language']:
+                    detection = detect_source_language(SimpleNamespace(), snapshot)
+                    detected = resolve_source_language(SimpleNamespace(), snapshot, detection=detection)['language']
+                    if not detected:
+                        error = 'Confirm the source content language before translating (' + detection.get('reason', 'unresolved') + ').'
+                elif fields:
+                    translated = generate_website_translation({
+                        'source_language': expected['source_language'],
+                        **translation_target(language),
+                        'business_name': expected['business_name'], 'fields': fields})
+                    if not isinstance(translated, dict) or set(translated) != set(fields) or any(
+                            not isinstance(value, str) or not value.strip() or len(value) > 5000
+                            for value in translated.values()):
+                        raise ValueError('InvalidTranslation')
     except BudgetError:
         error, budget_failed = ('RolloutBudgetStopped' if marker else 'PlatformBudgetStopped'), True
         translated, detected = {}, None
@@ -1044,19 +1130,23 @@ def process_one(business_id=None, *, v1_only=False):
         if marker and not worker_allowed(expected, business.pk, channel):
             state = deepcopy(job.state)
             state['channels'][channel].update(status='held', error='RolloutApprovalRevoked')
-            state['token'] = ''
+            _clear_worker_claim(state)
             job.state = state
             job.status = _job_status(state)
             job.save(update_fields=['state', 'status', 'updated_at'])
             return True
         before_state = deepcopy(job.state)
         state = deepcopy(job.state)
+        attempted_field_keys = state.get('active_field_keys') or []
         row = state['channels'][channel]
         snapshot = saved_snapshot(business, channel)
         accepted = 0
-        if snapshot is None or extract_source(snapshot, row.get('language_override'))['hash'] != expected['hash']:
+        current_hash = (extract_source(snapshot, row.get('language_override'))['hash']
+                        if snapshot is not None else None)
+        superseded_source = row.get('hash') != expected['hash']
+        if snapshot is None or current_hash != expected['hash'] and not superseded_source:
             _fail(row, 'SourceChanged')
-        if row['status'] != 'failed' and not error:
+        if not superseded_source and row['status'] != 'failed' and not error:
             if detected:
                 row['source_language'] = normalize_language(detected)
                 row['source_detection'] = deepcopy(detection)
@@ -1067,6 +1157,9 @@ def process_one(business_id=None, *, v1_only=False):
                 if key == _path(('about', 'rich')):
                     value = sanitize_about_rich(value)[0]
                 if not value.strip() or value.strip() == fields[key].strip():
+                    continue
+                current_cell = row['targets'].get(language, {}).get(key, {})
+                if current_cell.get('status') not in ('missing', 'stale'):
                     continue
                 row['targets'][language][key] = {'value': value, 'source': digest(fields[key]),
                                                 'source_language': row['source_language'], 'status': 'generated'}
@@ -1103,13 +1196,20 @@ def process_one(business_id=None, *, v1_only=False):
                     row.setdefault('attempts_by_language', {})[language] = 0
                     row.setdefault('target_errors', {}).pop(language, None)
             row['status'] = _row_status(row)
-        if row['status'] != 'failed' and language and (error or not accepted):
+        field_scope = set(attempted_field_keys)
+        language_pending = bool(language and any(
+            cell.get('status') in ('missing', 'stale')
+            and not original_text_is_protected(key, cell, row.get('fields', {}).get(key))
+            and key in field_scope
+            for key, cell in row.get('targets', {}).get(language, {}).items()
+        ))
+        if row['status'] != 'failed' and language and (error or not accepted and language_pending) and not superseded_source:
             failure = error or 'EmptyTranslation'
             row.setdefault('target_errors', {})[language] = failure
             # Provider and response failures end this explicit owner request.
             # A later attempt requires a new owner action; the worker never
             # retries a failed batch on a subsequent polling tick.
-            _fail_language(row, language, failure)
+            _fail_language(row, language, failure, attempted_field_keys)
             logger.warning('business_translation_batch_incomplete business_id=%s channel=%s language=%s units=%s error=%s provider_code=%s request_id=%s provider_message=%s attempt=%s retryable=%s',
                            business.pk, channel, language,
                            ','.join(sorted({json.loads(key)[0] for key in fields})), failure,
@@ -1150,9 +1250,7 @@ def process_one(business_id=None, *, v1_only=False):
                 settle_job(reservation_id, translated_chars)
                 row.get('credit_reservations_by_target', {}).pop(language, None)
                 row.get('credit_fields_by_target', {}).pop(language, None)
-        state['token'] = ''
-        state.pop('active_language', None)
-        state.pop('active_field_keys', None)
+        _clear_worker_claim(state)
         if marker:
             from .translation_rollout import record_changes
             state = record_changes(marker['run_id'], business.pk, before_state, state)

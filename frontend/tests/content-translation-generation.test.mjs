@@ -119,6 +119,13 @@ test('original-preserved video titles count as complete and stay out of generati
   }
 });
 
+test('translation dashboard keeps checking active jobs with capped backoff until completion', () => {
+  assert.match(component, /if \(hasActiveWork\) \{/);
+  assert.match(component, /Math\.min\(3000 \* \(2 \*\* Math\.min\(pollAttempts\.current, 3\)\), 15000\)/);
+  assert.doesNotMatch(component, /pollAttempts\.current < 20/);
+  assert.match(component, /\['generated', 'owner-edited', 'original-preserved'\]\.includes\(field\.status\)/);
+});
+
 test('Cathedral Steel Portuguese completion includes original-preserved video titles', () => {
   const fields = Array.from({ length: 16 }, (_, index) => index < 5
     ? field(`video-${index}`, 'original-preserved', `Original title ${index}`)
