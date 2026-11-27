@@ -2,15 +2,17 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import Link from '@/components/NavigationLink';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2 } from 'lucide-react';
 import { localizedAuthPath } from '@/lib/localized-routes';
 import { PUBLIC_API_BASE_URL } from '@/lib/env.public';
 import { getTranslations } from '@/i18n/translations';
+import { isStaffMfaRequiredResponse } from '@/lib/staff-mfa-routing';
 
 function csrfToken() { return document.cookie.split(';').map((value) => value.trim().split('=')).find(([key]) => key === 'csrftoken')?.[1] || ''; }
 
 export default function AuthPageClient({ lang, mode }: { lang: string; mode: 'login' | 'signup' }) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const t = getTranslations(lang);
   const copy = t.forms.claimForm;
@@ -34,7 +36,12 @@ export default function AuthPageClient({ lang, mode }: { lang: string; mode: 'lo
     try {
       const response = await fetch(`${PUBLIC_API_BASE_URL}/api/dashboard/auth/`, { method: mode === 'signup' ? 'PUT' : 'POST', credentials: 'include', cache: 'no-store', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf || csrfToken() }, body: JSON.stringify({ email: email.trim(), ...(mode === 'login' ? { password } : {}), ...(pendingToken ? { pending_token: pendingToken } : {}) }) });
       if (response.ok) { const data = await response.json().catch(() => ({})); if (mode === 'signup') { window.location.href = `/${lang}/check-email?email=${encodeURIComponent(email)}${nextPath ? `&next=${encodeURIComponent(nextPath)}` : ''}`; return; } try { sessionStorage.removeItem('listacrosseu-pending-claim'); } catch { /* ignore storage failures */ } window.location.href = data.staff_mfa_required ? `/${lang}/staff-mfa` : nextPath; return; }
-      setError((await response.json().catch(() => ({}))).detail || t.messages.error);
+      const data = await response.json().catch(() => ({}));
+      if (mode === 'login' && isStaffMfaRequiredResponse(response.status, data)) {
+        router.replace(`/${lang}/staff-mfa`);
+        return;
+      }
+      setError(data.detail || t.messages.error);
     } catch { setError(t.messages.error); }
     setLoading(false);
   }

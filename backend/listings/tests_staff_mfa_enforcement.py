@@ -100,6 +100,30 @@ class StaffMFAEnforcementTests(TestCase):
         })
         self.assertEqual(self.client.get("/admin/").status_code, 403)
 
+    def test_dashboard_login_reaches_mfa_challenge_while_protected_routes_stay_blocked(self):
+        state = StaffMFAState.objects.create(user=self.staff, enabled=True)
+        StaffTOTPDevice.objects.create(
+            state=state,
+            confirmed=True,
+            secret_ciphertext=b"isolated-test-ciphertext",
+            encryption_key_version=1,
+        )
+
+        login_response = self.client.post("/api/dashboard/auth/", {
+            "email": self.staff.email,
+            "password": "test-password-123",
+        }, format="json")
+        self.assertEqual(login_response.status_code, 200)
+        self.assertTrue(login_response.data["staff_mfa_required"])
+
+        challenge = self.client.get("/api/security/mfa/challenge/")
+        self.assertEqual(challenge.status_code, 200)
+        self.assertTrue(challenge.data["challenge_required"])
+        self.assertTrue(challenge.data["management_verification_required"])
+
+        self.assertEqual(self.client.get("/api/operations/overview/").status_code, 403)
+        self.assertEqual(self.client.get("/admin/").status_code, 403)
+
     def _assured_staff_session(self):
         state = StaffMFAState.objects.create(user=self.staff, enabled=True)
         StaffTOTPDevice.objects.create(
