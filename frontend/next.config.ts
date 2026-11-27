@@ -5,6 +5,7 @@ import { resolveBackendUrl } from "./src/lib/backend-url";
 const backendUrl = resolveBackendUrl();
 
 const nextConfig: NextConfig = {
+  allowedDevOrigins: ["127.0.0.1"],
   env: { BACKEND_URL: backendUrl },
   reactStrictMode: true,
   ...(process.platform === "win32"
