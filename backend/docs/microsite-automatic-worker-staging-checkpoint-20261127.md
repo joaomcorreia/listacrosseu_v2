@@ -32,3 +32,15 @@
 6. The owner must submit the Spanish Generate action. The automatic worker then processes the accepted job; do not invoke a worker command manually for the live test. The provider allowance is at most one additional request and there are no automatic retries.
 
 The worker must not be started until these staging checks pass. The environment seen by a bare shell currently defaults to `STAGING_NOINDEX=False`, so that shell is not sufficient evidence of staging activation.
+
+## Phase B staging readiness — 2026-11-27
+
+- Worker implementation commits: `b331adc` and scoped staging guard `b990f07`.
+- Adopted staging cap using `platform_budget_status("staging", allow_increase=True)`: **8 requests / $0.21**. Usage remains 7 requests; exactly **1 request** remains. All 7 request rows and statuses, used count, reserved cost (`$0.12`), and settled cost (`$0.0007239`) were verified unchanged. Budget is not blocked; 5 requests remain uncertain and remain counted.
+- Customer refresh allowance remains **3/5 used, 2 remaining**, renewal 2026-12-23.
+- Cathedral Steel owner language configuration: primary English, additional Portuguese and Spanish. Spanish scope has **11 eligible fields / 3,139 source characters**, below the 6,000-character single-batch limit. All 5 video-title fields are protected (`original-preserved`) and excluded. The already-pending Portuguese channel is ignored by the Spanish-scoped worker.
+- Frontend `http://127.0.0.1:3012/` returned HTTP 200. Backend `http://127.0.0.1:9052/admin/login/` returned HTTP 200. Both processes were started from this workspace; backend uses the established staging launcher database.
+- A continuous worker is running with `MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=1` for this staging process only, scoped to business 12591, target `es`, channel `draft`, with one-job bounded cycles. It is waiting for the owner's Generate action; no provider request has been issued and the budget remains 7/8 used.
+- Production authorization remains false. No translation was generated or published. Do not stop the worker before the owner action unless the test is cancelled; it will ignore non-Spanish jobs and pause when the single-request budget is exhausted.
+
+Owner-side Spanish Generate action is the next step. After submission, verify the single provider request, saved translations, protected-title statuses, completion/dashboard state, refresh count, and remaining budget. Stop immediately if the request fails; do not retry.
