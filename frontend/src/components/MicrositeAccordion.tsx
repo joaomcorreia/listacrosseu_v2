@@ -1,10 +1,19 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 
-export type MicrositeAccordionPanel = { id: string; title: string; content: ReactNode };
+export type MicrositeAccordionPanel = {
+  id: string;
+  title: string;
+  content: ReactNode;
+  actions?: ReactNode;
+  draggable?: boolean;
+  onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  onDragOver?: (event: DragEvent<HTMLElement>) => void;
+  onDrop?: (event: DragEvent<HTMLElement>) => void;
+};
 
-export default function MicrositeAccordion({ panels, storageKey }: { panels: MicrositeAccordionPanel[]; storageKey: string }) {
+export default function MicrositeAccordion({ panels, storageKey, toolbar }: { panels: MicrositeAccordionPanel[]; storageKey: string; toolbar?: ReactNode }) {
   const [expanded, setExpanded] = useState<string[]>([]);
   const panelIds = panels.map(panel => panel.id).join("|");
   useEffect(() => {
@@ -21,14 +30,20 @@ export default function MicrositeAccordion({ panels, storageKey }: { panels: Mic
   };
   const allOpen = panels.length > 0 && panels.every(panel => expanded.includes(panel.id));
   return <div className="w-full" data-microsite-accordion>
-    <div className="mb-3 flex flex-wrap justify-end gap-2">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap gap-2">{toolbar}</div>
+      <div className="flex flex-wrap justify-end gap-2">
       <button type="button" onClick={() => setOpen(panels.map(panel => panel.id))} disabled={allOpen} className="min-h-10 rounded border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-50">Expand all</button>
       <button type="button" onClick={() => setOpen([])} disabled={expanded.length === 0} className="min-h-10 rounded border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-50">Collapse all</button>
+      </div>
     </div>
     <div className="space-y-3">{panels.map(panel => {
       const open = expanded.includes(panel.id);
-      return <section key={panel.id} className="w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <h2><button type="button" aria-expanded={open} aria-controls={`${storageKey}-${panel.id}`} onClick={() => setOpen(open ? expanded.filter(id => id !== panel.id) : [...expanded, panel.id])} className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-left text-lg font-bold text-slate-950 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-700"><span>{panel.title}</span><span aria-hidden="true" className="text-blue-700">{open ? "−" : "+"}</span></button></h2>
+      return <section key={panel.id} draggable={panel.draggable} onDragStart={panel.onDragStart} onDragOver={panel.onDragOver} onDrop={panel.onDrop} className="w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex min-h-14 items-center gap-2 pr-3">
+          <h2 className="min-w-0 flex-1"><button type="button" aria-expanded={open} aria-controls={`${storageKey}-${panel.id}`} onClick={() => setOpen(open ? expanded.filter(id => id !== panel.id) : [...expanded, panel.id])} className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-left text-lg font-bold text-slate-950 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-700"><span>{panel.title}</span><span aria-hidden="true" className="text-blue-700">{open ? "−" : "+"}</span></button></h2>
+          {panel.actions && <div className="flex shrink-0 items-center gap-1" aria-label={`${panel.title} ordering controls`}>{panel.actions}</div>}
+        </div>
         <div id={`${storageKey}-${panel.id}`} hidden={!open} className="border-t border-slate-200 p-4 sm:p-5">{panel.content}</div>
       </section>;
     })}</div>

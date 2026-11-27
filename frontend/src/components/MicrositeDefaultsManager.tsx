@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type DragEvent } from "react";
 import { PUBLIC_API_BASE_URL } from "@/lib/env.public";
 import { OperationsNavigation } from "@/components/OperationsAreaClient";
 import MicrositeAppearancePreview from "@/components/MicrositeAppearancePreview";
@@ -25,10 +25,6 @@ type Appearance = {
   border_color: string;
 };
 const labels: Record<string, string> = Object.fromEntries(MICROSITE_PAGE_REGISTRY.map(({ id, operationsLabel }) => [id, operationsLabel]));
-const newSectionDefaults: Record<string, Appearance> = {
-  products: { background_image: "", background_color: "#0F172A", overlay_color: "#0F172A", overlay_opacity: 0.72, border_color: "#2563EB", available_to_businesses: true },
-  services: { background_image: "", background_color: "#0F172A", overlay_color: "#0F172A", overlay_opacity: 0.72, border_color: "#2563EB", available_to_businesses: true },
-};
 const csrf = () => decodeURIComponent(document.cookie.match(/(?:^|; )csrftoken=([^;]+)/)?.[1] || "");
 
 export default function MicrositeDefaultsManager({ lang }: { lang: string }) {
@@ -41,7 +37,7 @@ export default function MicrositeDefaultsManager({ lang }: { lang: string }) {
   useEffect(() => {
     fetch(`${PUBLIC_API_BASE_URL}/api/operations/microsite-defaults/`, { credentials: "include", cache: "no-store" })
       .then((response) => { if (!response.ok) throw new Error("Request failed"); return response.json(); })
-      .then((body) => { setSections({ ...newSectionDefaults, ...(body.sections || {}) }); setPageOrder(normalizeMicrositePageOrder(body.page_order)); })
+      .then((body) => { setSections(body.sections || {}); setPageOrder(normalizeMicrositePageOrder(body.page_order)); })
       .catch(() => setMessage("Unable to load microsite defaults."));
   }, []);
 
@@ -93,21 +89,23 @@ export default function MicrositeDefaultsManager({ lang }: { lang: string }) {
       <header className="mb-6"><h1 className="text-3xl font-bold">MicroSite Defaults</h1>
         <p className="mt-1 text-sm text-slate-600">Set inherited appearance and availability. Individual business overrides are never rewritten.</p></header>
       {message && <p role="status" className="mb-4 rounded border bg-white p-3">{message}</p>}
-      <section aria-label="MicroSite page order" className="mb-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-bold">Page Order</h2><p className="mt-1 text-sm text-slate-600">Set the default order used by public MicroSites that inherit platform settings. Business / Home stays first.</p>
-        <ol className="mt-4 space-y-2">{pageOrder.map((id, index) => <li key={id} draggable={id !== "business"} onDragStart={() => setDraggedPage(id)} onDragOver={(event) => event.preventDefault()} onDrop={() => { if (!draggedPage || id === "business") return; const next = [...pageOrder]; const from = next.indexOf(draggedPage); const to = next.indexOf(id); next.splice(from, 1); next.splice(to, 0, draggedPage); setPageOrder(normalizeMicrositePageOrder(next)); setDraggedPage(null); }} className="flex items-center gap-3 rounded-lg border border-slate-200 p-2">
-          <span aria-hidden="true" className="cursor-grab px-2 text-slate-500">⠿</span><span className="min-w-0 flex-1 font-semibold">{labels[id] || id}</span><button type="button" disabled={id === "business" || index < 2 || Boolean(uploading)} onClick={() => setPageOrder(moveMicrositePage(pageOrder, id, -1))} aria-label={`Move ${labels[id] || id} up`} className="min-h-10 rounded border px-3 disabled:opacity-40">↑</button><button type="button" disabled={id === "business" || index === pageOrder.length - 1 || Boolean(uploading)} onClick={() => setPageOrder(moveMicrositePage(pageOrder, id, 1))} aria-label={`Move ${labels[id] || id} down`} className="min-h-10 rounded border px-3 disabled:opacity-40">↓</button>
-        </li>)}</ol>
-        <div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={Boolean(uploading)} onClick={() => void savePageOrder()} className="min-h-11 rounded bg-blue-700 px-4 font-bold text-white disabled:opacity-50">Save Default Order</button><button type="button" disabled={Boolean(uploading)} onClick={() => void savePageOrder(true)} className="min-h-11 rounded border border-slate-300 px-4 font-bold text-slate-800 disabled:opacity-50">Restore System Default</button></div>
-      </section>
-      <MicrositeAccordion storageKey="operations-microsite-defaults-panels" panels={[...pageOrder.filter(key => sections[key]).map(key => [key, sections[key]] as const), ...Object.entries(sections).filter(([key]) => !pageOrder.includes(key as MicrositePageId))].map(([key, value]) => {
-        const mode = value.background_mode || (value.background_image ? "image" : "color");
+      <MicrositeAccordion storageKey="operations-microsite-defaults-panels" toolbar={<>
+        <button type="button" disabled={Boolean(uploading)} onClick={() => void savePageOrder()} className="min-h-10 rounded bg-blue-700 px-3 text-sm font-bold text-white disabled:opacity-50">Save Default Order</button>
+        <button type="button" disabled={Boolean(uploading)} onClick={() => void savePageOrder(true)} className="min-h-10 rounded border border-slate-300 px-3 text-sm font-bold text-slate-800 disabled:opacity-50">Restore System Default</button>
+      </>} panels={pageOrder.map((key, index) => {
+        const value = sections[key];
         const title = labels[key] || key;
+        if (!value) return { id: key, title, content: <p role="status">Unable to load this section's platform defaults.</p> };
+        const mode = value.background_mode || (value.background_image ? "image" : "color");
         const input = "mt-1 block min-h-10 w-full rounded border border-slate-300 px-2";
         const color = (field: "background_color" | "overlay_color" | "border_color" | "gradient_color_1" | "gradient_color_2" | "heading_color" | "body_text_color", label: string, fallback: string) =>
           <label key={field}>{label}<input type="color" className={input} value={value[field] || fallback} onChange={(event) => update(key, field, event.target.value.toUpperCase())} /></label>;
         const preview = { ...value, background_mode: value.background_mode || undefined, heading_color: value.heading_color || value.text_color, body_text_color: value.body_text_color || value.text_color };
-        return { id: key, title, content: <fieldset aria-label={title} disabled={Boolean(uploading)} className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        return { id: key, title, draggable: key !== "business", onDragStart: () => setDraggedPage(key), onDragOver: (event: DragEvent<HTMLElement>) => event.preventDefault(), onDrop: () => { if (!draggedPage || key === "business") return; const next = [...pageOrder]; const from = next.indexOf(draggedPage); const to = next.indexOf(key); if (from < 0 || to < 0) return; next.splice(from, 1); next.splice(to, 0, draggedPage); setPageOrder(normalizeMicrositePageOrder(next)); setDraggedPage(null); }, actions: <>
+          <span aria-hidden="true" title="Drag to reorder" className="cursor-grab px-1 text-slate-500">⠿</span>
+          <button type="button" disabled={key === "business" || index < 2 || Boolean(uploading)} onClick={() => setPageOrder(moveMicrositePage(pageOrder, key, -1))} aria-label={`Move ${title} up`} className="min-h-10 rounded border px-3 disabled:opacity-40">↑</button>
+          <button type="button" disabled={key === "business" || index === pageOrder.length - 1 || Boolean(uploading)} onClick={() => setPageOrder(moveMicrositePage(pageOrder, key, 1))} aria-label={`Move ${title} down`} className="min-h-10 rounded border px-3 disabled:opacity-40">↓</button>
+        </>, content: <fieldset aria-label={title} disabled={Boolean(uploading)} className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-xl font-bold">{title}</h2>
           <label className="my-3 flex min-h-10 items-center gap-2 text-sm font-bold"><input type="checkbox" checked={value.available_to_businesses !== false} onChange={(event) => update(key, "available_to_businesses", event.target.checked)} />Available to business owners</label>
           <MicrositeAppearancePreview appearance={preview} />
