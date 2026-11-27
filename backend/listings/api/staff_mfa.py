@@ -1,4 +1,7 @@
 """Staff-only authenticator enrollment, challenge, and recovery APIs."""
+import logging
+import re
+import uuid
 from datetime import timedelta
 
 from django.conf import settings
@@ -38,6 +41,7 @@ from listacrosseu_backend.staff_mfa import mark_staff_mfa_assured, staff_has_cur
 PENDING_DEVICE_LIFETIME = timedelta(minutes=15)
 MAX_AUTHENTICATOR_DEVICES = 5
 INVALID_CODE = "The code is invalid or expired. Check your authenticator and try again."
+logger = logging.getLogger(__name__)
 
 
 class StaffMFAAccountThrottle(SharedDatabaseThrottle):
@@ -74,11 +78,27 @@ def _private_response(data, response_status=status.HTTP_200_OK):
     return response
 
 
-def _security_unavailable():
-    return _private_response(
+def _security_unavailable(request_id=None):
+    response = _private_response(
         {"detail": "Staff security setup is temporarily unavailable. Contact your administrator."},
         status.HTTP_503_SERVICE_UNAVAILABLE,
     )
+    if request_id:
+        response["X-Request-ID"] = request_id
+    return response
+
+
+def _enrollment_failure_details(exc):
+    if isinstance(exc, MFAEncryptionConfigurationError):
+        category = "MFAEncryptionConfigurationError"
+    elif isinstance(exc, MFAQRConfigurationError):
+        category = "MFAQRConfigurationError"
+    elif isinstance(exc, DatabaseError):
+        category = "DatabaseError"
+    else:
+        category = "other"
+    exception_type = re.sub(r"[^A-Za-z0-9_.]", "_", type(exc).__name__)[:80]
+    return category, exception_type or "UnknownException"
 
 
 def _get_state(user):
@@ -122,27 +142,42 @@ class StaffMFAEnrollmentView(APIView):
 
     def post(self, request):
         action = str(request.data.get("action") or "start").strip().lower()
+        operations = {
+            "start": self._start,
+            "confirm": self._confirm,
+            "cancel": self._cancel,
+            "remove_device": self._remove_device,
+            "regenerate_recovery_codes": self._regenerate_recovery_codes,
+        }
+        operation = action if action in operations else "invalid_action"
+        handler = operations.get(action)
+        if handler is None:
+            return _private_response({"detail": "The requested security action is invalid."}, status.HTTP_400_BAD_REQUEST)
+        request._staff_mfa_operation = operation
+        request_id = uuid.uuid4().hex
         try:
-            if action == "start":
-                return self._start(request)
-            if action == "confirm":
-                return self._confirm(request)
-            if action == "cancel":
-                return self._cancel(request)
-            if action == "remove_device":
-                return self._remove_device(request)
-            if action == "regenerate_recovery_codes":
-                return self._regenerate_recovery_codes(request)
-        except (MFAEncryptionConfigurationError, MFASecretIntegrityError, MFAQRConfigurationError, DatabaseError):
-            return _security_unavailable()
-        return _private_response({"detail": "The requested security action is invalid."}, status.HTTP_400_BAD_REQUEST)
+            return handler(request)
+        except Exception as exc:
+            category, exception_type = _enrollment_failure_details(exc)
+            operation = getattr(request, "_staff_mfa_operation", operation)
+            logger.error(
+                "staff_mfa_enrollment_failure request_id=%s operation=%s exception_category=%s exception_type=%s",
+                request_id,
+                operation,
+                category,
+                exception_type,
+            )
+            return _security_unavailable(request_id)
 
     def _start(self, request):
+        request._staff_mfa_operation = "start.validate_encryption_configuration"
         validate_encryption_configuration()
+        request._staff_mfa_operation = "start.load_mfa_state"
         current_state = _get_state(request.user)
         if current_state and current_state.enabled and not staff_has_current_assurance(request, request.user):
             return _private_response({"detail": "Verify with an enrolled authenticator before changing MFA settings."}, status.HTTP_403_FORBIDDEN)
         name = str(request.data.get("device_name") or "").strip()[:80]
+        request._staff_mfa_operation = "start.persist_pending_device"
         with transaction.atomic():
             state, _ = StaffMFAState.objects.get_or_create(user_id=request.user.pk)
             now = timezone.now()
@@ -156,6 +191,7 @@ class StaffMFAEnrollmentView(APIView):
             device = StaffTOTPDevice.objects.create(state=state, device_name=name)
             secret = generate_totp_secret()
             store_totp_secret(device, secret)
+        request._staff_mfa_operation = "start.generate_provisioning_qr"
         try:
             uri = provisioning_uri(
                 secret,

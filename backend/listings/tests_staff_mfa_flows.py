@@ -6,6 +6,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIRequestFactory, APIClient
@@ -16,8 +17,8 @@ from listings.api.staff_mfa import (
     StaffMFARecoveryThrottle,
 )
 from listings.models import RegistrationGuard, StaffMFARecoveryCode, StaffMFAState, StaffTOTPDevice
-from listings.services.staff_mfa import _totp_at, match_totp_counter, provisioning_uri
-from listings.services.staff_mfa_storage import issue_recovery_codes
+from listings.services.staff_mfa import MFAQRConfigurationError, _totp_at, match_totp_counter, provisioning_uri
+from listings.services.staff_mfa_storage import MFAEncryptionConfigurationError, issue_recovery_codes
 
 
 def key_environment():
@@ -104,6 +105,76 @@ class StaffMFAFlowTests(TestCase):
         repeated = self.confirm_device(started.data["device_id"])
         self.assertEqual(repeated.status_code, 400)
         self.assertNotIn("recovery_codes", repeated.data)
+
+    def test_enrollment_failures_log_safe_category_operation_and_request_id(self):
+        cases = (
+            (
+                "MFAEncryptionConfigurationError",
+                "listings.api.staff_mfa.validate_encryption_configuration",
+                MFAEncryptionConfigurationError("do-not-log-encryption-detail"),
+                "start.validate_encryption_configuration",
+                "MFAEncryptionConfigurationError",
+                "MFAEncryptionConfigurationError",
+            ),
+            (
+                "MFAQRConfigurationError",
+                "listings.api.staff_mfa.provisioning_qr_matrix",
+                MFAQRConfigurationError("do-not-log-qr-detail"),
+                "start.generate_provisioning_qr",
+                "MFAQRConfigurationError",
+                "MFAQRConfigurationError",
+            ),
+            (
+                "DatabaseError",
+                "listings.api.staff_mfa._get_state",
+                DatabaseError("do-not-log-database-detail"),
+                "start.load_mfa_state",
+                "DatabaseError",
+                "DatabaseError",
+            ),
+            (
+                "unexpected exception",
+                "listings.api.staff_mfa.validate_encryption_configuration",
+                RuntimeError("do-not-log-runtime-detail"),
+                "start.validate_encryption_configuration",
+                "other",
+                "RuntimeError",
+            ),
+        )
+
+        for name, patch_target, error, operation, category, exception_type in cases:
+            with self.subTest(name=name), patch(patch_target, side_effect=error):
+                with self.assertLogs("listings.api.staff_mfa", level="ERROR") as captured:
+                    response = self.start_device()
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(
+                    response.data["detail"],
+                    "Staff security setup is temporarily unavailable. Contact your administrator.",
+                )
+                request_id = response["X-Request-ID"]
+                self.assertRegex(request_id, r"^[0-9a-f]{32}$")
+                joined_log = "\n".join(captured.output)
+                self.assertIn(f"request_id={request_id}", joined_log)
+                self.assertIn(f"operation={operation}", joined_log)
+                self.assertIn(f"exception_category={category}", joined_log)
+                self.assertIn(f"exception_type={exception_type}", joined_log)
+                self.assertNotIn("do-not-log-", joined_log)
+
+        self.assertEqual(StaffTOTPDevice.objects.filter(state__user=self.staff, confirmed=False).count(), 0)
+
+    def test_enrollment_diagnostic_records_the_specific_failing_operation(self):
+        error = DatabaseError("do-not-log-operation-detail")
+        with patch("listings.api.staff_mfa.StaffMFAEnrollmentView._confirm", side_effect=error):
+            with self.assertLogs("listings.api.staff_mfa", level="ERROR") as captured:
+                response = self.client.post(
+                    "/api/security/mfa/enroll/",
+                    {"action": "confirm", "device_id": 999, "code": "123456"},
+                    format="json",
+                )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("operation=confirm", captured.output[0])
+        self.assertIn("exception_category=DatabaseError", captured.output[0])
+        self.assertNotIn("do-not-log-operation-detail", captured.output[0])
 
     def test_second_independent_device_does_not_replace_the_first_or_regenerate_codes(self):
         first = self.start_device("Laptop phone")
