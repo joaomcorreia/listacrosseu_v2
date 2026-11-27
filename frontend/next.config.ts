@@ -26,6 +26,17 @@ const nextConfig: NextConfig = {
   // Local E2E runs may isolate the cache; production uses the standard path.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   skipTrailingSlashRedirect: process.env.NODE_ENV === "development",
+  async redirects() {
+    if (process.env.NODE_ENV !== "development") return [];
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "header", key: "host", value: "127\\.0\\.0\\.1:3012" }],
+        destination: "http://localhost:3012/:path*",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     if (process.env.NODE_ENV !== "development") return [];
     return {
