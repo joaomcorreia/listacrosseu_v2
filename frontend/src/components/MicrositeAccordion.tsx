@@ -5,7 +5,7 @@ import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 export type MicrositeAccordionPanel = {
   id: string;
   title: string;
-  content: ReactNode;
+  content: ReactNode | (() => ReactNode);
   actions?: ReactNode;
   onOpen?: () => void;
   draggable?: boolean;
@@ -45,7 +45,7 @@ export default function MicrositeAccordion({ panels, storageKey, toolbar }: { pa
           <h2 className="min-w-0 flex-1"><button type="button" aria-expanded={open} aria-controls={`${storageKey}-${panel.id}`} onClick={() => { setOpen(open ? expanded.filter(id => id !== panel.id) : [...expanded, panel.id]); if (!open) panel.onOpen?.(); }} className="flex min-h-14 w-full items-center justify-between gap-3 px-5 py-3 text-left text-lg font-bold text-slate-950 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-blue-700"><span>{panel.title}</span><span aria-hidden="true" className="text-blue-700">{open ? "−" : "+"}</span></button></h2>
           {panel.actions && <div className="flex shrink-0 items-center gap-1" aria-label={`${panel.title} ordering controls`}>{panel.actions}</div>}
         </div>
-        <div id={`${storageKey}-${panel.id}`} hidden={!open} className="border-t border-slate-200 p-4 sm:p-5">{panel.content}</div>
+        <div id={`${storageKey}-${panel.id}`} hidden={!open} className="border-t border-slate-200 p-3 sm:p-4">{open ? (typeof panel.content === 'function' ? panel.content() : panel.content) : null}</div>
       </section>;
     })}</div>
   </div>;

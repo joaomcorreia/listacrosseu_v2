@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent } from 'react';
-import { Eye, ImagePlus, RotateCcw, Save } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { Eye, ImagePlus, Save } from 'lucide-react';
 import SinglePageClaimedMicroSite from '@/components/business/SinglePageClaimedMicroSite';
 import { getDashboardUiCopy } from '@/i18n/translations';
 import { resolvePublishedMicrositeAppearance } from '@/lib/micrositeAppearance';
@@ -24,7 +24,6 @@ type OpeningHoursSectionDraft = Pick<Business, 'opening_hours'>;
 type Layer = 'border' | 'overlay' | 'background' | 'text';
 type Selection = { layer: Layer; section: string; elementKey?: string; textRole?: 'heading' | 'body' };
 const LAYERS: Layer[] = ['background','border','overlay','text'];
-function safeOverlayOpacity(value: number) { return Math.max(0, Math.min(0.9, Number.isFinite(value) ? value : 0)); }
 const LABELS: Record<Layer, string> = { border: 'border', overlay: 'overlay', background: 'background', text: 'text' };
 
 function safeBorderWidth(value: number) { return Math.max(0, Math.min(8, Math.round(Number.isFinite(value) ? value : 0))); }
@@ -96,14 +95,15 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
   const sectionAppearanceControls = (section: string) => {
     const value = appearance(section);
     const backgroundMode = value.background_mode || (value.background_image ? 'image' : 'color');
-    const inputClass = 'mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3';
-    return <fieldset className="mt-5 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+    const inputClass = 'mt-0.5 block h-9 min-h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm';
+    const colorClass = 'mt-0.5 block h-8 w-12 cursor-pointer rounded border border-slate-300 bg-white p-0.5';
+    return <fieldset className="grid gap-x-3 gap-y-2 rounded-lg border border-slate-200 bg-slate-50 p-2 sm:grid-cols-3 lg:grid-cols-4">
       <legend className="px-2 font-bold text-slate-900">Section appearance</legend>
       <label className="text-sm font-semibold">Background mode<select aria-label={`${section} background mode`} className={inputClass} value={backgroundMode} onChange={event => updateAppearance(section, { background_mode: event.target.value as PublishedMicrositeAppearance['background_mode'] })}><option value="image">Image</option><option value="color">Color</option><option value="gradient">Gradient</option></select></label>
-      {backgroundMode === 'color' && <label className="text-sm font-semibold">Background colour<input aria-label={`${section} background colour`} type="color" className={inputClass} value={value.background_color} onChange={event => updateAppearance(section, { background_color: event.target.value.toUpperCase() })} /></label>}
+      {backgroundMode === 'color' && <label className="text-sm font-semibold">Background colour<input aria-label={`${section} background colour`} type="color" className={colorClass} value={value.background_color} onChange={event => updateAppearance(section, { background_color: event.target.value.toUpperCase() })} /></label>}
       {backgroundMode === 'gradient' && <>
-        <label className="text-sm font-semibold">Gradient colour 1<input aria-label={`${section} gradient colour 1`} type="color" className={inputClass} value={value.gradient_color_1 || '#0F172A'} onChange={event => updateAppearance(section, { gradient_color_1: event.target.value.toUpperCase() })} /></label>
-        <label className="text-sm font-semibold">Gradient colour 2<input aria-label={`${section} gradient colour 2`} type="color" className={inputClass} value={value.gradient_color_2 || '#2563EB'} onChange={event => updateAppearance(section, { gradient_color_2: event.target.value.toUpperCase() })} /></label>
+        <label className="text-sm font-semibold">Gradient colour 1<input aria-label={`${section} gradient colour 1`} type="color" className={colorClass} value={value.gradient_color_1 || '#0F172A'} onChange={event => updateAppearance(section, { gradient_color_1: event.target.value.toUpperCase() })} /></label>
+        <label className="text-sm font-semibold">Gradient colour 2<input aria-label={`${section} gradient colour 2`} type="color" className={colorClass} value={value.gradient_color_2 || '#2563EB'} onChange={event => updateAppearance(section, { gradient_color_2: event.target.value.toUpperCase() })} /></label>
         <label className="text-sm font-semibold">Gradient direction<select aria-label={`${section} gradient direction`} className={inputClass} value={value.gradient_direction || 'to bottom'} onChange={event => updateAppearance(section, { gradient_direction: event.target.value as PublishedMicrositeAppearance['gradient_direction'] })}><option value="to bottom">Top to bottom</option><option value="to right">Left to right</option><option value="to bottom right">Diagonal</option></select></label>
       </>}
       {backgroundMode === 'image' && <div className="flex flex-wrap items-end gap-3 sm:col-span-2">
@@ -111,13 +111,13 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
         {value.background_image && <span className="max-w-full truncate text-sm text-slate-600">{value.background_image.split('/').pop()}</span>}
         {value.background_image && <button type="button" disabled={uploading} onClick={() => { void remove(section); }} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">Remove image</button>}
       </div>}
-      <label className="text-sm font-semibold">Overlay colour<input aria-label={`${section} overlay colour`} type="color" className={inputClass} value={value.overlay_color} onChange={event => updateAppearance(section, { overlay_color: event.target.value.toUpperCase() })} /></label>
+      <label className="text-sm font-semibold">Overlay colour<input aria-label={`${section} overlay colour`} type="color" className={colorClass} value={value.overlay_color} onChange={event => updateAppearance(section, { overlay_color: event.target.value.toUpperCase() })} /></label>
       <label className="text-sm font-semibold">Overlay opacity <span className="font-normal">{Math.round(value.overlay_opacity * 100)}%</span><input aria-label={`${section} overlay opacity`} type="range" min="0" max="1" step="0.01" className="mt-3 block w-full" value={value.overlay_opacity} onChange={event => updateAppearance(section, { overlay_opacity: Number(event.target.value) })} /></label>
-      <label className="text-sm font-semibold">Heading colour<input aria-label={`${section} heading colour`} type="color" className={inputClass} value={value.heading_color || value.text_color || '#FFFFFF'} onChange={event => updateAppearance(section, { heading_color: event.target.value.toUpperCase() })} /></label>
-      <label className="text-sm font-semibold">Body text colour<input aria-label={`${section} body text colour`} type="color" className={inputClass} value={value.body_text_color || value.text_color || '#FFFFFF'} onChange={event => updateAppearance(section, { body_text_color: event.target.value.toUpperCase() })} /></label>
-      <label className="text-sm font-semibold">Border colour<input aria-label={`${section} border colour`} type="color" className={inputClass} value={value.border_color} onChange={event => updateAppearance(section, { border_color: event.target.value.toUpperCase() })} /></label>
+      <label className="text-sm font-semibold">Heading colour<input aria-label={`${section} heading colour`} type="color" className={colorClass} value={value.heading_color || value.text_color || '#FFFFFF'} onChange={event => updateAppearance(section, { heading_color: event.target.value.toUpperCase() })} /></label>
+      <label className="text-sm font-semibold">Body text colour<input aria-label={`${section} body text colour`} type="color" className={colorClass} value={value.body_text_color || value.text_color || '#FFFFFF'} onChange={event => updateAppearance(section, { body_text_color: event.target.value.toUpperCase() })} /></label>
+      <label className="text-sm font-semibold">Border colour<input aria-label={`${section} border colour`} type="color" className={colorClass} value={value.border_color} onChange={event => updateAppearance(section, { border_color: event.target.value.toUpperCase() })} /></label>
       <label className="text-sm font-semibold">Border width <span className="font-normal">{safeBorderWidth(value.border_width ?? 4)}px</span><input aria-label={`${section} border width`} type="range" min="0" max="8" step="1" className="mt-3 block w-full" value={safeBorderWidth(value.border_width ?? 4)} onChange={event => updateAppearance(section, { border_width: safeBorderWidth(Number(event.target.value)) })} /></label>
-      <p className="text-xs text-slate-600 sm:col-span-2">Appearance changes update the preview immediately. Save the draft, then publish changes to update the public MicroSite.</p>
+      <p className="text-xs text-slate-600 sm:col-span-2 lg:col-span-4">Appearance changes update the preview immediately. Save the draft, then publish changes to update the public MicroSite.</p>
     </fieldset>;
   };
   const accordionPanels = pageOrder.map(id => OWNER_MICROSITE_SECTIONS.find(section => section.id === id)).filter((section): section is typeof OWNER_MICROSITE_SECTIONS[number] => Boolean(section)).map(({ id, label }, index) => {
@@ -126,7 +126,16 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
       return {
         id: `section-${id}`, title: label, onOpen: () => onSectionChange(id),
         actions: <><button type="button" disabled={id === 'business' || index < 2} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, -1))} aria-label={`Move ${label} up`} className="min-h-10 rounded border px-3 disabled:opacity-40">↑</button><button type="button" disabled={id === 'business' || index === pageOrder.length - 1} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, 1))} aria-label={`Move ${label} down`} className="min-h-10 rounded border px-3 disabled:opacity-40">↓</button></>,
-        content: <><div className="flex flex-wrap items-center justify-between gap-3"><label className="inline-flex min-h-11 items-center gap-2 font-semibold"><input type="checkbox" checked={visible} disabled={!available || id === 'business'} onChange={event => { const checked = event.target.checked; setBusiness(current => ({ ...current, section_enabled: { ...(current.section_enabled || {}), [id]: checked } })); setSourceTextDirty(true); setSaveMessage('Unsaved section visibility changes.'); }} />Show section</label>{!available && <span className="text-sm text-slate-600">This section is unavailable publicly; you can still edit its saved content.</span>}<button type="button" onClick={() => onSectionChange(id)} className="min-h-11 rounded-lg bg-blue-700 px-4 font-bold text-white">Manage {label}</button><button type="button" onClick={() => restoreSectionDefaults(id)} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 font-bold text-slate-800">Restore Defaults</button></div>{sectionAppearanceControls(id)}</>,
+        content: () => <><div className="flex flex-wrap items-center justify-between gap-2"><label className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={visible} disabled={!available || id === 'business'} onChange={event => { const checked = event.target.checked; setBusiness(current => ({ ...current, section_enabled: { ...(current.section_enabled || {}), [id]: checked } })); setSourceTextDirty(true); setSaveMessage('Unsaved section visibility changes.'); }} />Show section</label>{!available && <span className="text-sm text-slate-600">This section is unavailable publicly; you can still edit its saved content.</span>}<button type="button" onClick={() => onSectionChange(id)} className="min-h-9 rounded-md bg-blue-700 px-3 text-sm font-bold text-white">Manage {label}</button><button type="button" onClick={() => restoreSectionDefaults(id)} className="min-h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-bold text-slate-800">Restore Defaults</button></div>{sectionAppearanceControls(id)}<section aria-label={`${label} live preview`} className="mt-3 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 sm:p-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold text-slate-800">{label} preview</h3><div className="flex items-center gap-2"><button type="button" data-section-editor-launch onClick={() => openEditorForSection(id)} className="min-h-9 rounded-md bg-blue-700 px-3 text-sm font-bold text-white">Manage {label}</button><button type="button" role="switch" aria-checked={editMode} onClick={() => { setEditMode(value => !value); setSelected(null); setHovered(null); setPanelOpen(false); }} className="min-h-9 rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-900">{previewCopy.editMode || 'Edit mode'}: {editMode ? previewCopy.editModeOn || 'On' : previewCopy.editModeOff || 'Off'}</button></div></div><div ref={previewRef} data-edit-microsite-preview data-preview-section={id} className="edit-microsite-preview relative" data-edit-mode={editMode ? 'on' : 'off'} data-active-layer={visibleSelection?.layer || ''} data-border-editing={editMode && selected?.layer === 'border' && panelOpen ? 'true' : undefined} tabIndex={editMode ? 0 : undefined} aria-label={`${label} preview. Use left and right arrow keys to choose a visual layer, Enter to edit it, and Escape to clear selection.`} onPointerMove={onPointerMove} onPointerLeave={() => setHovered(null)} onClickCapture={onPreviewClick} onKeyDown={selectKeyboardLayer}>
+          {visibleSelection?.section === id && !panelOpen && <button data-edit-layer-action type="button" onClick={() => { setSelected(visibleSelection); setPanelOpen(true); }} style={floatingPosition(150, 48)} className="edit-microsite-edit-action absolute z-50 inline-flex min-h-9 items-center gap-2 rounded-full bg-blue-700 px-3 py-1.5 text-sm font-bold text-white shadow-lg hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Edit {LABELS[visibleSelection.layer]}</button>}
+          {selected?.section === id && panelOpen && <section ref={panelRef} data-microsite-settings aria-label={`Edit ${LABELS[selected.layer]}`} style={{ '--edit-panel-left': `${panelPosition.x}px`, '--edit-panel-top': `${panelPosition.y}px` } as React.CSSProperties} className="edit-microsite-settings absolute z-[60] max-h-[min(75svh,24rem)] w-[min(22rem,calc(100%-1rem))] overflow-y-auto rounded-xl border border-blue-200 bg-white p-3 text-slate-900 shadow-2xl">
+            <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">{id.replaceAll('_', ' ')}</p><h4 className="text-base font-black text-slate-950">Edit {LABELS[selected.layer]}</h4></div><button type="button" onClick={() => { setSelected(null); setPanelOpen(false); }} className="rounded px-2 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-100">Done</button></div>
+            <p className="mt-2 text-sm text-slate-700">Use this section’s appearance controls above to adjust the selected layer. Changes update this preview immediately.</p>
+            {selected.layer === 'text' && <button type="button" className="mt-2 min-h-9 font-bold text-blue-800" onClick={() => openEditorForSection(id)}>Manage {label} content</button>}
+            <button type="button" onClick={resetSelection} className="mt-2 min-h-9 rounded border border-slate-300 px-3 text-sm font-semibold">Reset {LABELS[selected.layer]} to inherited default</button>
+          </section>}
+          <SinglePageClaimedMicroSite listing={business} lang={lang} editorSection={id} onEditorSectionChange={onSectionChange} />
+        </div></section></>,
       };
     });
 
@@ -179,13 +188,14 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     contact: ['address_line1', 'address', 'postal_code', 'phone', 'contact_email', 'whatsapp_number', 'website', 'languages'],
   };
   const sectionContent = (value: Business, section: string): Partial<Business> => Object.fromEntries((editorFields[section] || []).map((field) => [field, structuredClone(value[field])])) as Partial<Business>;
-  const openActiveSectionEditor = () => {
+  const openEditorForSection = (section: string) => {
+    onSectionChange(section as Section);
     setSaveMessage('');
-    if (activeSection === 'videos') { openVideosEditor(); return; }
-    if (activeSection === 'faq') { openFaqEditor(); return; }
-    if (activeSection === 'hours') { openOpeningHoursEditor(); return; }
+    if (section === 'videos') { openVideosEditor(); return; }
+    if (section === 'faq') { openFaqEditor(); return; }
+    if (section === 'hours') { openOpeningHoursEditor(); return; }
     setModalSaveError('');
-    setSectionEditorSnapshot({ section: activeSection, content: sectionContent(business, activeSection), sourceTextDirty });
+    setSectionEditorSnapshot({ section, content: sectionContent(business, section), sourceTextDirty });
     setSectionDialogOpen(true);
   };
   const sectionDialogDirty = Boolean(sectionEditorSnapshot && sectionEditorSnapshot.section === activeSection && JSON.stringify(sectionContent(business, activeSection)) !== JSON.stringify(sectionEditorSnapshot.content));
@@ -206,24 +216,20 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     if (original) setBusiness((current) => ({ ...current, opening_hours: (original.opening_hours || []).map((item) => ({ ...item })) }));
     setOpeningHoursSectionDirty(false);
   };
-  const rememberAnchor = (event: { clientX: number; clientY: number }) => {
-    const bounds = previewRef.current?.getBoundingClientRect();
-    if (bounds) setAnchor({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
+  const rememberAnchor = (event: { clientX: number; clientY: number; currentTarget: HTMLDivElement }) => {
+    const preview = event.currentTarget;
+    previewRef.current = preview;
+    const bounds = preview.getBoundingClientRect();
+    setPreviewSize({ width: preview.clientWidth, height: preview.clientHeight });
+    setAnchor({ x: event.clientX - bounds.left, y: event.clientY - bounds.top });
   };
-  const rememberTextAnchor = (element: HTMLElement) => {
-    const bounds = previewRef.current?.getBoundingClientRect();
+  const rememberTextAnchor = (element: HTMLElement, preview: HTMLDivElement) => {
+    previewRef.current = preview;
+    const bounds = preview.getBoundingClientRect();
     const rect = element.getBoundingClientRect();
-    if (bounds) setAnchor({ x: rect.left - bounds.left, y: rect.bottom - bounds.top });
+    setPreviewSize({ width: preview.clientWidth, height: preview.clientHeight });
+    setAnchor({ x: rect.left - bounds.left, y: rect.bottom - bounds.top });
   };
-  useEffect(() => {
-    const preview = previewRef.current;
-    if (!preview) return;
-    const measure = () => setPreviewSize({ width: preview.clientWidth, height: preview.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(preview);
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     const preview = previewRef.current;
     const panel = panelRef.current;
@@ -284,7 +290,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     if (target.closest('nav[aria-label="Website languages"]')) { setSelected(null); setHovered(null); setPanelOpen(false); return; }
     if (target.closest('button, a, input, select, textarea') && !target.closest('[data-microsite-text-key]')) return;
     const next = locateLayer(event as unknown as PointerEvent<HTMLDivElement>);
-    if (next) { event.preventDefault(); if (next.layer === 'text') { event.stopPropagation(); const text = target.closest<HTMLElement>('[data-microsite-text-key]'); if (text) rememberTextAnchor(text); } else rememberAnchor(event); setSelected(next); setPanelOpen(next.layer === 'text'); }
+    if (next) { event.preventDefault(); if (next.layer === 'text') { event.stopPropagation(); const text = target.closest<HTMLElement>('[data-microsite-text-key]'); if (text) rememberTextAnchor(text, event.currentTarget); } else rememberAnchor(event); setSelected(next); setPanelOpen(next.layer === 'text'); }
   };
   const selectKeyboardLayer = (event: React.KeyboardEvent<HTMLDivElement>) => {
     if (!editMode) return;
@@ -293,7 +299,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
         const text = event.target.closest<HTMLElement>('[data-microsite-text-key]')!;
         event.preventDefault();
         setSelected({ section: text.dataset.micrositeTextSection || activeSection, layer: 'text', elementKey: text.dataset.micrositeTextKey, textRole: text.dataset.micrositeTextRole === 'heading' ? 'heading' : 'body' });
-        rememberTextAnchor(text); setPanelOpen(true);
+        rememberTextAnchor(text, event.currentTarget); setPanelOpen(true);
       }
       return;
     }
@@ -306,7 +312,9 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     const position = LAYERS.indexOf(current);
     const offset = event.key === 'ArrowRight' ? 1 : -1;
     const layer = LAYERS[(position + offset + LAYERS.length) % LAYERS.length];
-    const firstText = layer === 'text' ? previewRef.current?.querySelector<HTMLElement>('[data-microsite-text-key]') : null;
+    const firstText = layer === 'text' ? event.currentTarget.querySelector<HTMLElement>('[data-microsite-text-key]') : null;
+    previewRef.current = event.currentTarget;
+    setPreviewSize({ width: event.currentTarget.clientWidth, height: event.currentTarget.clientHeight });
     setSelected({ section, layer, elementKey: firstText?.dataset.micrositeTextKey, textRole: firstText?.dataset.micrositeTextRole === 'heading' ? 'heading' : 'body' });
     setPanelOpen(false);
   };
@@ -321,10 +329,6 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
         [section]: { ...(current.microsite_appearance?.[section] || {}), ...patch },
       },
     }));
-  };
-  const upload = (event: ChangeEvent<HTMLInputElement>, section: string) => {
-    const file = event.currentTarget.files?.[0]; if (file) void uploadBackground(file, section);
-    event.currentTarget.value = '';
   };
   const remove = removeBackground;
   const hasLocalUnsavedChanges = sourceTextDirty || appearanceDirty || videoSectionDirty || faqSectionDirty || openingHoursSectionDirty;
@@ -369,7 +373,6 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
       return false;
     }
   };
-  const current: PublishedMicrositeAppearance = visibleSelection ? appearance(visibleSelection.section) : {};
   const changeBenefits = (reasons: string[], items: Array<{ id: string; title: string; description: string }>) => {
     setBusiness(current => ({ ...current, why_choose_reasons: reasons, why_choose_items: items }));
     setSourceTextDirty(true);
@@ -391,7 +394,6 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     });
     setAppearanceDirty(true);
   }
-  const sectionImage = business.microsite_appearance?.[visibleSelection?.section || '']?.background_image || business.microsite_backgrounds?.[visibleSelection?.section || ''] || '';
   return <main className="min-w-0 space-y-5" data-edit-microsite-page onClickCapture={(event) => { const target = event.target; if (target instanceof Element && !target.closest('.edit-microsite-preview, [data-microsite-settings], [data-edit-layer-action]')) { setSelected(null); setPanelOpen(false); } }} onKeyDownCapture={(event) => { if (event.key === 'Escape' && selected) { setSelected(null); setHovered(null); setPanelOpen(false); } }}>
     <header className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
       <div><p className="text-xs font-bold uppercase tracking-[0.2em] text-blue-700">{previewCopy.editingMicroSite || 'Editing MicroSite'}</p><h1 className="mt-1 text-3xl font-black text-slate-950">{business.name}</h1><p className="mt-2 text-sm text-slate-600">Use Manage to edit this section. Select a visual layer to adjust its appearance.</p></div>
@@ -409,26 +411,6 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
       </div>
     </header>
     <section aria-label={`${sectionTitle} section controls`}><div className="mb-3 flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-black text-slate-950">MicroSite pages and order</h2><button type="button" disabled={!business.microsite_page_order} onClick={() => { setBusiness(current => ({ ...current, microsite_page_order: null })); setSourceTextDirty(true); setSaveMessage('Unsaved reset to the platform default order. Save the draft and publish to update the live MicroSite.'); }} className="min-h-10 rounded border border-slate-300 px-3 font-bold text-slate-800 disabled:opacity-50">Restore Default Order</button></div><MicrositeAccordion storageKey={`owner-microsite-panels-${business.id}`} panels={accordionPanels} /></section>
-    <section aria-label="Microsite appearance preview" className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><button type="button" data-section-editor-launch onClick={openActiveSectionEditor} className="min-h-11 rounded-lg bg-blue-700 px-4 py-2 font-bold text-white hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Manage {sectionTitle}</button><button type="button" role="switch" aria-checked={editMode} onClick={() => { setEditMode((value) => !value); setSelected(null); setHovered(null); setPanelOpen(false); }} className="rounded-full border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{previewCopy.editMode || 'Edit mode'}: {editMode ? previewCopy.editModeOn || 'On' : previewCopy.editModeOff || 'Off'}</button></div>
-      <div ref={previewRef} data-edit-microsite-preview className="edit-microsite-preview relative" data-edit-mode={editMode ? 'on' : 'off'} data-active-layer={visibleSelection?.layer || ''} data-border-editing={editMode && selected?.layer === 'border' && panelOpen ? 'true' : undefined} tabIndex={editMode ? 0 : undefined} aria-label="Microsite preview. Use left and right arrow keys to choose a visual layer, Enter to edit it, and Escape to clear selection." onPointerMove={onPointerMove} onPointerLeave={() => setHovered(null)} onClickCapture={onPreviewClick} onKeyDown={selectKeyboardLayer}>
-        {visibleSelection && !panelOpen && <button data-edit-layer-action type="button" onClick={() => { setSelected(visibleSelection); setPanelOpen(true); }} style={floatingPosition(150, 48)} className="edit-microsite-edit-action absolute z-50 inline-flex min-h-10 items-center gap-2 rounded-full bg-blue-700 px-4 py-2 text-sm font-bold text-white shadow-lg hover:bg-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">{selected ? `Edit ${LABELS[visibleSelection.layer]}` : 'Click to edit'}</button>}
-        <SinglePageClaimedMicroSite listing={business} lang={lang} editorSection={activeSection} onEditorSectionChange={onSectionChange} />
-        {selected && panelOpen && <section ref={panelRef} data-microsite-settings aria-label={`Edit ${LABELS[selected.layer]}`} style={{ '--edit-panel-left': `${panelPosition.x}px`, '--edit-panel-top': `${panelPosition.y}px` } as React.CSSProperties} className={`edit-microsite-settings absolute z-[60] max-h-[min(75svh,34rem)] overflow-y-auto rounded-xl border border-blue-200 bg-white p-4 text-slate-900 shadow-2xl sm:p-5 ${selected.layer === 'text' ? 'w-[min(44rem,calc(100%-1rem))]' : 'w-[min(25rem,calc(100%-1rem))]'}`}>
-          <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">{selected.section.replaceAll('_', ' ')}</p><h2 className="text-lg font-black text-slate-950">Edit {LABELS[selected.layer]}</h2></div><button type="button" onClick={() => { setSelected(null); setPanelOpen(false); }} className="rounded px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">Done</button></div>
-          {selected.layer === 'border' && <div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-800">Border color<input aria-label="Border color" type="color" value={current.border_color || '#2563EB'} onChange={(event) => updateAppearance(selected.section, { border_color: event.target.value })} className="mt-2 block h-11 w-full cursor-pointer rounded border border-slate-300 bg-white p-1" /></label><label className="text-sm font-semibold text-slate-800">Border thickness <span className="ml-1 font-normal">{safeBorderWidth(current.border_width ?? 4)}px</span><input aria-label="Border thickness" type="range" min="0" max="8" step="1" value={safeBorderWidth(current.border_width ?? 4)} onChange={(event) => updateAppearance(selected.section, { border_width: safeBorderWidth(Number(event.target.value)) })} className="mt-3 block w-full" /></label></div>}
-          {selected.layer === 'overlay' && <div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="text-sm font-semibold text-slate-800">Overlay color<input aria-label="Overlay color" type="color" value={current.overlay_color || '#0F172A'} onChange={(event) => updateAppearance(selected.section, { overlay_color: event.target.value })} className="mt-2 block h-11 w-full cursor-pointer rounded border border-slate-300 bg-white p-1" /></label><label className="text-sm font-semibold text-slate-800">Overlay opacity <span className="ml-1 font-normal">{Math.round(safeOverlayOpacity(current.overlay_opacity ?? 0.72) * 100)}%</span><input aria-label="Overlay opacity" type="range" min="0" max="0.9" step="0.01" value={safeOverlayOpacity(current.overlay_opacity ?? 0.72)} onChange={(event) => updateAppearance(selected.section, { overlay_opacity: safeOverlayOpacity(Number(event.target.value)) })} className="mt-3 block w-full" /></label></div>}
-          {selected.layer === 'background' && <div className="mt-4 grid gap-3"><label className="text-sm font-semibold">Background mode<select aria-label="Background mode" value={current.background_mode || (current.background_image ? 'image' : 'color')} onChange={(event) => updateAppearance(selected.section, { background_mode: event.target.value as PublishedMicrositeAppearance['background_mode'] })} className="mt-2 w-full rounded border border-slate-300 px-3 py-2"><option value="image">Image</option><option value="color">Color</option><option value="gradient">Gradient</option></select></label>{(current.background_mode || (current.background_image ? 'image' : 'color')) === 'color' && <label className="text-sm font-semibold">Background color<input aria-label="Background color" type="color" value={current.background_color || '#0F172A'} onChange={(event) => updateAppearance(selected.section, { background_mode: 'color', background_color: event.target.value })} className="mt-2 block h-11 w-full rounded border border-slate-300 p-1" /></label>}{current.background_mode === 'gradient' && <><label className="text-sm font-semibold">Gradient color 1<input aria-label="Gradient color 1" type="color" value={current.gradient_color_1 || '#0F172A'} onChange={(event) => updateAppearance(selected.section, { background_mode: 'gradient', gradient_color_1: event.target.value })} className="mt-2 block h-11 w-full rounded border border-slate-300 p-1" /></label><label className="text-sm font-semibold">Gradient color 2<input aria-label="Gradient color 2" type="color" value={current.gradient_color_2 || '#2563EB'} onChange={(event) => updateAppearance(selected.section, { background_mode: 'gradient', gradient_color_2: event.target.value })} className="mt-2 block h-11 w-full rounded border border-slate-300 p-1" /></label><label className="text-sm font-semibold">Direction<select aria-label="Gradient direction" value={current.gradient_direction || 'to bottom'} onChange={(event) => updateAppearance(selected.section, { background_mode: 'gradient', gradient_direction: event.target.value as PublishedMicrositeAppearance['gradient_direction'] })} className="mt-2 w-full rounded border border-slate-300 px-3 py-2"><option value="to bottom">Top to bottom</option><option value="to right">Left to right</option><option value="to bottom right">Diagonal</option></select></label></>}{(current.background_mode || (current.background_image ? 'image' : 'color')) === 'image' && <div className="flex flex-wrap items-center gap-3"><label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-within:outline focus-within:outline-2 focus-within:outline-blue-700"><ImagePlus className="h-4 w-4" aria-hidden="true" />Upload or replace image<input aria-label="Replace background image" type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} className="sr-only" onChange={(event) => upload(event, selected.section)} /></label>{sectionImage && <button type="button" disabled={uploading} onClick={() => void remove(selected.section)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"><RotateCcw className="h-4 w-4" aria-hidden="true" />Remove image</button>}</div>}<span className="text-sm text-slate-600">Images belong to this section. Uploaded files are not offered as a media library.</span></div>}
-          {selected.layer === 'text' && selected.elementKey && <div className="mt-3">
-            {selected.elementKey === 'description' ? <button type="button" className="min-h-11 font-bold text-blue-800" onClick={openActiveSectionEditor}>Edit About text and formatting</button>
-              : (['name','section_1_title','section_2_title'] as const).map(field => selected.elementKey === field && <label key={field} className="block font-semibold">Edit text<input className="mt-2 block w-full rounded border p-2" value={business[field] || ''} maxLength={120} onChange={e=>setContentBusiness(b=>({...b,[field]:e.target.value}))}/></label>)}
-          </div>}
-          {selected.layer === 'text' && <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="block font-semibold">Heading Colour<input aria-label="Heading Colour" type="color" className="mt-1 block h-10 w-full cursor-pointer rounded border border-slate-300" value={current.heading_color || current.text_color || '#ffffff'} onChange={event => updateAppearance(selected.section,{heading_color:event.target.value.toUpperCase()})}/></label><label className="block font-semibold">Body Text Colour<input aria-label="Body Text Colour" type="color" className="mt-1 block h-10 w-full cursor-pointer rounded border border-slate-300" value={current.body_text_color || current.text_color || '#ffffff'} onChange={event => updateAppearance(selected.section,{body_text_color:event.target.value.toUpperCase()})}/></label></div>}
-          <button type="button" onClick={resetSelection} className="mt-4 rounded border border-slate-300 px-3 py-2 text-sm font-semibold">Reset to default</button>
-          <p className="mt-4 text-xs text-slate-500">Changes preview immediately. Save your draft before publishing.</p>
-        </section>}
-      </div>
-    </section>
     <div className="space-y-3" data-section-editors={activeSection}>
       {(saveMessage || notice) && <p role="status" className="rounded-lg bg-white px-4 py-3 text-sm text-slate-700">{saveMessage || notice}</p>}
       {publishError && <p role="alert" className="rounded-lg bg-white px-4 py-3 text-sm text-red-700">{publishError}</p>}
