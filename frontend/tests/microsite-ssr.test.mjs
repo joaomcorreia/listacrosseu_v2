@@ -26,6 +26,7 @@ function load(filename) {
   }).outputText;
   const mockedRequire = (name) => {
     if (name === './MicroSiteLanguageSelector') return { __esModule: true, default: () => null };
+    if (name === '@/components/UserSuppliedLink') return { __esModule: true, default: ({ href, className, children }) => React.createElement('a', { href, className }, children) };
     if (name === './MicroSiteFrame') {
       return {
         __esModule: true,
@@ -57,6 +58,7 @@ function load(filename) {
 }
 
 const Component = load(resolve('src/components/business/SinglePageClaimedMicroSite.tsx')).default;
+const Frame = load(resolve('src/components/business/MicroSiteFrame.tsx')).default;
 
 const listing = {
   name: 'Published Test Business',
@@ -74,6 +76,31 @@ const listing = {
   website: 'https://example.test',
   section_enabled: { business: true, about: true, what_we_do: true, why_choose: true, photos: true, hours: true, faq: true, contact: true },
 };
+
+test('public and owner preview frames use full-width branding while retaining section appearance', () => {
+  const common = {
+    active: 'business', sections: [{ key: 'business', label: 'Business' }, { key: 'about', label: 'About' }],
+    appearance: { background_mode: 'image', background_image: '/section.webp', background_color: '#123456', overlay_color: '#234567', overlay_opacity: .4, body_text_color: '#222222', heading_color: '#333333', border_color: '#456789', border_width: 4, text_color: '#fff' },
+    direction: 'next', onSelect: () => {}, identity: React.createElement('div', { 'data-microsite-brand': true }, 'Test Business'),
+    languageSelector: React.createElement('label', null, 'Language'), navigationLabel: 'MicroSite sections', website: 'https://example.test',
+  };
+  const publicHtml = renderToStaticMarkup(React.createElement(Frame, common, React.createElement('div', null, 'Public content')));
+  assert.match(publicHtml, /data-microsite-header/);
+  assert.match(publicHtml, /data-microsite-brand/);
+  assert.match(publicHtml, /aria-label="MicroSite sections"/);
+  assert.match(publicHtml, /class="[^"]*max-w-none[^"]*rounded-none[^"]*border/);
+  assert.match(publicHtml, /background-image:url\(&quot;\/section\.webp&quot;\)/);
+  assert.match(publicHtml, /background-color:#234567/);
+  assert.match(publicHtml, /border-color:#456789/);
+  assert.match(publicHtml, /color:#222222/);
+
+  const previewHtml = renderToStaticMarkup(React.createElement(Frame, { ...common, hideSectionNavigation: true }, React.createElement('div', null, 'Owner preview')));
+  assert.match(previewHtml, /data-microsite-header/);
+  assert.match(previewHtml, /data-microsite-brand/);
+  assert.doesNotMatch(previewHtml, /aria-label="MicroSite sections"/);
+  assert.match(previewHtml, /Owner preview/);
+  assert.match(previewHtml, /background-image:url\(&quot;\/section\.webp&quot;\)/);
+});
 
 test('initial MicroSite HTML includes each enabled published section once; inactive sections are hidden', () => {
   const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'en' }));
