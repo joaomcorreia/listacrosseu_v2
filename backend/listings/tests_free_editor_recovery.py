@@ -2,7 +2,7 @@ from types import SimpleNamespace
 from copy import deepcopy
 from unittest.mock import Mock, patch
 
-from django.test import SimpleTestCase
+from django.test import TestCase
 
 from listings.api.serializers import BusinessSerializer
 from listings.claim_flow import normalize_claimed_draft, public_claimed_presentation, save_claimed_draft
@@ -10,7 +10,7 @@ from listings.models import Business
 from listings.services.business_media_library import _owned_url
 
 
-class FreeEditorRecoveryTests(SimpleTestCase):
+class FreeEditorRecoveryTests(TestCase):
     def business(self):
         business = Mock(spec=Business)
         for name in ("description", "business_contact_email", "phone", "address", "address_line1",
