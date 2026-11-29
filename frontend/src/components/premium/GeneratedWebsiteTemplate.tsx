@@ -242,7 +242,7 @@ export default function GeneratedWebsiteTemplate({ initial, businessId, lang, re
     window.open(target.toString(), '_blank', 'noopener,noreferrer');
   }
 
-  const activeSectionForField  const activeSectionForField = (fieldId: string): GeneratedWebsiteEditorSectionId => {
+  const activeSectionForField = (fieldId: string): GeneratedWebsiteEditorSectionId => {
     if (fieldId.startsWith('contact.location')) return 'location';
     return (fieldId.split('.')[0] || 'hero') as GeneratedWebsiteEditorSectionId;
   };
