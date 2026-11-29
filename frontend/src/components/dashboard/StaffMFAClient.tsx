@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { PUBLIC_API_BASE_URL } from '@/lib/env.public';
+import { staffMfaAdminReturnUrl } from '@/lib/staff-mfa-routing';
 
 type SetupStatus = {
   enabled: boolean;
@@ -136,7 +137,15 @@ export default function StaffMFAClient({ lang }: { lang: string }) {
     try {
       if (recoveryMode) await postJson('/api/security/mfa/recovery/verify/', { recovery_code: code });
       else await postJson('/api/security/mfa/challenge/', { code });
-      if (challenge?.enforcement_enabled) router.push(`/${lang}/dashboard`);
+      if (challenge?.enforcement_enabled) {
+        const returnPath = new URLSearchParams(window.location.search).get('next');
+        const adminReturnUrl = staffMfaAdminReturnUrl(returnPath, window.location.origin);
+        if (adminReturnUrl) {
+          window.location.assign(adminReturnUrl);
+          return;
+        }
+        router.push(`/${lang}/dashboard`);
+      }
       else await refresh();
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The code is invalid or expired. Check your authenticator and try again.'); }
     finally { setBusy(false); }

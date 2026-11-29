@@ -11,7 +11,10 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from listings.models import StaffMFAState, StaffTOTPDevice
-from listacrosseu_backend.staff_mfa import mark_staff_mfa_assured
+from listacrosseu_backend.staff_mfa import (
+    _is_public_api_request,
+    mark_staff_mfa_assured,
+)
 
 
 def _key_environment():
@@ -36,6 +39,10 @@ class StaffMFAEnforcementTests(TestCase):
             username="step4e-staff", email="step4e@example.test",
             password="test-password-123", is_staff=True,
         )
+        self.customer = get_user_model().objects.create_user(
+            username="step4e-customer", email="customer-step4e@example.test",
+            password="test-password-123",
+        )
         self.client = APIClient()
 
     def tearDown(self):
@@ -48,6 +55,61 @@ class StaffMFAEnforcementTests(TestCase):
         self.assertEqual(self.client.get("/api/operations/overview/").status_code, 403)
         self.assertEqual(self.client.get("/admin/").status_code, 403)
 
+    def test_public_directory_and_blog_reads_work_with_any_session_assurance(self):
+        public_paths = (
+            "/api/geo/cities/",
+            "/api/listings/cities/top/",
+            "/api/listings/countries/",
+            "/api/listings/categories/",
+            "/api/listings/all-countries/",
+            "/api/listings/all-categories/",
+            "/api/blog/posts/",
+            "/api/operations/social-networks/",
+            "/api/dashboard/auth/",
+        )
+        clients = (("anonymous", APIClient()),)
+        customer_client = APIClient()
+        customer_client.force_login(self.customer)
+        staff_client = APIClient()
+        staff_client.force_login(self.staff)
+        clients += (("customer", customer_client), ("unassured staff", staff_client))
+
+        for identity, client in clients:
+            for path in public_paths:
+                with self.subTest(identity=identity, path=path):
+                    self.assertEqual(client.get(path).status_code, 200)
+
+        self.assertEqual(staff_client.get("/api/operations/overview/").status_code, 403)
+        self.assertEqual(staff_client.get("/admin/").status_code, 403)
+        self.assertTrue(staff_client.get("/api/dashboard/auth/").data["staff_mfa_required"])
+        self.assertEqual(
+            staff_client.patch("/api/operations/social-networks/", {"networks": []}, format="json").status_code,
+            403,
+        )
+        # This AllowAny write is intentionally public; the empty payload is
+        # rejected before any claim or account data can be changed.
+        self.assertEqual(staff_client.post("/api/claims", {}, format="json").status_code, 400)
+
+    def test_public_mfa_exemption_follows_resolved_method_permissions(self):
+        from django.test import RequestFactory
+
+        factory = RequestFactory()
+        self.assertTrue(_is_public_api_request(factory.get("/api/listings/cities/top/")))
+        self.assertTrue(_is_public_api_request(factory.get("/api/blog/posts/")))
+        self.assertTrue(_is_public_api_request(factory.get("/api/operations/social-networks/")))
+        self.assertTrue(_is_public_api_request(factory.post("/api/claims")))
+        self.assertFalse(_is_public_api_request(factory.patch("/api/operations/social-networks/")))
+        self.assertFalse(_is_public_api_request(factory.post("/api/listings/cities/top/")))
+        self.assertFalse(_is_public_api_request(factory.get("/api/operations/overview/")))
+
+    @override_settings(FRONTEND_SITE_URL="http://localhost:3012")
+    def test_unassured_admin_session_redirects_to_local_frontend_mfa(self):
+        self.client.force_login(self.staff)
+        response = self.client.get("/admin/", HTTP_ACCEPT="text/html")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response["Location"], "http://localhost:3012/en/staff-mfa?next=%2Fadmin%2F")
+        self.assertEqual(response["Cache-Control"], "no-store")
+
     def test_pre_mfa_session_can_reach_only_reserved_bootstrap_and_logout_paths(self):
         self.client.force_login(self.staff)
         # Enrollment is available before first MFA setup; the challenge API
@@ -55,8 +117,50 @@ class StaffMFAEnforcementTests(TestCase):
         enrollment = self.client.get("/api/security/mfa/enroll/")
         self.assertEqual(enrollment.status_code, 200)
         self.assertFalse(enrollment.data["enabled"])
-        self.assertEqual(self.client.get("/api/dashboard/auth/").status_code, 403)
+        challenge = self.client.get("/api/security/mfa/challenge/")
+        self.assertTrue(challenge.data["enrollment_required"])
+        auth_state = self.client.get("/api/dashboard/auth/")
+        self.assertEqual(auth_state.status_code, 200)
+        self.assertTrue(auth_state.data["staff_mfa_required"])
         self.assertEqual(self.client.post("/api/dashboard/logout/", {}, format="json").status_code, 200)
+
+    def test_superuser_and_direct_admin_urls_require_mfa_assurance(self):
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        self.client.force_login(self.staff)
+
+        for path in ("/admin/", "/admin/auth/user/"):
+            with self.subTest(path=path):
+                response = self.client.get(path, HTTP_ACCEPT="text/html")
+                self.assertEqual(response.status_code, 302)
+                self.assertTrue(response["Location"].startswith("http://localhost:3012/en/staff-mfa?next="))
+
+        self.assertEqual(self.client.get("/api/operations/overview/").status_code, 403)
+
+    def test_staff_mfa_assurance_does_not_transfer_to_an_independent_session(self):
+        state = StaffMFAState.objects.create(user=self.staff, enabled=True)
+        StaffTOTPDevice.objects.create(
+            state=state,
+            confirmed=True,
+            secret_ciphertext=b"isolated-test-ciphertext",
+            encryption_key_version=1,
+        )
+        assured_client = APIClient()
+        fresh_client = APIClient()
+        assured_client.force_login(self.staff)
+        fresh_client.force_login(self.staff)
+
+        request = assured_client.get("/api/security/mfa/challenge/").wsgi_request
+        request.session = assured_client.session
+        mark_staff_mfa_assured(request, self.staff, state)
+        request.session.save()
+        assured_client.cookies["sessionid"] = request.session.session_key
+
+        self.assertEqual(assured_client.get("/api/operations/overview/").status_code, 200)
+        fresh_admin = fresh_client.get("/admin/", HTTP_ACCEPT="text/html")
+        self.assertEqual(fresh_admin.status_code, 302)
+        self.assertEqual(fresh_admin["Location"], "http://localhost:3012/en/staff-mfa?next=%2Fadmin%2F")
+        self.assertEqual(fresh_client.get("/api/operations/overview/").status_code, 403)
 
     def test_enrollment_cannot_replace_an_existing_authenticator_without_challenge(self):
         state = StaffMFAState.objects.create(user=self.staff, enabled=True)
@@ -77,6 +181,11 @@ class StaffMFAEnforcementTests(TestCase):
             HTTP_AUTHORIZATION=f"Basic {credentials}",
         )
         self.assertIn(response.status_code, (401, 403))
+        public_response = self.client.get(
+            "/api/blog/posts/",
+            HTTP_AUTHORIZATION=f"Basic {credentials}",
+        )
+        self.assertEqual(public_response.status_code, 200)
 
     def test_dashboard_and_alternate_admin_login_create_restricted_sessions(self):
         response = self.client.post("/api/dashboard/auth/", {
