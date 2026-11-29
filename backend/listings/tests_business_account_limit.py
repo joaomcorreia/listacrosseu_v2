@@ -1,5 +1,5 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from listings.account_limits import BUSINESS_LIMIT_ERROR, business_limit_status
@@ -55,6 +55,18 @@ class BusinessAccountLimitTests(TestCase):
         self.assertTrue(business_limit_status(self.user)["allowed"])
         self.add_business(3, status="pending")
         self.assertFalse(business_limit_status(self.user)["allowed"])
+
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+    )
+    def test_legacy_local_qa_flags_do_not_remove_managed_business_limit(self):
+        for number in range(1, 7):
+            self.add_business(number)
+        result = business_limit_status(self.user)
+        self.assertEqual(result["count"], 6)
+        self.assertFalse(result["allowed"])
+        self.assertEqual(result["limit"], 3)
 
     def test_staff_and_superuser_are_exempt(self):
         self.user.is_staff = True

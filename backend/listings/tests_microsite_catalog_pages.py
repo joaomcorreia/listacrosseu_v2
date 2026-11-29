@@ -76,3 +76,25 @@ class MicrositeCatalogPageTests(SimpleTestCase):
         saved = save_claimed_draft(business, draft)
         self.assertEqual(saved["published"]["microsite_page_order"], published_order)
 
+    def test_contact_resource_options_round_trip_without_changing_published_values(self):
+        published = {"microsite_contact_map_enabled": True, "microsite_contact_qr_enabled": True}
+        business = business_stub({"_claimed_listing": {"status": "published", "published": published, "draft": {}}})
+        draft = normalize_claimed_draft(business, {
+            "address_line1": "1 Example Street", "city_name": "Amsterdam",
+            "microsite_contact_map_enabled": False, "microsite_contact_qr_enabled": True,
+        })
+        saved = save_claimed_draft(business, draft)
+        self.assertFalse(saved["draft"]["microsite_contact_map_enabled"])
+        self.assertTrue(saved["draft"]["microsite_contact_qr_enabled"])
+        self.assertEqual(saved["published"], published)
+
+    def test_contact_resource_defaults_follow_public_address_availability(self):
+        business = business_stub()
+        without_public_address = normalize_claimed_draft(business, {})
+        self.assertFalse(without_public_address["microsite_contact_map_enabled"])
+        self.assertTrue(without_public_address["microsite_contact_qr_enabled"])
+        with_public_address = normalize_claimed_draft(business, {
+            "address_line1": "1 Example Street", "city_name": "Amsterdam",
+        })
+        self.assertTrue(with_public_address["microsite_contact_map_enabled"])
+

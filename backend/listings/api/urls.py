@@ -8,6 +8,7 @@ from .staff_mfa import StaffMFAEnrollmentView, StaffMFAChallengeView, StaffMFARe
 
 from .views import (
     BusinessDetail,
+    microsite_qr_code,
     BusinessList,
     BusinessSearchView,
     BusinessSearchSuggestionsView,
@@ -76,6 +77,7 @@ from .operations_approvals import OperationsBusinessApprovalQueueView, Operation
 
 
 urlpatterns = [
+    path("microsite/qr-code/", microsite_qr_code, name="microsite-qr-code"),
     path("security/mfa/enroll/", StaffMFAEnrollmentView.as_view(), name="staff-mfa-enroll"),
     path("security/mfa/challenge/", StaffMFAChallengeView.as_view(), name="staff-mfa-challenge"),
     path("security/mfa/recovery/verify/", StaffMFARecoveryVerificationView.as_view(), name="staff-mfa-recovery-verify"),

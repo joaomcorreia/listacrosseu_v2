@@ -1,5 +1,6 @@
 from transactional_emails.service import email_content
 from copy import deepcopy
+import re
 
 from django.conf import settings
 from listings.email_delivery import email_url, send_mail
@@ -99,7 +100,7 @@ CLAIMED_LISTING_FIELDS = {
     "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title",
     "name", "business_type", "description", "address", "address_line1", "postal_code",
     "phone", "email", "contact_email", "whatsapp_number", "website", "owner_name", "languages", "logo_url", "image_url",
-    "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "region", "category_id", "additional_category_ids", "city_id", "city_name", "category_suggestion", "visibility", "services", "opening_hours", "faq_items", "section_enabled",
+    "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "region", "category_id", "additional_category_ids", "city_id", "city_name", "category_suggestion", "visibility", "services", "opening_hours", "faq_items", "section_enabled",
     "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "country_id",
     "products", "microsite_services",
     "source_content_language",
@@ -122,18 +123,33 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
         value = payload[name] if name in payload else existing_draft.get(name, getattr(business, name, fallback))
         return str(value or "").strip()
 
+    raw_items = payload.get("why_choose_items", existing_draft.get("why_choose_items", []))
+    benefits = {item["id"]: item for item in raw_items if isinstance(item, dict) and isinstance(item.get("id"), str)} if isinstance(raw_items, list) else {}
     raw_reasons = payload["why_choose_reasons"] if "why_choose_reasons" in payload else existing_draft.get("why_choose_reasons", [])
     why_choose_reasons = []
     if isinstance(raw_reasons, list):
         for item in raw_reasons:
             key = str(item).strip()
-            if key in WHY_CHOOSE_PRESET_COPY and key not in why_choose_reasons:
+            custom = re.fullmatch(r"custom_[a-z0-9_-]{1,64}", key)
+            custom_item = benefits.get(key)
+            valid_custom = bool(custom and isinstance(custom_item, dict) and str(custom_item.get("title") or "").strip() and str(custom_item.get("description") or "").strip())
+            if (key in WHY_CHOOSE_PRESET_COPY or valid_custom) and key not in why_choose_reasons:
                 why_choose_reasons.append(key)
             if len(why_choose_reasons) == 3:
                 break
 
     gallery_value = payload.get("gallery_images", existing_gallery)
     gallery_images = [str(item).strip() for item in gallery_value if str(item).strip()] if isinstance(gallery_value, list) else []
+    existing_visibility = existing_draft.get("visibility", {}) if isinstance(existing_draft.get("visibility"), dict) else {}
+    incoming_visibility = payload.get("visibility", {}) if isinstance(payload.get("visibility"), dict) else existing_visibility
+    map_address_available = bool(
+        str(payload.get("address_line1", existing_draft.get("address_line1", business.address_line1 or "")) or payload.get("address", existing_draft.get("address", business.address or ""))).strip()
+        and (payload.get("city_name", existing_draft.get("city_name", dashboard.get("city_name", ""))) or getattr(business, "city_id", None))
+        and incoming_visibility.get("address", True) is not False
+        and incoming_visibility.get("city", True) is not False
+    )
+    map_enabled = bool(payload["microsite_contact_map_enabled"]) if "microsite_contact_map_enabled" in payload else bool(existing_draft.get("microsite_contact_map_enabled", map_address_available))
+    qr_enabled = bool(payload["microsite_contact_qr_enabled"]) if "microsite_contact_qr_enabled" in payload else bool(existing_draft.get("microsite_contact_qr_enabled", True))
     background_values = payload.get("microsite_backgrounds", existing_draft.get("microsite_backgrounds", {}))
     microsite_backgrounds = {str(key): str(value).strip() for key, value in background_values.items() if str(key) in {"business", "about", "what_we_do", "why_choose", "products", "services", "photos", "videos", "hours", "faq", "contact"} and str(value).strip()} if isinstance(background_values, dict) else {}
     appearance_values = payload.get("microsite_appearance", existing_draft.get("microsite_appearance", {}))
@@ -173,19 +189,17 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
     videos, featured, channel = _normalize_microsite_videos(payload, existing_draft)
     plain = text_field("description")
     rich, rich_plain = sanitize_about_rich(text_field("about_rich"))
-    raw_items = payload.get("why_choose_items", existing_draft.get("why_choose_items", []))
-    benefits = {item["id"]: item for item in raw_items if isinstance(item, dict) and isinstance(item.get("id"), str)} if isinstance(raw_items, list) else {}
     stored_background = business.claimed_background_file.url if business.claimed_background_file else ""
     why_description = text_field("description_3")
     if "why_choose_reasons" in payload and not why_description:
-        why_description = " ".join(WHY_CHOOSE_PRESET_COPY[key] for key in why_choose_reasons)
+        why_description = " ".join(WHY_CHOOSE_PRESET_COPY[key] for key in why_choose_reasons if key in WHY_CHOOSE_PRESET_COPY)
     draft = {
         "source_content_language": str(payload.get("source_content_language", existing_draft.get("source_content_language", "auto")) or "auto").strip().lower(),
         "name": str(payload.get("name") or business.name).strip(),
         "business_type": str(payload.get("business_type") or dashboard.get("business_type") or "").strip(),
         "description": plain,
         "about_rich": rich if comparable_text(rich_plain) == comparable_text(plain) else "",
-        "why_choose_items": [{"id": key, "title": str(benefits[key].get("title") or "")[:80], "description": str(benefits[key].get("description") or "")[:180]} for key in why_choose_reasons if key in benefits],
+        "why_choose_items": [{"id": key, "title": str(benefits[key].get("title") or WHY_CHOOSE_PRESET_COPY.get(key, ""))[:80], "description": str(benefits[key].get("description") or "")[:180]} for key in why_choose_reasons if key in benefits],
         "microsite_videos": videos,
         "microsite_featured_video_id": featured,
         "youtube_channel_url": channel,
@@ -222,6 +236,8 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
         "microsite_services": _normalize_microsite_cards(payload.get("microsite_services", existing_draft.get("microsite_services", []))),
         "about_image": str(payload.get("about_image", existing_draft.get("about_image", "")) or "").strip(),
         "about_image_disabled": bool(payload.get("about_image_disabled", existing_draft.get("about_image_disabled", False))),
+        "microsite_contact_map_enabled": map_enabled,
+        "microsite_contact_qr_enabled": qr_enabled,
         "opening_hours": [{"day": str(item.get("day") or "").strip()[:30], "hours": str(item.get("hours") or "").strip()[:100]} for item in payload.get("opening_hours", existing_draft.get("opening_hours", dashboard.get("opening_hours", []))) if isinstance(item, dict) and str(item.get("day") or "").strip() and str(item.get("hours") or "").strip()][:7] if isinstance(payload.get("opening_hours", existing_draft.get("opening_hours", dashboard.get("opening_hours", []))), list) else [],
         "faq_items": [{"question": str(item.get("question") or "").strip()[:160], "answer": str(item.get("answer") or "").strip()[:350]} for item in payload.get("faq_items", existing_draft.get("faq_items", [])) if isinstance(item, dict) and str(item.get("question") or "").strip() and str(item.get("answer") or "").strip()] if isinstance(payload.get("faq_items", existing_draft.get("faq_items", [])), list) else [],
         # Internal marker: factual starter FAQs are offered once, but an owner

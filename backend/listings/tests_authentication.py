@@ -272,29 +272,37 @@ class FreshLoginTests(CommittedEmailTestCase):
         self.assertEqual(response.data["code"], "ACCOUNT_EMAIL_MISMATCH")
         self.assertFalse(Business.objects.filter(name=payload["name"]).exists())
 
-    def test_new_listing_verification_uses_the_submitted_account_email(self):
+    def test_new_listing_verification_uses_the_submitted_account_email_and_returns_pending(self):
         country = Country.objects.create(name="Recipient Country", code="RC", slug="recipient-country")
         city = City.objects.create(country=country, name="Recipient City", slug="recipient-city")
         category = Category.objects.create(name="Recipient Category", slug="recipient-category")
         payload = {
             "name": "Exact Recipient Listing", "primary_language": "en", "category_id": category.id,
             "city_id": city.id, "country_id": country.id, "description": "An exact recipient regression listing.",
-            "email": "joaocorreiawebdev@gmail.com",
+            "email": "recipient-owner@example.test",
         }
         with patch("listings.api.dashboard.send_mail") as send_mail:
             response = self.client.post("/api/dashboard/create-business/", payload, format="json")
-        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertEqual(response.data["account_state"], "verification_pending")
         self.assertEqual(response.data["email"], payload["email"])
         self.assertEqual(send_mail.call_args.args[3], [payload["email"]])
         user = get_user_model().objects.get(email=payload["email"])
-        self.assertEqual(AccountVerificationToken.objects.get(user=user).claim.listing_id, response.data["id"])
+        self.assertEqual(AccountVerificationToken.objects.get(user=user).claim.listing.name, payload["name"])
 
-    def test_signup_logout_and_fresh_login_work_before_email_confirmation(self):
+    def test_signup_requires_email_verification_before_password_or_login(self):
         with patch("listings.api.dashboard.send_mail"):
             created = self.client.put("/api/dashboard/auth/", {"email": "fresh-login@example.test", "password": "safe-password-123"}, format="json")
-        self.assertEqual(created.status_code, 201)
+        self.assertEqual(created.status_code, 202)
         user = get_user_model().objects.get(email="fresh-login@example.test")
         self.assertTrue(user.is_active)
+        self.assertFalse(user.has_usable_password())
+        self.assertEqual(self.client.post("/api/dashboard/auth/", {"email": user.email, "password": "safe-password-123"}, format="json").status_code, 401)
+        token = AccountVerificationToken.objects.get(user=user)
+        verified = self.client.get(f"/api/account/verify/?token={token.token}")
+        self.assertEqual(verified.status_code, 200)
+        self.assertTrue(verified.data["password_setup_required"])
+        self.assertEqual(self.client.post("/api/dashboard/password/", {"new_password": "safe-password-123", "confirm_password": "safe-password-123"}, format="json").status_code, 200)
         self.assertEqual(self.client.post("/api/dashboard/auth/", {"email": user.email, "password": "safe-password-123"}, format="json").status_code, 200)
         self.assertEqual(self.client.post("/api/dashboard/logout/").status_code, 200)
         self.assertIn(self.client.get("/api/dashboard/businesses/").status_code, (401, 403))

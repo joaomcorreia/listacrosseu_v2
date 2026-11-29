@@ -921,7 +921,11 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
         edited = self.client.patch(f"/api/dashboard/businesses/{self.business.id}/website/", {"sections": {"about": {"text": "Updated"}}}, format="json")
         self.assertFalse(edited.data["website"]["review"]["pages_started"])
 
-    @override_settings(AI_PREVIEW_GENERATION_LIMIT=1)
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        AI_PREVIEW_GENERATION_LIMIT=1,
+    )
     @patch("listings.api.dashboard.generate_field_suggestion", return_value="A safe suggestion")
     def test_preview_ai_allowance_is_server_enforced(self, _suggest):
         self.client.force_authenticate(self.owner)
@@ -931,6 +935,37 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
         second = self.client.post(endpoint, {"field": "hero.title", "current_value": "", "language": "en"}, format="json")
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 429)
+
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        AI_PREVIEW_GENERATION_LIMIT=1,
+    )
+    @patch("listings.api.dashboard.generate_field_suggestion", return_value="Bounded suggestion")
+    def test_legacy_local_qa_flags_cannot_bypass_preview_ai_allowance(self, suggest):
+        self.client.force_authenticate(self.owner)
+        self.client.post(f"/api/dashboard/businesses/{self.business.id}/website/")
+        endpoint = f"/api/dashboard/businesses/{self.business.id}/website/ai-suggest/"
+        responses = [self.client.post(endpoint, {"field": "hero.title", "current_value": "", "language": "en"}, format="json") for _ in range(2)]
+        self.assertEqual([response.status_code for response in responses], [200, 429])
+        self.assertEqual(suggest.call_count, 1)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.premium_sidebar["_website"].get("preview_ai_generations", 0), 1)
+
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        STAGING_NOINDEX=True,
+    )
+    def test_legacy_local_qa_flags_cannot_start_trial_or_publish_without_entitlement(self):
+        self.client.force_authenticate(self.owner)
+        self.client.post(f"/api/dashboard/businesses/{self.business.id}/website/")
+        trial = self.client.post(f"/api/dashboard/businesses/{self.business.id}/website/trial/")
+        self.assertEqual(trial.status_code, 402, trial.data)
+        self.assertEqual(trial.data["code"], "PAYMENT_REQUIRED")
+        publication = self.client.post(f"/api/dashboard/businesses/{self.business.id}/website/publish/")
+        self.assertEqual(publication.status_code, 402, publication.data)
+        self.assertEqual(publication.data["code"], "PAYMENT_REQUIRED")
 
     def test_website_trial_endpoint_does_not_grant_publish_access(self):
         self.client.force_authenticate(self.owner)
@@ -1203,6 +1238,41 @@ class DashboardOwnershipTests(CommittedEmailTestCase):
         )
         self.assertEqual(customized.status_code, 200)
         self.assertEqual([item["name"] for item in customized.data["claimed_listing_draft"]["services"]], ["Owner-custom service"])
+
+    def test_micro_site_onboarding_keeps_explicit_services_and_products_separate(self):
+        self.client.force_authenticate(self.owner)
+        response = self.client.post("/api/dashboard/create-business/", {
+            "name": "Separate Catalog Demo", "primary_language": "en", "category_id": self.category.id,
+            "city_id": self.city.id, "country_id": self.country.id,
+            "description": "A fictional business for registration QA.",
+            "services": ["Home delivery", "Consultation"],
+            "products": ["Starter pack"],
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        business = Business.objects.get(pk=response.data["id"])
+        draft = business.premium_sidebar["_claimed_listing"]["draft"]
+        self.assertEqual([item["name"] for item in draft["services"]], ["Home delivery", "Consultation"])
+        self.assertEqual([item["name"] for item in draft["products"]], ["Starter pack"])
+        self.assertEqual(business.description_2, "Home delivery\nConsultation")
+
+    def test_porto_city_selection_persists_the_existing_canonical_city(self):
+        portugal = Country.objects.create(name="Portugal", code="PT", slug="portugal")
+        porto = City.objects.create(country=portugal, name="Porto", slug="porto")
+        response = self.client.get("/api/listings/all-cities/", {"country": portugal.id, "q": "Porto", "lang": "pt", "limit": 30})
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(any(item["id"] == porto.id for item in response.data))
+
+        owner = get_user_model().objects.create_user(username="porto-qa-owner@example.test", email="porto-qa-owner@example.test", password="safe-password-123")
+        self.client.force_authenticate(owner)
+        created = self.client.post("/api/dashboard/create-business/", {
+            "name": "Porto QA Listing", "primary_language": "pt", "category_id": self.category.id,
+            "country_id": portugal.id, "city_id": porto.id,
+            "description": "Fictional registration test business.",
+        }, format="json")
+        self.assertEqual(created.status_code, 201, created.data)
+        business = Business.objects.get(pk=created.data["id"])
+        self.assertEqual(business.city_id, porto.id)
+        self.assertEqual(City.objects.filter(country=portugal, name__iexact="Porto").count(), 1)
 
     def test_new_business_multipart_media_seeds_claimed_draft(self):
         self.client.force_authenticate(self.owner)
@@ -1628,6 +1698,48 @@ class ClaimedListingFlowTests(TestCase):
         self.assertEqual(manual.status_code, 200)
         self.assertEqual(manual.data["claimed_listing_draft"]["why_choose_reasons"], ["local_expertise"])
         self.assertEqual(manual.data["claimed_listing_draft"]["description_3"], "A manual owner-written reason.")
+
+    def test_custom_why_choose_reasons_share_limit_and_survive_draft_and_publication(self):
+        owner = get_user_model().objects.create_user(
+            username="custom-why-owner@example.test",
+            email="custom-why-owner@example.test",
+            password="safe-password-123",
+        )
+        BusinessClaimRequest.objects.create(
+            listing=self.business, name="Custom Why Owner", email=owner.email,
+            business_name=self.business.name, business_address="Draft address",
+            business_post_code="1234", status="verified",
+        )
+        self.client.force_authenticate(owner)
+        saved = self.client.put(
+            f"/api/dashboard/businesses/{self.business.id}/claimed-listing/draft/",
+            {
+                **self._claim_payload()["draft"],
+                "category_id": self.category.id, "country_id": self.country.id,
+                "city_id": self.city.id,
+                "why_choose_reasons": ["fast_response", "custom_custom_reason_1", "personal_service", "custom_custom_reason_2"],
+                "why_choose_items": [
+                    {"id": "fast_response", "title": "Fast response", "description": "Quick help."},
+                    {"id": "custom_custom_reason_1", "title": "Locally made", "description": "Made nearby with carefully sourced materials."},
+                    {"id": "personal_service", "title": "Personal service", "description": "Support tailored to each customer."},
+                    {"id": "custom_custom_reason_2", "title": "Extra reason", "description": "This fourth card must not be saved."},
+                ],
+            }, format="json",
+        )
+        self.assertEqual(saved.status_code, 200)
+        draft = saved.data["claimed_listing_draft"]
+        self.assertEqual(draft["why_choose_reasons"], ["fast_response", "custom_custom_reason_1", "personal_service"])
+        custom = next(item for item in draft["why_choose_items"] if item["id"] == "custom_custom_reason_1")
+        self.assertEqual(custom, {"id": "custom_custom_reason_1", "title": "Locally made", "description": "Made nearby with carefully sourced materials."})
+        self.assertNotIn("custom_custom_reason_2", [item["id"] for item in draft["why_choose_items"]])
+
+        reloaded = self.client.get(f"/api/dashboard/businesses/{self.business.id}/claimed-listing/draft/")
+        self.assertEqual(reloaded.status_code, 200)
+        self.assertEqual(reloaded.data["claimed_listing_draft"]["why_choose_items"], draft["why_choose_items"])
+        published = self.client.post(f"/api/dashboard/businesses/{self.business.id}/claimed-listing/publish/")
+        self.assertEqual(published.status_code, 200)
+        public = self.client.get(f"/api/listings/businesses/{self.business.slug}/")
+        self.assertIn(custom, public.data["why_choose_items"])
 
     @override_settings(GENERATED_WEBSITES_ENABLED=False)
     def test_claimed_listing_publish_route_is_not_gated_by_generated_websites(self):

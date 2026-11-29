@@ -26,7 +26,6 @@ function load(filename) {
   }).outputText;
   const mockedRequire = (name) => {
     if (name === './MicroSiteLanguageSelector') return { __esModule: true, default: () => null };
-    if (name === '@/components/UserSuppliedLink') return { __esModule: true, default: ({ href, className, children }) => React.createElement('a', { href, className }, children) };
     if (name === './MicroSiteFrame') {
       return {
         __esModule: true,
@@ -44,10 +43,14 @@ function load(filename) {
       };
     }
     if (name === '@/lib/spokenLanguages') return { normalizeSpokenLanguages: (value) => value || [], spokenLanguageDetails: () => null, spokenLanguageName: (value) => value };
-    if (name === '@/i18n/translations') return { getMicroSiteUiCopy: () => ({ business: 'Business', about: 'About', whatWeDo: 'Services', whyChoose: 'Why Choose Us', products: 'Products', services: 'Services', photos: 'Photos', hours: 'Hours', faq: 'FAQ', contact: 'Contact', navigation: 'MicroSite sections', languagesSpoken: 'Languages', seeMoreVideos: 'See more videos', showLess: 'Show less', previous: 'Previous', next: 'Next', localBusinessServices: 'Local business services' }) };
+    if (name === '@/i18n/translations') return { getMicroSiteUiCopy: (lang) => ({ business: 'Business', about: 'About', whatWeDo: 'Services', whyChoose: 'Why Choose Us', products: 'Products', services: 'Services', photos: 'Photos', videos: 'Videos', hours: 'Hours', faq: 'FAQ', contact: 'Contact', utilityContact: 'Contacts', navigation: 'MicroSite sections', mainNavigation: 'Main navigation', utilityNavigation: 'Quick links', languageSwitcher: 'Language', seeMoreVideos: 'See more videos', showLess: 'Show less', previous: 'Previous', next: 'Next', localBusinessServices: 'Local business services', playVideo: 'Play video', businessVideo: 'Business video', mapTitle: lang === 'pt' ? 'Mapa' : 'Map', loadMap: 'Load Google Map', mapConsent: 'Loading this map sends the publicly visible address to Google Maps.', visitBusiness: lang === 'pt' ? 'Visite {name} na ListAcrossEU' : 'Visit {name} on ListAcrossEU', showMap: 'Show map', showQrCode: 'Show QR code', downloadQrPng: 'Download QR code (PNG)', downloadQrSvg: 'Download QR code (SVG)' }), useTranslations: () => ({ language: { options: { en: 'English', pt: 'Portuguese', nl: 'Dutch', fr: 'French', de: 'German', es: 'Spanish' } } }) };
     if (name === './MicroSiteFlag') return { __esModule: true, default: () => null };
     if (name === 'lucide-react') return { ChevronLeft: () => null, ChevronRight: () => null, Mail: () => null, MapPin: () => null, MessageCircle: () => null, Phone: () => null };
     if (name === '@/lib/micrositeAppearance') return { resolvePublishedMicrositeAppearance: () => ({}) };
+    if (name === '@/lib/env.public') return { withPublicApiUrl: (path) => path };
+    if (name === '@/lib/microsite-map-consent') return { hasGoogleMapsEmbedConsent: () => false, grantGoogleMapsEmbedConsent: () => {} };
+    if (name === '@/lib/lang') return { SUPPORTED_LANGS: ['en', 'nl', 'pt', 'fr', 'de', 'es'] };
+    if (name === '@/components/LanguageFlag') return { __esModule: true, default: () => null };
     if (name === 'react/jsx-runtime') return native(name);
     if (name.startsWith('@/')) return load(resolve('src', name.slice(2)));
     if (name.startsWith('.')) return load(resolve(dirname(filename), name));
@@ -58,12 +61,15 @@ function load(filename) {
 }
 
 const Component = load(resolve('src/components/business/SinglePageClaimedMicroSite.tsx')).default;
-const Frame = load(resolve('src/components/business/MicroSiteFrame.tsx')).default;
+const LanguageSelector = load(resolve('src/components/business/MicroSiteLanguageSelector.tsx')).default;
+const mapConsent = load(resolve('src/lib/microsite-map-consent.ts'));
 
 const listing = {
-  name: 'Published Test Business',
+  name: 'Published Test Business', canonical_path: '/en/netherlands/amsterdam/published-test-business', address_line1: '1 Test Street', postal_code: '1000 AA', visibility: { address: true, city: true, country: true },
   business_type: 'Published business type',
   description: 'Published about text',
+  city: { name: 'Amsterdam', localized_name: 'Amsterdam' },
+  country: { name: 'Netherlands', localized_name: 'Netherlands', code: 'NL' },
   section_1_title: 'Published about heading',
   services: [{ name: 'Published service', description: 'Published service details' }],
   section_2_title: 'Published services heading',
@@ -76,31 +82,6 @@ const listing = {
   website: 'https://example.test',
   section_enabled: { business: true, about: true, what_we_do: true, why_choose: true, photos: true, hours: true, faq: true, contact: true },
 };
-
-test('public and owner preview frames use full-width branding while retaining section appearance', () => {
-  const common = {
-    active: 'business', sections: [{ key: 'business', label: 'Business' }, { key: 'about', label: 'About' }],
-    appearance: { background_mode: 'image', background_image: '/section.webp', background_color: '#123456', overlay_color: '#234567', overlay_opacity: .4, body_text_color: '#222222', heading_color: '#333333', border_color: '#456789', border_width: 4, text_color: '#fff' },
-    direction: 'next', onSelect: () => {}, identity: React.createElement('div', { 'data-microsite-brand': true }, 'Test Business'),
-    languageSelector: React.createElement('label', null, 'Language'), navigationLabel: 'MicroSite sections', website: 'https://example.test',
-  };
-  const publicHtml = renderToStaticMarkup(React.createElement(Frame, common, React.createElement('div', null, 'Public content')));
-  assert.match(publicHtml, /data-microsite-header/);
-  assert.match(publicHtml, /data-microsite-brand/);
-  assert.match(publicHtml, /aria-label="MicroSite sections"/);
-  assert.match(publicHtml, /class="[^"]*max-w-none[^"]*rounded-none[^"]*border/);
-  assert.match(publicHtml, /background-image:url\(&quot;\/section\.webp&quot;\)/);
-  assert.match(publicHtml, /background-color:#234567/);
-  assert.match(publicHtml, /border-color:#456789/);
-  assert.match(publicHtml, /color:#222222/);
-
-  const previewHtml = renderToStaticMarkup(React.createElement(Frame, { ...common, hideSectionNavigation: true }, React.createElement('div', null, 'Owner preview')));
-  assert.match(previewHtml, /data-microsite-header/);
-  assert.match(previewHtml, /data-microsite-brand/);
-  assert.doesNotMatch(previewHtml, /aria-label="MicroSite sections"/);
-  assert.match(previewHtml, /Owner preview/);
-  assert.match(previewHtml, /background-image:url\(&quot;\/section\.webp&quot;\)/);
-});
 
 test('initial MicroSite HTML includes each enabled published section once; inactive sections are hidden', () => {
   const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'en' }));
@@ -123,8 +104,17 @@ test('disabled and empty sections are not emitted into the initial markup', () =
   }));
   assert.doesNotMatch(html, /data-microsite-content-section="faq"/);
   assert.doesNotMatch(html, /Published question\?/);
-  assert.match(html, />About</);
-  assert.match(html, />Services</);
+  assert.match(html, />Published about heading</);
+  assert.match(html, />Published services heading</);
+});
+
+test('custom translated section titles replace only their public navigation labels', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing: { ...listing, microsite_videos: [{ id: 'intro', youtube_id: 'abcdefghijk', title: 'Introduction' }] }, lang: 'en', initialSection: 'about' }));
+  assert.match(html, /aria-current="page">Published about heading</);
+  assert.match(html, />Published services heading</);
+  assert.match(html, />Published why choose heading</);
+  assert.match(html, />Videos</);
+  assert.match(html, /data-microsite-content-section="business"/);
 });
 
 test('blank gallery values never render empty image sources', () => {
@@ -134,6 +124,72 @@ test('blank gallery values never render empty image sources', () => {
   assert.doesNotMatch(html, /<img[^>]+src=""/);
   assert.doesNotMatch(html, /<img[^>]+src="\s+"/);
   assert.match(html, /valid-photo\.jpg/);
+});
+
+test('Contact adds a consent-gated map and locally generated QR only on the Contact page', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'en', initialSection: 'contact' }));
+  assert.match(html, /data-microsite-contact-map/);
+  assert.match(html, /Loading this map sends the publicly visible address to Google Maps/);
+  assert.match(html, /Load Google Map/);
+  assert.doesNotMatch(html, /<iframe[^>]+maps\.google/);
+  assert.match(html, /data-microsite-contact-qr/);
+  assert.match(html, /Visit Published Test Business on ListAcrossEU/);
+  assert.match(html, /\/api\/microsite\/qr-code\/\?path=%2Fen%2Fnetherlands/);
+  assert.doesNotMatch(html, /localhost|staging\.listacross|dashboard|preview/);
+  assert.ok(html.indexOf('data-contact-grid="contact"') < html.indexOf('data-microsite-contact-resources'));
+});
+
+test('QR image and download URLs remain relative and use the canonical localized public path', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing: { ...listing, canonical_path: '/pt/netherlands/amsterdam/cathedral-steel', is_owner_preview: true }, initialSection: 'contact' }));
+  assert.match(html, /src="\/api\/microsite\/qr-code\/\?path=%2Fpt%2Fnetherlands%2Famsterdam%2Fcathedral-steel"/);
+  assert.match(html, /href="\/api\/microsite\/qr-code\/\?path=%2Fpt%2Fnetherlands%2Famsterdam%2Fcathedral-steel&amp;format=png"/);
+  assert.match(html, /href="\/api\/microsite\/qr-code\/\?path=%2Fpt%2Fnetherlands%2Famsterdam%2Fcathedral-steel&amp;format=svg"/);
+  assert.doesNotMatch(html, /9052|localhost|staging\.listacross/);
+});
+
+test('public language selector offers only the primary and backend-ready translations', () => {
+  const completed = renderToStaticMarkup(React.createElement(LanguageSelector, { lang: 'en', primary: 'en', ready: ['en', 'pt', 'es'], onChange: () => {} }));
+  assert.match(completed, /<option value="en"/);
+  assert.match(completed, /<option value="pt"/);
+  assert.match(completed, /<option value="es"/);
+  const incomplete = renderToStaticMarkup(React.createElement(LanguageSelector, { lang: 'en', primary: 'en', ready: ['en'], onChange: () => {} }));
+  assert.match(incomplete, /<option value="en"/);
+  assert.doesNotMatch(incomplete, /<option value="pt"|<option value="es"/);
+});
+
+test('map is hidden for missing or private address; QR remains when the address is missing', () => {
+  for (const privateListing of [
+    { ...listing, address_line1: '', address: '', postal_code: '' },
+    { ...listing, visibility: { address: false, city: true } },
+    { ...listing, visibility: { address: true, city: false } },
+    { ...listing, microsite_contact_map_enabled: false },
+  ]) {
+    const html = renderToStaticMarkup(React.createElement(Component, { listing: privateListing, lang: 'pt', initialSection: 'contact' }));
+    assert.doesNotMatch(html, /data-microsite-contact-map/);
+    assert.match(html, /data-microsite-contact-qr/);
+  }
+});
+
+test('Google Maps consent persists separately and storage failures remain consent-safe', () => {
+  const values = new Map();
+  const storage = { getItem: (key) => values.get(key) || null, setItem: (key, value) => values.set(key, value) };
+  assert.equal(mapConsent.hasGoogleMapsEmbedConsent(storage), false);
+  mapConsent.grantGoogleMapsEmbedConsent(storage);
+  assert.equal(mapConsent.hasGoogleMapsEmbedConsent(storage), true);
+  assert.equal(mapConsent.hasGoogleMapsEmbedConsent({ getItem: () => { throw new Error('blocked'); } }), false);
+});
+
+test('disabled QR disappears and a single remaining contact resource is centered', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing: { ...listing, microsite_contact_map_enabled: false, microsite_contact_qr_enabled: true }, initialSection: 'contact' }));
+  assert.doesNotMatch(html, /data-microsite-contact-map/);
+  assert.match(html, /sm:max-w-2xl/);
+  const withoutQr = renderToStaticMarkup(React.createElement(Component, { listing: { ...listing, microsite_contact_qr_enabled: false }, initialSection: 'contact' }));
+  assert.doesNotMatch(withoutQr, /data-microsite-contact-qr/);
+});
+
+test('Portuguese contact page localizes the QR heading', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'pt', initialSection: 'contact' }));
+  assert.match(html, /Visite Published Test Business na ListAcrossEU/);
 });
 
 test('Business/Home remains available while operations can suppress unavailable optional sections', () => {
@@ -153,7 +209,7 @@ test('published formatting, benefits and videos render without loading a player 
   assert.match(html, /<strong>Published about text<\/strong>/);
   assert.match(html, /Same-day replies/);
   assert.match(html, /data-microsite-content-section="videos"/);
-  assert.match(html, /Play Meet the team/);
+  assert.match(html, /Play video: Meet the team/);
   assert.doesNotMatch(html, /<iframe/);
 });
 
@@ -171,7 +227,7 @@ test('Videos defaults to the featured video and hides the carousel until expande
   assert.doesNotMatch(html, /Second performance/);
   assert.match(html, /href="https:\/\/www\.youtube\.com\/@cathedralsteel"[^>]*>YouTube channel/);
   const order = [
-    html.indexOf('Play Featured performance'),
+    html.indexOf('Play video: Featured performance'),
     html.indexOf('<h3 class="font-bold">Featured performance</h3>'),
     html.indexOf('See more videos'),
     html.indexOf('Featured video details'),
@@ -189,9 +245,9 @@ test('single video omits the expansion action and carousel', () => {
   assert.doesNotMatch(html, /See more videos|Show less|microsite-video-carousel/);
 });
 
-test('section selection keeps enabled navigation order and active state contract', () => {
+test('section data preserves registered order and active state contract', () => {
   const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'nl' }));
-  const navKeys = ['Business', 'About', 'Services', 'Why Choose Us', 'Photos', 'Hours', 'FAQ', 'Contact'];
+  const navKeys = ['Business', 'Published about heading', 'Published services heading', 'Published why choose heading', 'Photos', 'Hours', 'FAQ', 'Contacts'];
   let previous = -1;
   for (const label of navKeys) {
     const index = html.indexOf(`>${label}</button>`);
@@ -201,15 +257,7 @@ test('section selection keeps enabled navigation order and active state contract
   assert.match(html, /data-active-section="business"/);
 });
 
-test('eligible claimed MicroSite category badges link to localized canonical routes in all six languages', () => {
-  const cases = [
-    ['en', 'Clothing Store', 'clothing-store', '/en/categories/clothing-store'],
-    ['pt', 'Loja de Roupa', 'loja-de-roupa', '/pt/categorias/loja-de-roupa'],
-    ['nl', 'Kledingwinkel', 'kledingwinkel', '/nl/categorieen/kledingwinkel'],
-    ['fr', 'Magasin de vêtements', 'magasin-de-vetements', '/fr/categories/magasin-de-vetements'],
-    ['de', 'Bekleidungsgeschäft', 'bekleidungsgeschaft', '/de/kategorien/bekleidungsgeschaft'],
-    ['es', 'Tienda de ropa', 'tienda-de-ropa', '/es/categorias/tienda-de-ropa'],
-  ];
+test('homepage omits category badges while retaining the centered identity, short description, location, and contact action', () => {
   const category = {
     id: 11,
     name: 'Clothing Store',
@@ -218,13 +266,20 @@ test('eligible claimed MicroSite category badges link to localized canonical rou
     visibility_mode: 'normal',
     directory_link_eligible: true,
   };
-
-  for (const [language, label, slug, href] of cases) {
-    const html = renderToStaticMarkup(React.createElement(Component, {
-      listing: { ...listing, category: { ...category, localized_name: label, localized_slug: slug } },
-      lang: language,
-    }));
-    assert.ok(html.includes(`href="${href}"`), `${language} uses its canonical category route`);
-    assert.ok(html.includes(`>${label}</a>`), `${language} renders the localized label as an anchor`);
-  }
+  const html = renderToStaticMarkup(React.createElement(Component, {
+    listing: { ...listing, category, additional_categories: [{ ...category, id: 12, name: 'Photographic activities' }] },
+    lang: 'en',
+  }));
+  assert.match(html, /data-microsite-home-content/);
+  assert.match(html, /data-microsite-home-content="true" class="mx-auto flex w-full max-w-3xl flex-col items-center[^\"]*text-center/);
+  assert.match(html, /Published Test Business/);
+  assert.match(html, /Published about text/);
+  assert.match(html, /Amsterdam/);
+  assert.match(html, /Netherlands/);
+  assert.match(html, /data-contact-grid="contact"/);
+  assert.doesNotMatch(html, /data-category|Clothing Store|Photographic activities|directory_link_eligible/);
+  assert.doesNotMatch(html, /data-contact-grid="business"/);
+  const order = ['logo', 'business-name', 'description', 'location', 'contact'].map((key) => html.indexOf(`data-microsite-home-element="${key}"`));
+  assert.ok(order.every((position, index) => position >= 0 && (index === 0 || position > order[index - 1])), 'homepage elements retain the approved vertical order');
+  assert.match(html, /data-microsite-home-element="contact"[^>]*>Contact</);
 });

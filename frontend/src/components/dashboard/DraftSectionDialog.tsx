@@ -13,6 +13,7 @@ type Props = {
   saveDisabled?: boolean;
   statusMessage?: string;
   statusKind?: 'status' | 'error';
+  copy?: Partial<{ close: string; discardTitle: string; discardMessage: string; keepEditing: string; discard: string; saving: string; saveError: string; cancel: string; saveDraft: string }>;
   children: ReactNode;
   onClose: () => void;
   onDiscard: () => void;
@@ -21,7 +22,14 @@ type Props = {
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
-export default function SectionEditorDialog({ open, title, sectionName = 'section', dirty, saving = false, saveDisabled = false, statusMessage = '', statusKind = 'status', children, onClose, onDiscard, onSave }: Props) {
+export default function SectionEditorDialog({ open, title, sectionName = 'section', dirty, saving = false, saveDisabled = false, statusMessage = '', statusKind = 'status', copy = {}, children, onClose, onDiscard, onSave }: Props) {
+  const labels = {
+    close: copy.close || 'Close section editor', discardTitle: copy.discardTitle || 'Discard unsaved {section} changes?',
+    discardMessage: copy.discardMessage || 'Your edits will be removed. The saved draft and published MicroSite will stay unchanged.',
+    keepEditing: copy.keepEditing || 'Keep editing', discard: copy.discard || 'Discard changes', saving: copy.saving || 'Saving…',
+    saveError: copy.saveError || 'Could not save the draft. Your edits are still here; try again.',
+    cancel: copy.cancel || 'Cancel', saveDraft: copy.saveDraft || 'Save draft',
+  };
   const [portal, setPortal] = useState<HTMLElement | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [savePending, setSavePending] = useState(false);
@@ -85,10 +93,10 @@ export default function SectionEditorDialog({ open, title, sectionName = 'sectio
         setConfirmDiscard(false);
         onClose();
       } else if (!statusMessage) {
-        setSaveError('Could not save the draft. Your edits are still here; try again.');
+        setSaveError(labels.saveError);
       }
     } catch (error) {
-      setSaveError(error instanceof Error ? error.message : 'Could not save the draft. Your edits are still here; try again.');
+        setSaveError(error instanceof Error ? error.message : labels.saveError);
     } finally {
       setSavePending(false);
     }
@@ -118,17 +126,17 @@ export default function SectionEditorDialog({ open, title, sectionName = 'sectio
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="section-editor-dialog-title" tabIndex={-1} onKeyDown={trapFocus} className="flex h-[100dvh] max-h-[100dvh] w-full flex-col overflow-hidden bg-white text-slate-900 shadow-2xl sm:h-auto sm:max-h-[min(90dvh,56rem)] sm:max-w-3xl sm:rounded-2xl">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-6">
         <h2 id="section-editor-dialog-title" className="text-xl font-black sm:text-2xl">{title}</h2>
-        <button ref={closeButton} type="button" onClick={requestClose} aria-label="Close section editor" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"><X aria-hidden="true" /></button>
+        <button ref={closeButton} type="button" onClick={requestClose} aria-label={labels.close} className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"><X aria-hidden="true" /></button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">{children}</div>
       <footer className="shrink-0 border-t border-slate-200 bg-white px-4 py-4 sm:px-6">
-        {confirmDiscard && <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3" role="alert"><p className="font-bold text-amber-950">Discard unsaved {sectionName} changes?</p><p className="mt-1 text-sm text-amber-900">Your edits will be removed. The saved draft and published MicroSite will stay unchanged.</p><div className="mt-3 flex flex-wrap justify-end gap-2"><button type="button" data-keep-editing onClick={() => setConfirmDiscard(false)} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 font-bold">Keep editing</button><button type="button" onClick={discard} className="min-h-11 rounded-lg bg-red-700 px-4 font-bold text-white">Discard changes</button></div></div>}
-        {(savePending || saving) && <p role="status" className="mb-3 text-sm font-semibold text-slate-700">Saving…</p>}
+        {confirmDiscard && <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3" role="alert"><p className="font-bold text-amber-950">{labels.discardTitle.replace('{section}', sectionName)}</p><p className="mt-1 text-sm text-amber-900">{labels.discardMessage}</p><div className="mt-3 flex flex-wrap justify-end gap-2"><button type="button" data-keep-editing onClick={() => setConfirmDiscard(false)} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 font-bold">{labels.keepEditing}</button><button type="button" onClick={discard} className="min-h-11 rounded-lg bg-red-700 px-4 font-bold text-white">{labels.discard}</button></div></div>}
+        {(savePending || saving) && <p role="status" className="mb-3 text-sm font-semibold text-slate-700">{labels.saving}</p>}
         {saveError && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-800">{saveError}</p>}
         {statusMessage && <p role={statusKind === 'error' ? 'alert' : 'status'} className={`mb-3 rounded-lg p-3 text-sm font-semibold ${statusKind === 'error' ? 'bg-red-50 text-red-800' : 'bg-emerald-50 text-emerald-900'}`}>{statusMessage}</p>}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={requestClose} disabled={savePending || saving} className="min-h-11 rounded-lg border border-slate-300 bg-white px-5 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
-          <button type="button" onClick={() => void save()} disabled={savePending || saving || saveDisabled} className="min-h-11 rounded-lg bg-blue-700 px-5 font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{savePending || saving ? 'Saving…' : 'Save draft'}</button>
+          <button type="button" onClick={requestClose} disabled={savePending || saving} className="min-h-11 rounded-lg border border-slate-300 bg-white px-5 font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50">{labels.cancel}</button>
+          <button type="button" onClick={() => void save()} disabled={savePending || saving || saveDisabled} className="min-h-11 rounded-lg bg-blue-700 px-5 font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50">{savePending || saving ? labels.saving : labels.saveDraft}</button>
         </div>
       </footer>
     </div>

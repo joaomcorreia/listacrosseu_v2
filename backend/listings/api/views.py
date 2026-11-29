@@ -4,13 +4,15 @@ import logging
 import json
 import re
 import uuid
+from io import BytesIO
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.core.files.storage import default_storage
-from django.http import Http404
+from django.http import Http404, HttpResponse
+from django.views.decorators.http import require_GET
 from django.db import transaction
 from django.db.models import Case, Count, Exists, F, IntegerField, Max, OuterRef, Q, Value, When, Prefetch
 from django.utils import timezone
@@ -22,7 +24,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework.views import APIView
 from rest_framework.pagination import PageNumberPagination
-from listings.models import Business, Country, City, Town, Category, CategoryAlias, BusinessClaimRequest
+from listings.models import Business, Country, City, Town, Category, BusinessClaimRequest
 from listings.category_assignments import max_business_categories, resolve_additional_categories
 from listings.url_localization import normalize_location_term, public_business_slug, resolve_city_param, resolve_country_param, localized_city_category_path, localized_country_category_path, localized_country_path, precompute_public_business_slugs
 from listings.directory_indexability import is_country_category_indexable
@@ -122,6 +124,41 @@ def _natural_search_entities(value, *, include_search_only=False):
             used.update(range(start, end))
     residual = " ".join(token for index, token in enumerate(tokens) if index not in used and token not in SEARCH_CONNECTORS)
     return selected_category, selected_country, selected_city, residual
+
+
+@require_GET
+def microsite_qr_code(request):
+    """Generate a local QR image for a canonical public MicroSite path."""
+    path = str(request.GET.get("path") or "")
+    image_format = str(request.GET.get("format") or "png").lower()
+    if (image_format not in {"png", "svg"} or not re.fullmatch(r"/(?:en|pt|nl|fr|de|es)/[a-zA-Z0-9/_-]{1,500}", path)
+            or "//" in path or "\\" in path or ".." in path):
+        from django.http import JsonResponse
+        return JsonResponse({"detail": "A valid public MicroSite path and image format are required."}, status=400)
+    try:
+        import qrcode
+        from qrcode.constants import ERROR_CORRECT_H
+        target = f"https://listacross.eu{path}"
+        qr = qrcode.QRCode(version=None, error_correction=ERROR_CORRECT_H, box_size=16 if image_format == "png" else 1, border=4)
+        qr.add_data(target)
+        qr.make(fit=True)
+        buffer = BytesIO()
+        if image_format == "svg":
+            from qrcode.image.svg import SvgPathImage
+            qr.make_image(image_factory=SvgPathImage, fill_color="black", back_color="white").save(buffer)
+            content_type = "image/svg+xml"
+        else:
+            qr.make_image(fill_color="black", back_color="white").save(buffer, format="PNG", optimize=True)
+            content_type = "image/png"
+    except Exception:
+        logger.exception("Local MicroSite QR generation failed")
+        from django.http import JsonResponse
+        return JsonResponse({"detail": "The QR code could not be generated."}, status=503)
+    response = HttpResponse(buffer.getvalue(), content_type=content_type)
+    disposition = "attachment" if "format" in request.GET else "inline"
+    response["Content-Disposition"] = f'{disposition}; filename="listacrosseu-microsite.{image_format}"'
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
 
 
 class BusinessListPagination(PageNumberPagination):
@@ -314,7 +351,10 @@ class CategoryList(generics.ListAPIView):
                 normalize_category_term(value)
                 for value in (category.name, category.slug, *localized_names.values(), *localized_slugs.values())
             ]
-            alias_terms = CategoryAlias.objects.filter(category=category).values_list("normalized_term", flat=True)
+            # aliases are already prefetched on the category queryset. Using
+            # another filtered queryset here issued one database query per
+            # category on every keystroke in the registration autocomplete.
+            alias_terms = (alias.normalized_term for alias in category.aliases.all())
             if any(normalized in term for term in (*category_terms, *alias_terms)):
                 matching_ids.append(category.id)
         return [category for category in queryset if category.id in matching_ids]

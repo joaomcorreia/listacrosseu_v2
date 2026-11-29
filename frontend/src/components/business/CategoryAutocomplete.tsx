@@ -12,7 +12,7 @@ export function useCategoryAssignmentLimit() {
   const [limit, setLimit] = useState(DEFAULT_CATEGORY_ASSIGNMENT_LIMIT);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`${PUBLIC_API_BASE_URL}/api/listings/category-assignment-policy/`, { cache: 'no-store', signal: controller.signal })
+    fetch(`${PUBLIC_API_BASE_URL}/api/listings/category-assignment-policy/`, { cache: 'no-store', credentials: 'omit', signal: controller.signal })
       .then((response) => response.ok ? response.json() : null)
       .then((data: unknown) => {
         const value = data && typeof data === 'object' ? Number((data as { max_categories?: unknown }).max_categories) : NaN;
@@ -73,7 +73,7 @@ export default function CategoryAutocomplete({ valueId, selectedCategory, onSele
       return undefined;
     }
     const controller = new AbortController();
-    fetch(`${PUBLIC_API_BASE_URL}/api/listings/all-categories/?q=${encodeURIComponent(normalizedQuery)}&lang=${encodeURIComponent(language)}`, { cache: 'no-store', signal: controller.signal })
+    fetch(`${PUBLIC_API_BASE_URL}/api/listings/all-categories/?q=${encodeURIComponent(normalizedQuery)}&lang=${encodeURIComponent(language)}`, { cache: 'no-store', credentials: 'omit', signal: controller.signal })
       .then((response) => response.ok ? response.json() : [])
       .then((data: unknown) => {
         const matches = Array.isArray(data) ? data.slice(0, 8) as CategoryOption[] : [];

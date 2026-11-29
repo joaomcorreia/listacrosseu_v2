@@ -1,4 +1,5 @@
 import SinglePageClaimedMicroSite from './SinglePageClaimedMicroSite';
+import type { RegisteredMicrositePageId } from '@/lib/microsite-page-order';
 
 type MicroSiteCategory = {
   id?: number;
@@ -11,8 +12,10 @@ type MicroSiteCategory = {
   directory_link_eligible?: boolean;
 };
 
-export type ClaimedListingViewData = {
+export type ClaimedListingViewData = import('@/lib/micrositeVideos').MicroSiteExtras & {
   name: string;
+  canonical_path?: string;
+  is_owner_preview?: boolean;
   description?: string;
   section_1_title?: string;
   description_2?: string;
@@ -59,12 +62,14 @@ export type ClaimedListingViewData = {
   site_languages?: { primary?: string; ready?: string[]; legacy_language_unknown?: boolean };
   localized_paths?: Record<string, string>;
   microsite_appearance?: Record<string, import('@/lib/micrositeAppearance').PublishedMicrositeAppearance>;
+  microsite_contact_map_enabled?: boolean;
+  microsite_contact_qr_enabled?: boolean;
 };
 
-export default function ClaimedListingRenderer({ listing, lang = 'en', categoryLinkLang = lang, preview = false, onMicroSiteLanguageChange }: { listing: ClaimedListingViewData; lang?: string; categoryLinkLang?: string; preview?: boolean; onMicroSiteLanguageChange?: (language: string) => void }) {
+export default function ClaimedListingRenderer({ listing, lang = 'en', categoryLinkLang = lang, preview = false, allowEditorSections = false, initialSection, onPageChange, onMicroSiteLanguageChange }: { listing: ClaimedListingViewData; lang?: string; categoryLinkLang?: string; preview?: boolean; allowEditorSections?: boolean; initialSection?: RegisteredMicrositePageId; onPageChange?: (section: RegisteredMicrositePageId) => void; onMicroSiteLanguageChange?: (language: string) => void }) {
   // Preview and public output intentionally share the same read-only layout.
   // Keep the prop for existing callers, but do not create a second visual
   // representation for previews.
   void preview;
-  return <SinglePageClaimedMicroSite listing={{ ...listing, visibility: listing.visibility || {} }} lang={lang} categoryLinkLang={categoryLinkLang} onMicroSiteLanguageChange={onMicroSiteLanguageChange} />;
+  return <SinglePageClaimedMicroSite listing={{ ...listing, visibility: listing.visibility || {}, is_owner_preview: allowEditorSections }} lang={lang} categoryLinkLang={categoryLinkLang} editorPreview={allowEditorSections} initialSection={initialSection} onPageChange={onPageChange} onMicroSiteLanguageChange={onMicroSiteLanguageChange} />;
 }

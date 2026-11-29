@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
+from django.db import connection
 from rest_framework.test import APIClient
 
 from listings.api.dashboard import _website_content_from_draft
@@ -211,3 +213,21 @@ class MultiCategoryTests(TestCase):
                     self.assertEqual(item["slug"], self.primary.slug)
                     self.assertEqual(item["default_name"], self.primary.name)
                     self.assertEqual(item["localized_name"], names[language])
+
+    def test_category_search_prefetches_aliases_instead_of_querying_per_category(self):
+        for index in range(8):
+            category = Category.objects.create(name=f"Coffee category {index}", slug=f"coffee-category-{index}", is_public=True)
+            add_category_alias(category=category, term=f"brew {index}")
+
+        with CaptureQueriesContext(connection) as captured:
+            response = self.client.get("/api/listings/all-categories/", {"q": "brew"})
+
+        self.assertEqual(response.status_code, 200)
+        alias_selects = [
+            query["sql"] for query in captured.captured_queries
+            if "listings_categoryalias" in query["sql"].lower() and query["sql"].lstrip().lower().startswith("select")
+        ]
+        # DRF evaluates the list queryset more than once in this endpoint,
+        # but each evaluation must issue a single prefetch query, not one
+        # query for every category result.
+        self.assertLessEqual(len(alias_selects), 3, alias_selects)

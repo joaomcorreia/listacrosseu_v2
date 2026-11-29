@@ -40,7 +40,7 @@ test('section frame applies separate heading and body colours to content despite
   assert.match(html, /#AABBCC/);
   assert.match(html, /#223344/);
   assert.match(html, /color:#223344/);
-  assert.match(html, /:where\(:not\(svg\):not\(svg \*\)\)/);
+  assert.match(html, /:where\(:not\(svg\):not\(svg \*\):not\(\[data-microsite-preserve-color\]\)\)/);
   assert.match(html, /#AABBCC/);
 });
 
@@ -64,4 +64,39 @@ test('shared MicroSite frame keeps section navigation and the website link witho
   assert.match(html, />Videos<\/button>/);
   assert.match(html, /href="https:\/\/example\.test"/);
   assert.doesNotMatch(html, /&lt;&lt;|&gt;&gt;/);
+});
+
+test('inner-page header keeps brand left and stacks language above utility links at the right', () => {
+  const html = renderToStaticMarkup(React.createElement(MicroSiteFrame, {
+    active: 'about',
+    sections: [
+      { key: 'business', label: 'Business' }, { key: 'about', label: 'About Us' },
+      { key: 'hours', label: 'Opening Times' }, { key: 'faq', label: 'FAQ' }, { key: 'contact', label: 'Contacts' },
+    ],
+    direction: 'next', onSelect: () => {}, appearance: {},
+    identity: React.createElement('div', { 'data-inner-brand-content': true }, 'Logo Cathedral Steel'),
+    languageSelector: React.createElement('div', { 'data-language-switcher': true }, 'English'),
+  }, React.createElement('div', null, 'About content')));
+  assert.match(html, /data-microsite-header-variant="inner"/);
+  assert.match(html, /data-microsite-inner-identity[^>]*>[\s\S]*data-inner-brand-content/);
+  assert.match(html, /data-microsite-header-controls="true" class="ml-auto flex min-w-0 shrink-0 flex-col items-end/);
+  const language = html.indexOf('data-language-switcher');
+  const utility = html.indexOf('data-microsite-utility-links');
+  const mainNavigation = html.indexOf('data-microsite-main-links');
+  assert.ok(language >= 0 && utility > language && mainNavigation > utility, 'language, utility links, and main navigation appear in the required order');
+});
+
+test('homepage header variant leaves the centered business identity in homepage content', () => {
+  const html = renderToStaticMarkup(React.createElement(MicroSiteFrame, {
+    active: 'business', sections: [{ key: 'business', label: 'Business' }, { key: 'about', label: 'About Us' }],
+    direction: 'next', onSelect: () => {}, appearance: {}, homepageLayout: true,
+    identity: React.createElement('div', { 'data-inner-only-brand': true }, 'Inner page brand'),
+  }, React.createElement('div', { 'data-microsite-home-content': true, className: 'flex flex-col items-center text-center' },
+    React.createElement('div', { 'data-microsite-home-element': 'logo' }, 'Logo'),
+    React.createElement('h1', { 'data-microsite-home-element': 'business-name' }, 'Cathedral Steel'),
+  )));
+  assert.match(html, /data-microsite-header-variant="homepage"/);
+  assert.doesNotMatch(html, /data-inner-only-brand/);
+  assert.match(html, /data-microsite-home-content="true" class="flex flex-col items-center text-center"/);
+  assert.ok(html.indexOf('data-microsite-home-element="logo"') < html.indexOf('data-microsite-home-element="business-name"'));
 });

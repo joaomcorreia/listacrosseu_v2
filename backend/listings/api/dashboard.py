@@ -1662,7 +1662,9 @@ class CreateBusinessView(APIView):
         data["languages"] = self._decode_json_field(data, "languages", [])
         data["visibility"] = self._decode_json_field(data, "visibility", {})
         data["additional_category_ids"] = self._decode_json_field(data, "additional_category_ids", [])
+        services_supplied = "services" in data
         data["products"] = self._decode_json_field(data, "products", [])
+        data["services"] = self._decode_json_field(data, "services", [])
         data["why_suggestions"] = self._decode_json_field(data, "why_suggestions", [])
         data["why_custom_reasons"] = self._decode_json_field(data, "why_custom_reasons", [])
         data["onboarding_screens"] = self._decode_json_field(data, "onboarding_screens", {})
@@ -1755,13 +1757,23 @@ class CreateBusinessView(APIView):
         if len(website) > Business.WEBSITE_MAX_LENGTH:
             return Response({"detail": f"Website URLs must be {Business.WEBSITE_MAX_LENGTH} characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
         products = [str(item).strip() for item in data.get("products", []) if str(item).strip()][:20] if isinstance(data.get("products"), list) else []
+        legacy_products_services = list(products)
+        # Older registration clients used one `products` array for both
+        # products and services. Preserve that legacy content once as
+        # services; never copy it into both MicroSite sections.
+        if services_supplied and isinstance(data.get("services"), list):
+            services = [str(item).strip() for item in data["services"] if str(item).strip()][:20]
+        else:
+            services, products = products, []
         why_suggestions = [str(item).strip() for item in data.get("why_suggestions", []) if str(item).strip()][:12] if isinstance(data.get("why_suggestions"), list) else []
         why_custom_reasons = [str(item).strip() for item in data.get("why_custom_reasons", []) if str(item).strip()][:12] if isinstance(data.get("why_custom_reasons"), list) else []
         offer_notes = str(data.get("offer_notes") or "").strip()
         why_text = str(data.get("why_text") or "").strip()
         source_data = {
             "about": description.strip(),
-            "products_services": products,
+            "products_services": legacy_products_services,
+            "services": services,
+            "products": products,
             "primary_language": primary_language,
             "offer_notes": offer_notes,
             "why_text": why_text,
@@ -1776,7 +1788,7 @@ class CreateBusinessView(APIView):
             source_data["gallery"] = data["gallery_state"]
         if isinstance(data["contact_state"], dict):
             source_data["contact"] = data["contact_state"]
-        services_text = "\n".join(products) or offer_notes
+        services_text = "\n".join(services) or offer_notes
         why_content = "\n".join(item for item in [why_text, *why_suggestions, *why_custom_reasons] if item)
         logo_upload = request.FILES.get("logo")
         background_upload = request.FILES.get("background")
@@ -1813,9 +1825,8 @@ class CreateBusinessView(APIView):
         )
         business.additional_categories.set(additional_categories)
         draft_data = data.copy()
-        initial_products = [str(item).strip() for item in data.get("products", []) if str(item).strip()] if isinstance(data.get("products"), list) else []
-        if initial_products and not draft_data.get("services"):
-            draft_data["services"] = [{"name": item, "description": ""} for item in initial_products]
+        draft_data["services"] = [{"name": item, "description": ""} for item in services]
+        draft_data["products"] = [{"name": item, "description": ""} for item in products]
         dashboard = {"region": str(data.get("region", "")).strip(), "city_name": city_name, "business_type": str(data.get("business_type", "")).strip(), "owner_name": str(data.get("owner_name", "")).strip(), "email": owner_email, "visibility": {"phone": True, "email": False, "website": True, "city": True, "region": True}}
         business.premium_sidebar = {"_dashboard": dashboard}
         business.save(update_fields=["premium_sidebar"])
@@ -2105,7 +2116,7 @@ def dashboard_payload(business, request):
     claimed = claimed_listing_container(business)
     draft = claimed.get("draft") if isinstance(claimed.get("draft"), dict) else None
     if draft:
-        for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "products", "microsite_services", "opening_hours", "faq_items", "section_enabled", "microsite_page_order"):
+        for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "products", "microsite_services", "opening_hours", "faq_items", "section_enabled", "microsite_page_order"):
             if field in draft:
                 data[field] = draft[field]
         data["region"] = draft.get("region", "")
@@ -2303,6 +2314,8 @@ class DashboardClaimedListingDraftView(APIView):
     @transaction.atomic
     def put(self, request, business_id):
         business = _claimed_business_for_private_editing(request, business_id)
+        from listings.services.business_translation import saved_snapshot
+        previous_translation_snapshot = saved_snapshot(business, "draft")
         try:
             draft = normalize_claimed_draft(business, request.data)
         except ValueError as error:
@@ -2363,12 +2376,29 @@ class DashboardClaimedListingDraftView(APIView):
             business.city = city
             business.save(update_fields=["country", "city"])
         claimed = save_claimed_draft(business, draft)
+        try:
+            from listings.services.business_translation import sync_micro_site_translations_after_save
+            with transaction.atomic():
+                translation_update = sync_micro_site_translations_after_save(
+                    business,
+                    previous_translation_snapshot,
+                    saved_snapshot(business, "draft"),
+                    registered_at=request.user.date_joined,
+                )
+        except Exception as error:
+            # Translation work is best-effort; an unavailable queue must not
+            # discard the owner's successfully saved source content.
+            logger.warning(
+                "microsite_translation_queue_unavailable business_id=%s error=%s",
+                business.pk, type(error).__name__,
+            )
+            translation_update = {'queued': False, 'reason': 'temporarily_unavailable', 'field_keys': []}
         # Keep the owner-facing MicroSite save authoritative. Website sync is
         # best-effort and deliberately cannot turn a successfully saved
         # MicroSite draft into an error merely because its private website
         # representation needs attention.
         website_sync = _sync_generated_website_after_microsite_save(business)
-        return Response({"business_id": business.id, "claimed_listing_status": claimed.get("status", "draft"), "claimed_listing_draft": draft, "website_sync": website_sync, **dashboard_payload(business, request)})
+        return Response({"business_id": business.id, "claimed_listing_status": claimed.get("status", "draft"), "claimed_listing_draft": draft, "translation_update": translation_update, "website_sync": website_sync, **dashboard_payload(business, request)})
 
 
 class DashboardClaimedListingPublishView(APIView):
@@ -3139,7 +3169,7 @@ class DashboardWebsiteAISuggestionView(APIView):
         # AI suggestions are non-persistent previews. A pending claim is enough
         # to establish which listing the authenticated claimant manages; saving
         # and publishing still use _verified_business and require verification.
-        business = get_object_or_404(verified_owned_businesses(request.user), pk=business_id)
+        business = get_object_or_404(owned_businesses(request.user), pk=business_id)
         field = str(request.data.get("field") or "").strip()
         current_value = str(request.data.get("current_value") or "")
         if len(current_value) > 4000:

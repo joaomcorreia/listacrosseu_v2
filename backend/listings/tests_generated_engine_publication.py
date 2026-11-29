@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 from listings import tests_generated_engine_drafts as drafts
 from listings.models import Business, GeneratedWebsiteDraft, GeneratedWebsiteRevision, GeneratedWebsitePublicationEvent
 from listings.services.generated_engine_entitlements import set_website_entitlement
+from listings.services.generated_engine_entitlements import website_entitlement
 from listings.services.generated_engine_publication import RESERVED, public_document
 
 
@@ -86,6 +87,21 @@ class WebsitePublicationTests(TestCase):
         self.assertEqual(len(audit.data['events']), 4)
         self.business.refresh_from_db()
         self.assertFalse(self.business.is_published)
+
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        STAGING_NOINDEX=True,
+    )
+    def test_legacy_local_qa_flags_cannot_bypass_generated_website_entitlement(self):
+        self.entitle(plan='none', state='expired')
+        before = (self.website.entitlement_plan, self.website.entitlement_state)
+        access = website_entitlement(self.website)
+        self.assertFalse(access['can_publish'])
+        self.assertFalse(access['can_serve'])
+        self.assertEqual(access['max_languages'], 0)
+        self.website.refresh_from_db()
+        self.assertEqual((self.website.entitlement_plan, self.website.entitlement_state), before)
 
     def test_entitlements_and_languages_do_not_corrupt_live_revision(self):
         self.publish()

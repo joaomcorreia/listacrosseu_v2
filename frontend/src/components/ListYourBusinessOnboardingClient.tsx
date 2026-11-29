@@ -12,19 +12,6 @@ import { getFreeBusinessAcquisitionCopy, getOnboardingCopy } from '@/i18n/transl
 
 type Context = { category?: string; city?: string; region?: string; country?: string };
 
-const faqItems = [
-  ['Is the business listing really free?', 'Yes. You can create and publish a basic business listing on ListAcrossEU for free.'],
-  ['What if my business is already on ListAcrossEU?', 'Search for it first and claim the existing listing instead of creating another one. Once verified, you can update and manage it from your dashboard.'],
-  ['Do I need a website?', 'No. Your ListAcrossEU listing gives your business its own public page even if you do not have a website.'],
-  ['Can my business appear on Google?', 'Yes. Public ListAcrossEU business, category and location pages can appear in Google search results. Search-engine indexing and ranking are not guaranteed.'],
-  ['Can ListAcrossEU send visitors to my website?', 'Yes. If your listing includes a website link, visitors who find your business on ListAcrossEU or through search engines can click through to your own website.'],
-  ['What do I get by claiming my listing?', 'You can control your business information, add or update images, services and contact details, and keep your public page accurate.'],
-  ['Can I update my listing later?', 'Yes. You can log into your dashboard and update your business information whenever necessary.'],
-  ['Can I share my ListAcrossEU business page?', 'Yes. Your public business page has its own URL that you can share with customers. Easier sharing options are also being added.'],
-  ['What is Business Website?', 'Business Website is an upcoming optional service that will let businesses create a more complete website connected to their ListAcrossEU presence. It is coming soon.'],
-  ['Can I list more than one location?', 'Support for additional locations and service areas is being developed. For now, use your main business location.'],
-] as const;
-
 const benefitCards: Array<{ title: string; body: string; Icon: LucideIcon }> = [
   { title: 'Free listing', body: 'Create a basic public business presence.', Icon: BadgeCheck },
   { title: 'Relevant discovery', body: 'Appear across useful directory pages.', Icon: Search },
@@ -88,7 +75,7 @@ export default function ListYourBusinessOnboardingClient({ lang }: { lang: strin
     };
   }, [businesses, context]);
 
-  const localizedFaqs = faqItems.map(([question, answer]) => ({ question, answer }));
+  const localizedFaqs = copy.faqs;
   const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: localizedFaqs.map(({ question, answer }) => ({ '@type': 'Question', name: question, acceptedAnswer: { '@type': 'Answer', text: answer } })) };
 
   return <>

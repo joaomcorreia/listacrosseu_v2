@@ -130,6 +130,18 @@ class EngineSuggestionTests(TestCase):
         self.assertEqual(generate.call_count, 1)
         self.assertFalse(GeneratedWebsiteDraft.objects.exists())
 
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        GENERATED_AI_USER_LIMIT=1,
+        GENERATED_AI_BUSINESS_LIMIT=1,
+    )
+    @patch('listings.api.generated_engine_ai.generate_field_suggestion', return_value='Bounded proposal')
+    def test_legacy_local_qa_flags_cannot_bypass_commercial_suggestion_limits(self, generate):
+        responses = [self.suggest() for _ in range(3)]
+        self.assertEqual([response.status_code for response in responses], [200, 429, 429])
+        self.assertEqual(generate.call_count, 1)
+
     @patch('listings.api.generated_engine_ai.generate_field_suggestion')
     def test_parallel_calls_blocked_for_user_and_business(self, generate):
         for scope in (f'user:{self.owner.pk}', f'business:{self.business.pk}'):
