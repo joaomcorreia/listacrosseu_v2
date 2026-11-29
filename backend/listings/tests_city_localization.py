@@ -36,4 +36,4 @@ class CityLocalizationTests(TestCase):
 
     def test_city_sitemap_uses_localized_slug(self):
         self.city.businesses.create(name="Test", slug="test", country=self.country, is_published=True)
-        self.assertIn("/pt/be/antuerpia", [CitySitemap().location((self.city, "pt"))])
+        self.assertIn("/pt/be/antuerpia", [CitySitemap().location((self.city, "pt", None))])

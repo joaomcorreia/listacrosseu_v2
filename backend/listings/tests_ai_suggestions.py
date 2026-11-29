@@ -104,6 +104,8 @@ class GeneratedWebsiteAISuggestionTests(SimpleTestCase):
     @patch("listings.services.ai_suggestions.urllib.request.urlopen")
     def test_provider_response_is_parsed_without_saving(self, urlopen):
         class FakeResponse:
+            headers = {}
+
             def read(self, size=-1):
                 return json.dumps({"choices": [{"message": {"content": '{"suggestion":"Bakkerij met vers brood."}'}}]}).encode()
 
