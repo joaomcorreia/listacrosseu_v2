@@ -38,6 +38,7 @@ test('generated website marketing routes, shared CTAs, pricing and sitemaps foll
   assert.match(pricingPage, /!GENERATED_WEBSITES_ENABLED[\s\S]*notFound\(\)/);
   assert.match(listingLandingPage, /GENERATED_WEBSITE_MARKETING_SLUGS/);
   assert.match(directoryPage, /isGeneratedWebsiteCta\([\s\S]*GENERATED_WEBSITES_ENABLED/);
+  assert.match(directoryPage, /\.filter\(\(link\) => GENERATED_WEBSITES_ENABLED \|\| !isGeneratedWebsiteCta/);
   assert.match(directoryPage, /\{GENERATED_WEBSITES_ENABLED && <section className="py-10">/);
   assert.match(prioritySitemap, /GENERATED_WEBSITES_ENABLED/);
 });

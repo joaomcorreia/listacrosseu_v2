@@ -15,7 +15,7 @@ import { GENERATED_WEBSITES_ENABLED, PUBLIC_SITE_URL } from '@/lib/env.public';
 import UserSuppliedLink from '@/components/UserSuppliedLink';
 
 function isGeneratedWebsiteCta(label: string | undefined, href: string): boolean {
-  return Boolean(label?.toLowerCase().includes('generated website') || /generated-business-website|\/pricing(?:[/?#]|$)/i.test(href));
+  return Boolean(label?.toLowerCase().includes('generated website') || /generated|pricing/i.test(href));
 }
 
 type Scope = 'landing' | 'country' | 'city';
@@ -36,13 +36,13 @@ export default function ManagedDirectoryPageClient({ lang, scope, slug, defaults
     ? publicActionHref(lang, 'TRY_GENERATED_WEBSITE', listingContext)
     : actionHrefForLabel(lang, content.cta_label, content.cta_href, listingContext);
   const [businesses, setBusinesses] = useState<BusinessSearchResult | null>(null);
-  const relatedLinks = content.related_links?.length ? content.related_links : [
+  const relatedLinks = (content.related_links?.length ? content.related_links : [
     { label: 'List Your Business for Free', href: publicActionHref(lang, 'LIST_BUSINESS', listingContext) },
     ...(GENERATED_WEBSITES_ENABLED ? [{ label: 'Generated Business Website', href: publicActionHref(lang, 'TRY_GENERATED_WEBSITE', listingContext) }] : []),
     ...(GENERATED_WEBSITES_ENABLED ? [{ label: 'Pricing', href: `/${lang}/pricing` }] : []),
     { label: 'Browse businesses', href: `/${lang}/search` },
     ...(listing?.city ? [{ label: 'Belgium free business listings', href: `/${lang}/free-business-listing-belgium` }] : []),
-  ];
+  ]).filter((link) => GENERATED_WEBSITES_ENABLED || !isGeneratedWebsiteCta(link.label, link.href));
 
   useEffect(() => {
     if (!listing) return;

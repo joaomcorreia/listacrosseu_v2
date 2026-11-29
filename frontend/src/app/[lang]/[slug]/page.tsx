@@ -70,7 +70,7 @@ const LANDINGS: Record<string, Landing> = {
     title: 'Free Business Listings in Hasselt', subtitle: 'Find local businesses and services in Hasselt.', description: 'Browse free business listings in Hasselt and add or claim a local business on ListAcrossEU.', intro: 'The Hasselt page uses live directory data when a matching City record is present. You can add a business free and claim it later through the normal owner flow.', hero_image: getFlagAssetUrl('rectangle-flags', 'be')!, cta_label: 'Try Your Generated Website Free', listing: { city: 'hasselt', heading: 'Businesses in Hasselt' },
   },
   'free-business-listing-bruges': {
-    title: 'Free Business Listings in Bruges', subtitle: 'Explore local businesses and services in Bruges.', description: 'Browse free business listings in Bruges and add or claim a local business on ListAcrossEU.', intro: 'Use ListAcrossEU to browse Bruges businesses when local records are available. Owners can create a free listing, claim it, and then decide whether to try a generated website.', hero_image: getFlagAssetUrl('rectangle-flags', 'be')!, cta_label: 'Try Your Generated Website Free', listing: { city: 'bruges', heading: 'Businesses in Bruges' },
+    title: 'Free Business Listings in Bruges', subtitle: 'Explore local businesses and services in Bruges.', description: 'Browse free business listings in Bruges and add or claim a local business on ListAcrossEU.', intro: 'Use ListAcrossEU to browse Bruges businesses when local records are available. Owners can create a free listing, claim it, and manage their public information.', hero_image: getFlagAssetUrl('rectangle-flags', 'be')!, cta_label: 'Try Your Generated Website Free', listing: { city: 'bruges', heading: 'Businesses in Bruges' },
   },
 };
 
