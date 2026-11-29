@@ -314,7 +314,9 @@ class BusinessSerializer(serializers.ModelSerializer):
         if "microsite_defaults" not in self.context:
             self.context["microsite_defaults"] = platform_defaults()
         data["microsite_defaults"] = self.context["microsite_defaults"]
-        data["microsite_page_order_default"] = self.context.setdefault("microsite_page_order_default", platform_page_order())
+        if "microsite_page_order_default" not in self.context:
+            self.context["microsite_page_order_default"] = platform_page_order()
+        data["microsite_page_order_default"] = self.context["microsite_page_order_default"]
         # Keep display settings, not private owner drafts or library metadata.
         sidebar = data.get("premium_sidebar") or {}
         data["premium_sidebar"] = {k: v for k, v in sidebar.items() if not k.startswith("_")}

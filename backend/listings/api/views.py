@@ -331,17 +331,19 @@ class CategoryList(generics.ListAPIView):
     serializer_class = CategorySerializer
 
     def get_queryset(self):
-        # The public category directory is data-driven: return every public
-        # category with at least one current published match, including
-        # descendant and additional-category assignments.  Do not maintain a
-        # hand-curated category allow-list.
-        queryset = public_categories_with_counts()
+        # This endpoint is the full public category selector. Counts and link
+        # eligibility are computed once so every result remains available to
+        # onboarding even before a category has a published listing.
+        counts = public_category_counts()
+        queryset = list(public_categories().select_related("parent").prefetch_related("aliases").order_by("name", "id"))
+        for category in queryset:
+            category.business_count = counts.get(category.id, 0)
+        self._directory_categories = [category for category in queryset if category.business_count > 0]
         query = (self.request.query_params.get("q") or "").strip()
         if not query:
-            return list(public_categories().prefetch_related("aliases").order_by("name", "id"))
+            return queryset
         # Category lookup is an explicit user search; keep matching normal
         # categories available even before their first published assignment.
-        queryset = list(public_categories().prefetch_related("aliases").order_by("name", "id"))
         normalized = normalize_category_term(query)
         matching_ids = []
         for category in queryset:
@@ -358,6 +360,21 @@ class CategoryList(generics.ListAPIView):
             if any(normalized in term for term in (*category_terms, *alias_terms)):
                 matching_ids.append(category.id)
         return [category for category in queryset if category.id in matching_ids]
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        categories = getattr(self, "_directory_categories", None)
+        if categories is not None:
+            language = str(self.request.query_params.get("lang", "en")).lower()
+            slug_counts = {}
+            category_slugs = {}
+            for category in categories:
+                values = category.localized_slugs if isinstance(category.localized_slugs, dict) else {}
+                slug = str(values.get(language) or category.slug)
+                slug_counts[slug] = slug_counts.get(slug, 0) + 1
+                category_slugs[category.id] = slug
+            context["_directory_category_linkability"] = (category_slugs, slug_counts)
+        return context
 
 
 class CategoryAssignmentPolicyView(APIView):
@@ -1264,7 +1281,17 @@ class FilteredCategoryListView(APIView):
             if global_top:
                 categories_list = categories_list[:5]
         
-        serializer = CategorySerializer(categories_list, many=True, context={"request": request})
+        context = {"request": request}
+        slug_counts = {}
+        category_slugs = {}
+        language = str(request.query_params.get("lang", "en")).lower()
+        for category in categories_list:
+            values = category.localized_slugs if isinstance(category.localized_slugs, dict) else {}
+            slug = str(values.get(language) or category.slug)
+            slug_counts[slug] = slug_counts.get(slug, 0) + 1
+            category_slugs[category.id] = slug
+        context["_directory_category_linkability"] = (category_slugs, slug_counts)
+        serializer = CategorySerializer(categories_list, many=True, context=context)
         return Response(serializer.data)
 
 

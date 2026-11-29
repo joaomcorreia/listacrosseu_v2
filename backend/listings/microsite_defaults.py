@@ -1,5 +1,6 @@
 from .models import MicrositePageOrderSettings, MicrositeSectionDefault
 from django.db import connection
+from functools import lru_cache
 
 SECTION_KEYS = ("business", "about", "what_we_do", "why_choose", "products", "services", "photos", "videos", "hours", "faq", "contact")
 SYSTEM_PAGE_ORDER = SECTION_KEYS
@@ -18,6 +19,7 @@ BUILT_IN_DEFAULTS = {
 }
 
 
+@lru_cache(maxsize=1)
 def microsite_default_columns():
     """Return columns currently present without assuming new migrations ran."""
     table = MicrositeSectionDefault._meta.db_table

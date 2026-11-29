@@ -55,7 +55,7 @@ class EmailDeliveryTests(CommittedEmailTestCase):
 
     def test_registration_email_link_and_single_use(self):
         response = self.client.put('/api/dashboard/auth/', {'email': 'new@example.test', 'password': 'safe-password-123'}, format='json')
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         message = mail.outbox[-1]
         self.assertEqual(message.from_email, 'ListAcross EU <staging@listacross.eu>')
         self.assertEqual(message.reply_to, ['support@listacross.eu'])
@@ -67,7 +67,7 @@ class EmailDeliveryTests(CommittedEmailTestCase):
     def test_registration_delivery_failure_preserves_pending_account(self):
         with patch('listings.api.dashboard.send_mail', side_effect=OSError('SMTP unavailable')):
             response = self.client.put('/api/dashboard/auth/', {'email': 'failed@example.test', 'password': 'safe-password-123'}, format='json')
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         self.assertTrue(get_user_model().objects.filter(email='failed@example.test').exists())
         self.assertEqual(AccountVerificationToken.objects.get(user__email='failed@example.test').delivery_error_type, 'OSError')
 
@@ -160,7 +160,7 @@ class EmailDeliveryTests(CommittedEmailTestCase):
                 'description': 'A test submission', 'email': 'failed-listing@example.test',
                 'country_id': business.country_id, 'city_id': business.city_id, 'category_id': business.category_id,
             }, format='json')
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 202)
         self.assertEqual(Business.objects.count(), count + 1)
         self.assertTrue(get_user_model().objects.filter(email='failed-listing@example.test').exists())
 
