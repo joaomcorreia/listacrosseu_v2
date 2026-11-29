@@ -43,7 +43,9 @@ class WebsiteCreationTests(TestCase):
         Business.objects.filter(pk=self.business.pk).update(name='Restored business')
         from listings.models import BusinessClaimRequest
         BusinessClaimRequest.objects.filter(listing=self.business).update(status='pending')
-        self.assertEqual(self.create().status_code,403)
+        # Unverified owners get the same concealed response as any requester
+        # who cannot access this business.
+        self.assertEqual(self.create().status_code,404)
         self.assertFalse(GeneratedWebsiteDraft.objects.exists())
 
     def test_session_switch_staff_and_private_cache_headers(self):

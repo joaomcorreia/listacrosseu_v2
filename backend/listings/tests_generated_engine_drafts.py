@@ -105,7 +105,8 @@ class BusinessWebsiteDraftTests(TestCase):
         with override_settings(DEBUG=False):
             self.assertEqual(self.client.get(self.url).status_code, 404)
         BusinessClaimRequest.objects.filter(owner=self.owner).update(status='pending')
-        self.assertEqual(self.client.get(self.url).status_code, 403)
+        # Pending claimants must not learn whether an owner's website draft exists.
+        self.assertEqual(self.client.get(self.url).status_code, 404)
 
     @override_settings(DEBUG=False, GENERATED_ENGINE_DRAFTS_ENABLED=False, ALLOWED_HOSTS=['staging.listacross.eu'])
     def test_staging_host_allows_authenticated_draft_proof(self):
