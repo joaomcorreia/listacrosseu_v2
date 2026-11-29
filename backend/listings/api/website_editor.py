@@ -141,9 +141,6 @@ class PublicGeneratedWebsiteView(APIView):
         return response
 
 
-class PublicGeneratedWebsiteContactView
-
-
 class PublicGeneratedWebsiteContactView(APIView):
     permission_classes = [AllowAny]
 
