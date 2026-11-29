@@ -43,6 +43,10 @@ class ProductionSettingsTests(unittest.TestCase):
             "ENABLE_VISUAL_HOMEPAGE_EDITOR",
             "GENERATED_WEBSITES_ENABLED",
             "GENERATED_ENGINE_DRAFTS_ENABLED",
+            "LISTACROSSEU_LOCAL_QA_RUNTIME",
+            "LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL",
+            "MICROSITE_TRANSLATION_LOCAL_QA_UNLIMITED",
+            "STAGING_NOINDEX",
             "GENERATED_WEBSITE_ATTRIBUTION_TEST_ELIGIBLE",
             "PRODUCTION_EXPOSE_PUBLIC_DEBUG_ENDPOINTS",
             "PRODUCTION_ENABLE_VISUAL_HOMEPAGE_EDITOR",
@@ -133,6 +137,19 @@ class ProductionSettingsTests(unittest.TestCase):
         result = self.run_settings("sometimes")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("DJANGO_DEBUG must be a recognized boolean value", result.stderr)
+
+    def test_legacy_local_qa_environment_variables_are_ignored_in_production(self):
+        settings = self.settings_result(
+            "false",
+            {
+                "LISTACROSSEU_LOCAL_QA_RUNTIME": "1",
+                "LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL": "1",
+                "MICROSITE_TRANSLATION_LOCAL_QA_UNLIMITED": "1",
+                "STAGING_NOINDEX": "1",
+            },
+        )
+        self.assertFalse(settings["debug"])
+        self.assertFalse(settings["generated_websites"])
 
 
 if __name__ == "__main__":
