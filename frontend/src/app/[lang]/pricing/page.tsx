@@ -1,12 +1,15 @@
 import Layout from "@/components/Layout";
 import PricingPageClient from "@/components/PricingPageClient";
 import InnerPageHero from "@/components/InnerPageHero";
+import { GENERATED_WEBSITES_ENABLED } from "@/lib/env.public";
+import { notFound } from "next/navigation";
 
 export default async function PricingPage({
   params,
 }: {
   params: Promise<{ lang: string }>;
 }) {
+  if (!GENERATED_WEBSITES_ENABLED) notFound();
   const { lang } = await params;
 
   return (
@@ -17,3 +20,4 @@ export default async function PricingPage({
     </Layout>
   );
 }
+

@@ -1,22 +1,16 @@
 import { NextResponse } from "next/server";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
+import { GENERATED_WEBSITES_ENABLED } from "@/lib/env.public";
+import { GENERATED_WEBSITE_MARKETING_SLUGS } from "@/lib/generated-website-marketing";
 
 const STATIC_PATHS = [
   "/en/",
   "/en/list-your-business-free",
-  "/en/generated-business-website",
   "/en/pricing",
   "/en/how-it-works",
   "/en/get-found-online",
   "/en/free-business-listing-belgium",
-  "/en/get-your-business-online-free",
-  "/en/get-your-small-business-online-fast",
-  "/en/promote-your-business-for-free",
-  "/en/advertise-your-business-online-free",
-  "/en/free-online-presence-for-small-business",
-  "/en/create-a-business-page-free",
-  "/en/put-your-business-online",
   "/en/free-business-listing-antwerp",
   "/en/free-business-listing-anderlecht",
   "/en/free-business-listing-brussels",
@@ -69,8 +63,11 @@ async function getPriorityBlogPosts(): Promise<BlogPost[]> {
 
 export async function GET() {
   const posts = await getPriorityBlogPosts();
+  const publicStaticPaths = GENERATED_WEBSITES_ENABLED
+    ? [...STATIC_PATHS, ...GENERATED_WEBSITE_MARKETING_SLUGS.map((slug) => `/en/${slug}`)]
+    : STATIC_PATHS.filter((path) => !GENERATED_WEBSITE_MARKETING_SLUGS.some((slug) => path === `/en/${slug}`) && path !== "/en/pricing");
   const paths = [
-    ...STATIC_PATHS,
+    ...publicStaticPaths,
     ...posts.map((post) => `/en/blog/${post.slug}`),
   ];
   const uniquePaths = [...new Set(paths)];
@@ -85,3 +82,4 @@ export async function GET() {
     },
   });
 }
+

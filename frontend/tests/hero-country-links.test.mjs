@@ -26,9 +26,12 @@ test('country landing hands the resolved canonical slug to the client for every 
   if(name==='@/lib/location-pages')return {findCountry:async()=>country};
   if(name==='@/lib/localized-routes')return load(resolve('src/lib/localized-routes.ts'));
   if(name==='@/lib/flag-assets')return load(resolve('src/lib/flag-assets.ts'));
+  if(name==='@/lib/env.public')return {GENERATED_WEBSITES_ENABLED:true};
+  if(name==='@/lib/generated-website-marketing')return {GENERATED_WEBSITE_MARKETING_SLUGS:['generated-business-website','get-your-business-online-free','get-your-small-business-online-fast','promote-your-business-for-free','advertise-your-business-online-free','free-online-presence-for-small-business','create-a-business-page-free','put-your-business-online']};
   if(name==='@/lib/lang')return load(resolve('src/lib/lang.ts'));
   if(name.startsWith('@/components/'))return {__esModule:true,default:()=>null};
   if(name==='react/jsx-runtime')return native(name);return {};
  },compiledModule,compiledModule.exports);
  for(const lang of ['en','nl','pt','fr'])for(const row of countries){country=row;const tree=await compiledModule.exports.default({params:Promise.resolve({lang,slug:row.slug})});assert.equal(tree.props.children.props.countrySlug,row.slug);}
 });
+

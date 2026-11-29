@@ -12,6 +12,9 @@ import { localizedCategoryPath, localizedCountryPath, localizedPath, localizedSe
 import { normalizeLang } from '@/lib/lang';
 import { getSearchSeoCopy } from '@/lib/search-seo';
 import { getFlagAssetUrl } from '@/lib/flag-assets';
+import { GENERATED_WEBSITES_ENABLED } from '@/lib/env.public';
+import { GENERATED_WEBSITE_MARKETING_SLUGS } from '@/lib/generated-website-marketing';
+import { notFound } from 'next/navigation';
 
 type Landing = {
   title: string;
@@ -77,6 +80,7 @@ const TRANSLATION_CATEGORY_SLUG = 'translation-services';
 
 export async function generateMetadata({ params }: { params: Promise<{ lang: string; slug: string }> }) {
   const { lang, slug } = await params;
+  if (!GENERATED_WEBSITES_ENABLED && (GENERATED_WEBSITE_MARKETING_SLUGS as readonly string[]).includes(slug)) notFound();
   if (slug === 'translations') {
     return generateSEO({
       title: 'Translation Services',
@@ -129,6 +133,7 @@ export async function generateMetadata({ params }: { params: Promise<{ lang: str
 
 export default async function DirectoryLandingPage({ params }: { params: Promise<{ lang: string; slug: string }> }) {
   const { lang, slug } = await params;
+  if (!GENERATED_WEBSITES_ENABLED && (GENERATED_WEBSITE_MARKETING_SLUGS as readonly string[]).includes(slug)) notFound();
   if (slug === 'translations') {
     permanentRedirect(localizedCategoryPath(lang, TRANSLATION_CATEGORY_SLUG));
   }
@@ -156,3 +161,4 @@ export default async function DirectoryLandingPage({ params }: { params: Promise
   if (!landing) return null;
   return <Layout><ManagedDirectoryPageClient lang={lang} scope="landing" slug={slug} listing={landing.listing} defaults={{ hero_image: landing.hero_image, title: landing.title, subtitle: landing.subtitle, intro: landing.intro, cta_label: landing.cta_label, cta_href: `/${lang}/generated-business-website`, seo_title: landing.title, meta_description: landing.description }} /></Layout>;
 }
+

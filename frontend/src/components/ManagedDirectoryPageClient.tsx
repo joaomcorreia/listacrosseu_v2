@@ -14,6 +14,10 @@ import { generateBreadcrumbSchema } from '@/lib/schema';
 import { GENERATED_WEBSITES_ENABLED, PUBLIC_SITE_URL } from '@/lib/env.public';
 import UserSuppliedLink from '@/components/UserSuppliedLink';
 
+function isGeneratedWebsiteCta(label: string | undefined, href: string): boolean {
+  return Boolean(label?.toLowerCase().includes('generated website') || /generated-business-website|\/pricing(?:[/?#]|$)/i.test(href));
+}
+
 type Scope = 'landing' | 'country' | 'city';
 
 type Props = {
@@ -35,7 +39,7 @@ export default function ManagedDirectoryPageClient({ lang, scope, slug, defaults
   const relatedLinks = content.related_links?.length ? content.related_links : [
     { label: 'List Your Business for Free', href: publicActionHref(lang, 'LIST_BUSINESS', listingContext) },
     ...(GENERATED_WEBSITES_ENABLED ? [{ label: 'Generated Business Website', href: publicActionHref(lang, 'TRY_GENERATED_WEBSITE', listingContext) }] : []),
-    { label: 'Pricing', href: `/${lang}/pricing` },
+    ...(GENERATED_WEBSITES_ENABLED ? [{ label: 'Pricing', href: `/${lang}/pricing` }] : []),
     { label: 'Browse businesses', href: `/${lang}/search` },
     ...(listing?.city ? [{ label: 'Belgium free business listings', href: `/${lang}/free-business-listing-belgium` }] : []),
   ];
@@ -62,7 +66,7 @@ export default function ManagedDirectoryPageClient({ lang, scope, slug, defaults
           <div className="max-w-3xl">
             {editable('title', content.title, 'text-4xl font-black tracking-tight sm:text-6xl', 'h1')}
             {editable('subtitle', content.subtitle, 'mt-5 max-w-2xl text-base leading-7 text-blue-50 sm:text-lg', 'p', true)}
-            {content.cta_label && (slug !== 'generated-business-website' || GENERATED_WEBSITES_ENABLED) && (editMode ? (
+            {content.cta_label && (!isGeneratedWebsiteCta(content.cta_label, ctaHref) || GENERATED_WEBSITES_ENABLED) && (editMode ? (
               <div className="mt-7 inline-flex rounded-md bg-white px-4 py-2 text-sm font-semibold text-blue-800">
                 {editable('cta_label', content.cta_label)}
               </div>
@@ -90,7 +94,7 @@ export default function ManagedDirectoryPageClient({ lang, scope, slug, defaults
           </div>
         </section>
 
-        <section className="py-10">
+        {GENERATED_WEBSITES_ENABLED && <section className="py-10">
           <h2 className="text-2xl font-black text-slate-900">Free Listing <span className="text-blue-700">→</span> Claim <span className="text-blue-700">→</span> Try Your Generated Website Free</h2>
           <div className="mt-6 grid gap-4 md:grid-cols-3">
             {[
@@ -101,7 +105,7 @@ export default function ManagedDirectoryPageClient({ lang, scope, slug, defaults
           </div>
           <p className="mt-5 text-sm text-slate-600">Custom domain options are coming next.</p>
           <Link href={publicActionHref(lang, 'LIST_BUSINESS', listingContext)} className="mt-5 inline-flex rounded-md bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">List your business for free</Link>
-        </section>
+        </section>}
 
         {listing && businesses && businesses.results.length > 0 && <section className="pb-12">
           <h2 className="text-2xl font-black text-slate-900">{listing.heading}</h2>
@@ -120,3 +124,4 @@ export default function ManagedDirectoryPageClient({ lang, scope, slug, defaults
     </div>
   );
 }
+

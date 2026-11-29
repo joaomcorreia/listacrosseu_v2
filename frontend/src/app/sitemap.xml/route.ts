@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { normalizeSitemapHosts } from "@/lib/sitemap-proxy";
+import { GENERATED_WEBSITES_ENABLED } from "@/lib/env.public";
+import { hideGeneratedWebsiteMarketingFromSitemap } from "@/lib/generated-website-marketing";
 
 export async function GET() {
   try {
@@ -12,7 +14,11 @@ export async function GET() {
       return new NextResponse("Unable to load sitemap", { status: 502 });
     }
 
-    const xml = normalizeSitemapHosts(await response.text());
+    const sourceXml = await response.text();
+    const publicXml = GENERATED_WEBSITES_ENABLED
+      ? sourceXml
+      : hideGeneratedWebsiteMarketingFromSitemap(sourceXml);
+    const xml = normalizeSitemapHosts(publicXml);
     return new NextResponse(xml, {
       headers: {
         "Content-Type": "application/xml; charset=utf-8",
@@ -23,3 +29,4 @@ export async function GET() {
     return new NextResponse("Unable to load sitemap", { status: 502 });
   }
 }
+
