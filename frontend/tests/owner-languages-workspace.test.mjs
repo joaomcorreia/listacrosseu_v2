@@ -15,6 +15,7 @@ function controls(id, requests, ok, sourceSaved) {
   const modules = {
     'react/jsx-runtime': jsx,
     '@/lib/env.public': { PUBLIC_API_BASE_URL: '' },
+    '@/lib/languages-page-copy': { translationDashboardHeader: () => ({ title: 'Translations', intro: 'Review translations.', back: 'Back' }) },
     './ContentTranslationControls': { default: () => null },
   };
   vm.runInNewContext(code, { exports, require: name => modules[name], fetch: async (url, init) => {

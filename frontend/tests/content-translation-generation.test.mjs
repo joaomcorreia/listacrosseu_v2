@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { translationActionState, translationProgress, translationProgressLabels } from '../src/lib/translation-progress.ts';
 import { translationTitleProtectionCopy } from '../src/lib/translation-title-protection-copy.ts';
+import { translationQueueCopy } from '../src/lib/translationQueueCopy.ts';
 
 const component = readFileSync('src/components/dashboard/ContentTranslationControls.tsx', 'utf8');
 const api = readFileSync('../backend/listings/api/business_translations.py', 'utf8');
@@ -124,6 +125,23 @@ test('translation dashboard keeps checking active jobs with capped backoff until
   assert.match(component, /Math\.min\(3000 \* \(2 \*\* Math\.min\(pollAttempts\.current, 3\)\), 15000\)/);
   assert.doesNotMatch(component, /pollAttempts\.current < 20/);
   assert.match(component, /\['generated', 'owner-edited', 'original-preserved'\]\.includes\(field\.status\)/);
+});
+
+test('queued status distinguishes automatic processing from a disabled automatic worker', () => {
+  assert.match(component, /automatic_worker_enabled\?: boolean/);
+  assert.match(component, /status\?\.automatic_worker_enabled \? queueCopy\.queued : queueCopy\.queuedManualWorker/);
+  assert.match(component, /span>\{queuedStatusText\}<\/span>/);
+  for (const language of ['en', 'nl', 'pt', 'fr', 'de', 'es']) {
+    assert.ok(translationQueueCopy(language).queuedManualWorker);
+    assert.ok(translationQueueCopy(language).queued);
+  }
+});
+
+test('translation generation controls enforce the reported allowance without a QA bypass', () => {
+  assert.doesNotMatch(component, /local_qa_unlimited|automatic_worker_pause_reason|unlimited\?: boolean/);
+  assert.match(component, /Boolean\(quota && quota\.remaining <= 0\)/);
+  assert.match(component, /quotaDisplay = credits \? balanceText :/);
+  assert.doesNotMatch(JSON.stringify(translationQueueCopy('en')), /local QA|unlimitedLocal/i);
 });
 
 test('Cathedral Steel Portuguese completion includes original-preserved video titles', () => {

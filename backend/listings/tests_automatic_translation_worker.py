@@ -163,6 +163,22 @@ class AutomaticTranslationWorkerTests(TestCase):
         self.assertIn("TimeoutStopSec=60s", content)
         self.assertNotIn("ListenStream=", content)
 
+    def test_local_backend_launcher_does_not_enable_commercial_bypasses(self):
+        launcher = Path(__file__).resolve().parents[1] / "run_local_backend.ps1"
+        content = launcher.read_text(encoding="utf-8")
+        self.assertNotIn('LISTACROSSEU_LOCAL_QA_RUNTIME', content)
+        self.assertNotIn('LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL', content)
+        self.assertNotIn('MICROSITE_TRANSLATION_LOCAL_QA_UNLIMITED', content)
+        self.assertIn('$env:MICROSITE_TRANSLATION_PRODUCTION_WORKER_AUTHORIZED = "0"', content)
+        self.assertIn('$env:TRANSLATION_STAGING_MAX_REQUESTS = "2147483647"', content)
+        self.assertNotIn('$env:TRANSLATION_STAGING_MAX_COST_USD', content)
+        self.assertIn('"run_microsite_translation_worker", "--continuous"', content)
+        self.assertIn("Start-Process -FilePath $python", content)
+        self.assertIn("existingWorker", content)
+        self.assertIn("An existing worker for this ListAcrossEU workspace is already running", content)
+        self.assertIn("Stop-Process -Id $worker.Id", content)
+
+
     def test_scoped_candidate_ignores_other_language_until_requested_batch_is_queued(self):
         self.assertIsNone(_next_worker_candidate(
             self.business.pk, v1_only=True, target_language="es", channel_filter="draft",

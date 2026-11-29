@@ -11,6 +11,19 @@ export function languagesPageCopy(lang: string) {
   return copy[lang as keyof typeof copy] || copy.en;
 }
 
+const translationDashboardHeaderCopy = {
+  en: { title: 'MicroSite translations', intro: 'Manage the original language and up to two additional languages. Save translations manually, then publish from the MicroSite editor.', back: 'Back to MicroSite editor', microsite: 'MicroSite' },
+  nl: { title: 'MicroSite-vertalingen', intro: 'Beheer de oorspronkelijke taal en maximaal twee extra talen. Sla vertalingen handmatig op en publiceer ze daarna in de MicroSite-editor.', back: 'Terug naar de MicroSite-editor', microsite: 'MicroSite' },
+  pt: { title: 'Traduções do MicroSite', intro: 'Gira o idioma original e até dois idiomas adicionais. Guarde as traduções manualmente e publique-as no editor do MicroSite.', back: 'Voltar ao editor do MicroSite', microsite: 'MicroSite' },
+  fr: { title: 'Traductions du MicroSite', intro: 'Gérez la langue d’origine et jusqu’à deux langues supplémentaires. Enregistrez les traductions manuellement, puis publiez-les depuis l’éditeur du MicroSite.', back: 'Retour à l’éditeur du MicroSite', microsite: 'MicroSite' },
+  de: { title: 'MicroSite-Übersetzungen', intro: 'Verwalten Sie die Originalsprache und bis zu zwei weitere Sprachen. Speichern Sie Übersetzungen manuell und veröffentlichen Sie sie anschließend im MicroSite-Editor.', back: 'Zurück zum MicroSite-Editor', microsite: 'MicroSite' },
+  es: { title: 'Traducciones del MicroSite', intro: 'Gestione el idioma original y hasta dos idiomas adicionales. Guarde las traducciones manualmente y publíquelas desde el editor del MicroSite.', back: 'Volver al editor del MicroSite', microsite: 'MicroSite' },
+} as const;
+
+export function translationDashboardHeader(lang: string) {
+  return translationDashboardHeaderCopy[lang as keyof typeof translationDashboardHeaderCopy] || translationDashboardHeaderCopy.en;
+}
+
 export function languagesBackLabel(lang: string) {
   return ({ en: 'Back to dashboard overview', nl: 'Terug naar het dashboardoverzicht', pt: 'Voltar ao painel', fr: 'Retour au tableau de bord', de: 'Zurück zur Dashboard-Übersicht', es: 'Volver al resumen del panel' } as Record<string, string>)[lang] || 'Back to dashboard overview';
 }
@@ -43,7 +56,9 @@ const sectionLabelCopy = {
 } as const;
 
 export function translationSectionLabels(lang: string) {
-  return sectionLabelCopy[lang as keyof typeof sectionLabelCopy] || sectionLabelCopy.en;
+  const locale = lang as keyof typeof sectionLabelCopy;
+  const labels = sectionLabelCopy[locale] || sectionLabelCopy.en;
+  return { ...labels, microsite: translationDashboardHeader(lang).microsite };
 }
 
 export function translationVideoCopy(lang: string) {

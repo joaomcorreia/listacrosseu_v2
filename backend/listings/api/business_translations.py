@@ -132,13 +132,14 @@ def site_language_config(business, source_language, *, channel='draft', review=N
     next_change = (policy.last_replaced_at + timedelta(days=ADDITIONAL_LANGUAGE_CHANGE_DAYS)
                    if policy and policy.last_replaced_at else None)
     eligible = next_change is None or timezone.now() >= next_change
+    language_limit = V1_LANGUAGE_LIMIT
     return {
         'primary': primary,
         'enabled': enabled,
         'ready': ready,
         'legacy_language_unknown': legacy_language_unknown,
         'locked': bool(isinstance(raw, dict) and raw.get('primary')),
-        'limit': V1_LANGUAGE_LIMIT,
+        'limit': language_limit,
         'replacement': {
             'current': policy.selected_language if policy and policy.selected_language in additional else secondary,
             'current_languages': additional,
@@ -212,6 +213,7 @@ def review_payload(business, registered_at=None):
         'site_languages': config,
         'generation_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_GENERATION_ENABLED', False)),
         'worker_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_WORKER_ENABLED', False)),
+        'automatic_worker_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED', False)),
         'credits_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_CREDITS_ENABLED', False)),
         'source_language': status['source_language'],
         'source_language_conflict': language_conflict,
@@ -250,7 +252,9 @@ def review_payload(business, registered_at=None):
         payload['source_language'] = ''
         payload['status'] = 'source_language_conflict'
     if registered_at is not None:
-        if config.get('locked') and config.get('enabled') and business.tier not in FREE_MICROSITE_TIERS:
+        if (config.get('locked') and config.get('enabled')
+                and business.tier not in FREE_MICROSITE_TIERS
+                and getattr(settings, 'MICROSITE_TRANSLATION_CREDITS_ENABLED', False)):
             from listings.services.translation_credits import balance as translation_credit_balance
             payload['translation_credits'] = translation_credit_balance(business, registered_at)
         else:
@@ -409,7 +413,7 @@ class BusinessTranslationsView(APIView):
                 selection = dict(claimed.get('site_languages') or {})
                 enabled = list(selection.get('enabled') or [])
                 if language not in enabled:
-                    if len(enabled) >= V1_LANGUAGE_LIMIT:
+                    if len(enabled) >= current['site_languages']['limit']:
                         return Response({'detail': 'Hide an existing target language before selecting a different source language.'}, status=400)
                     enabled.append(language)
                 selection['primary'] = language
@@ -450,7 +454,7 @@ class BusinessTranslationsView(APIView):
                     defaults={'selected_language': secondary or language},
                 )
                 if payload['action'] == 'replace_language':
-                    if len(enabled) > V1_LANGUAGE_LIMIT:
+                    if len(enabled) > config['limit']:
                         return Response({'detail': 'Language replacement is unavailable for grandfathered configurations with more than three active languages.'}, status=400)
                     additional = [item for item in enabled if item != config['primary']]
                     replacing = public_locale(payload.get('replacing_language'))
@@ -470,9 +474,9 @@ class BusinessTranslationsView(APIView):
                     policy.last_replaced_at = now
                     policy.save(update_fields=['selected_language', 'last_replaced_at', 'updated_at'])
                 elif payload['action'] == 'enable' and language not in enabled:
-                    if len(enabled) > V1_LANGUAGE_LIMIT:
+                    if len(enabled) > config['limit']:
                         return Response({'detail': 'Language changes are unavailable for grandfathered configurations with more than three active languages.'}, status=400)
-                    if len(enabled) >= V1_LANGUAGE_LIMIT:
+                    if len(enabled) >= config['limit']:
                         return Response({'detail': 'Free MicroSites support one source language and two additional languages.'}, status=400)
                     # Adding the unused second additional-language slot is free.
                     # Re-enabling the last removed language is also free; choosing
@@ -490,7 +494,7 @@ class BusinessTranslationsView(APIView):
                         policy.save(update_fields=['selected_language', 'updated_at'])
                     enabled.append(language)
                 elif payload['action'] == 'disable' and language in enabled:
-                    if len(enabled) > V1_LANGUAGE_LIMIT:
+                    if len(enabled) > config['limit']:
                         return Response({'detail': 'Language changes are unavailable for grandfathered configurations with more than three active languages.'}, status=400)
                     if language != config['primary'] and policy.selected_language != language:
                         policy.selected_language = language
@@ -716,6 +720,7 @@ class BusinessTranslationsView(APIView):
                         retry_language=language if selected_failure else None,
                         field_scope=missing_fields, credit_registered_at=request.user.date_joined,
                         credit_operation_key=operation_key,
+                        charge_credits=True,
                     )
                     refreshed = review_payload(business, request.user.date_joined)
                     if updated and updated.state.get('channels', {}).get('draft', {}).get('error') == 'CreditsExhausted':

@@ -59,7 +59,7 @@ export function micrositeSectionForField(key: string): MicrositeSectionId {
 }
 
 export function groupMicrositeTranslationFields<T extends TranslationFieldRecord>(
-  fields: T[], language: string, labels: Record<MicrositeSectionId, string>,
+  fields: T[], language: string, labels: Record<MicrositeSectionId, string> & { microsite?: string },
 ): TranslationPageGroup<T> {
   const bySection = new Map<MicrositeSectionId, GroupedTranslationField<T>[]>();
   for (const field of fields) {
@@ -77,7 +77,7 @@ export function groupMicrositeTranslationFields<T extends TranslationFieldRecord
   return {
     contentType: 'microsite',
     pageId: 'microsite_main',
-    label: 'Microsite',
+    label: labels.microsite || 'Microsite',
     language,
     sections: MICROSITE_SECTION_ORDER
       .filter(id => (bySection.get(id)?.length || 0) > 0)

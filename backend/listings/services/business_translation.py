@@ -713,6 +713,7 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
         else:
             row['attempts_by_language'] = {}
             row['target_errors'] = {}
+        row.pop('credit_exhausted_targets', None)
     # Existing directory rows keep their legacy all-language behavior. V1
     # MicroSite/website rows with an explicit selection queue enabled targets
     # only, while retaining disabled target cells and owner edits in storage.
@@ -872,6 +873,77 @@ def enqueue(business, *, channel='draft', source_language=None, targets=PUBLIC_T
     job.status = 'running' if active_claim else _job_status(state)
     job.save(update_fields=['state', 'status', 'updated_at'])
     return job
+
+
+def sync_micro_site_translations_after_save(business, previous_snapshot, current_snapshot, *, registered_at):
+    """Reconcile saved draft fields and queue only changed copy when auto work is enabled.
+
+    Reconciliation is always local and provider-free, so valid translations
+    remain visible in owner previews even when automatic generation or the
+    monthly refresh allowance is unavailable. New provider work is queued only
+    behind the existing automatic-worker, generation, worker, and provider gates.
+    """
+    if not isinstance(current_snapshot, dict):
+        return {'queued': False, 'reason': 'no_saved_draft', 'field_keys': []}
+    current = extract_source(current_snapshot)
+    previous = extract_source(previous_snapshot or {})
+    if previous['hash'] == current['hash']:
+        return {'queued': False, 'reason': 'no_translation_source_change', 'field_keys': []}
+
+    changed_fields = [key for key, value in current['fields'].items()
+                      if previous['fields'].get(key) != value]
+    if previous['source_language'] != current['source_language']:
+        changed_fields = list(current['fields'])
+
+    # Update the current source fingerprint first without scheduling work.
+    # enqueue() retains generated/manual cells only when their own source
+    # fingerprints still match, and marks changed cells missing/outdated.
+    enqueue(business, channel='draft', targets=(), charge_credits=False, queue_work=False)
+    if not changed_fields:
+        return {'queued': False, 'reason': 'no_changed_translation_fields', 'field_keys': []}
+
+    from django.conf import settings
+    if not (getattr(settings, 'MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED', False)
+            and getattr(settings, 'MICROSITE_TRANSLATION_GENERATION_ENABLED', False)
+            and getattr(settings, 'MICROSITE_TRANSLATION_WORKER_ENABLED', False)):
+        return {'queued': False, 'reason': 'automatic_worker_disabled', 'field_keys': changed_fields}
+    from .ai_suggestions import suggestions_are_available
+    if not suggestions_are_available():
+        return {'queued': False, 'reason': 'translation_provider_unavailable', 'field_keys': changed_fields}
+
+    claimed = (business.premium_sidebar or {}).get('_claimed_listing') or {}
+    selection = claimed.get('site_languages') or {}
+    primary = normalize_language(selection.get('primary')) or current['source_language']
+    targets = list(dict.fromkeys(
+        language for value in (selection.get('enabled') or [])
+        if (language := normalize_language(value)) in PUBLIC_TARGETS and language != primary
+    ))
+    if not targets:
+        return {'queued': False, 'reason': 'no_enabled_target_languages', 'field_keys': changed_fields}
+
+    operation_key = uuid.uuid5(
+        uuid.NAMESPACE_URL,
+        f"listacrosseu:automatic-microsite-update:{business.pk}:{current['hash']}:{','.join(targets)}:{'|'.join(changed_fields)}",
+    )
+    refresh_operation_key = None
+    free_tier = business.tier in {'free', 'claimed'}
+    if free_tier:
+        from .translation_refresh import RefreshQuotaExceeded, reserve_refresh
+        try:
+            reserve_refresh(business, operation_key, registered_at)
+        except RefreshQuotaExceeded:
+            return {'queued': False, 'reason': 'refresh_allowance_exhausted', 'field_keys': changed_fields}
+        # Existing idempotency key means this exact source update was already
+        # admitted. Re-enqueueing is safe; it does not claim another slot.
+        refresh_operation_key = operation_key
+
+    enqueue(
+        business, channel='draft', targets=targets, target_scope=targets,
+        field_scope=changed_fields, refresh_operation_key=refresh_operation_key,
+        credit_registered_at=registered_at, credit_operation_key=operation_key,
+        charge_credits=not free_tier,
+    )
+    return {'queued': True, 'reason': 'queued', 'field_keys': changed_fields}
 
 
 @transaction.atomic

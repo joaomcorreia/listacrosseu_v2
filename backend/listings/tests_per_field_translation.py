@@ -13,6 +13,7 @@ from rest_framework.test import APIClient
 
 from listings.models import (
     Business,
+    BusinessAdditionalLanguagePolicy,
     BusinessClaimRequest,
     BusinessTranslation,
     BusinessTranslationCreditAccount,
@@ -21,10 +22,11 @@ from listings.models import (
     Country,
 )
 from listings.services.business_translation import (
-    apply_overlay, digest, enqueue, extract_source, process_one,
+    PUBLIC_TARGETS, apply_overlay, digest, enqueue, extract_source, process_one,
     reconcile_translation_job, saved_snapshot,
+    sync_micro_site_translations_after_save,
 )
-from listings.services.translation_refresh import reserve_refresh
+from listings.services.translation_refresh import reserve_refresh, refresh_usage
 from listings.services.translation_provider_budget import BudgetError
 
 
@@ -1094,3 +1096,172 @@ class PerFieldTranslationGenerationTests(TestCase):
             ['["about","body"]'],
         )
         self.assertEqual(exhausted.status_code, 429, exhausted.data)
+
+    def test_automatic_draft_update_queues_only_changed_fields_and_preserves_owner_edits(self):
+        about_key = '["about","body"]'
+        changed_key = '["services","items","packing","body"]'
+        enqueue(
+            self.business, channel="draft", targets=("nl",),
+            owner_targets={"nl": {about_key: "Handmatig bewaarde vertaling."}},
+            charge_credits=False, queue_work=False,
+        )
+        previous = saved_snapshot(self.business, "draft")
+        listing = deepcopy(self.business.premium_sidebar)
+        listing["_claimed_listing"]["draft"]["services"][0]["description"] = "Careful packing and moving service."
+        self.business.premium_sidebar = listing
+        self.business.save(update_fields=["premium_sidebar"])
+        current = saved_snapshot(self.business, "draft")
+
+        with override_settings(MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True), patch(
+            "listings.services.ai_suggestions.suggestions_are_available", return_value=True,
+        ):
+            result = sync_micro_site_translations_after_save(
+                self.business, previous, current, registered_at=self.owner.date_joined,
+            )
+
+        self.assertTrue(result["queued"])
+        self.assertEqual(result["field_keys"], [changed_key])
+        job = BusinessTranslation.objects.get(business=self.business)
+        row = job.state["channels"]["draft"]
+        self.assertEqual(row["status"], "pending")
+        self.assertEqual(row["active_targets"], ["nl"])
+        self.assertEqual(row["active_field_scope"], [changed_key])
+        self.assertEqual(row["targets"]["nl"][about_key]["value"], "Handmatig bewaarde vertaling.")
+        self.assertEqual(row["targets"]["nl"][about_key]["status"], "owner-edited")
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+
+        provider = self._run_worker(lambda payload: {key: "Zorgvuldige inpakservice." for key in payload["fields"]})
+        self.assertEqual(provider.call_count, 1)
+        sent = provider.call_args.args[0]["fields"]
+        self.assertEqual(list(sent), [changed_key])
+        completed = BusinessTranslation.objects.get(business=self.business).state["channels"]["draft"]
+        self.assertEqual(completed["targets"]["nl"][about_key]["value"], "Handmatig bewaarde vertaling.")
+        self.assertEqual(completed["targets"]["nl"][changed_key]["status"], "generated")
+
+    def test_automatic_update_with_exhausted_refresh_allowance_reconciles_without_queuing(self):
+        for _ in range(5):
+            reserve_refresh(self.business, str(uuid4()), self.owner.date_joined)
+        previous = saved_snapshot(self.business, "draft")
+        listing = deepcopy(self.business.premium_sidebar)
+        listing["_claimed_listing"]["draft"]["description_2"] = "We provide careful removals throughout Europe."
+        self.business.premium_sidebar = listing
+        self.business.save(update_fields=["premium_sidebar"])
+        current = saved_snapshot(self.business, "draft")
+
+        with override_settings(MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True), patch(
+            "listings.services.ai_suggestions.suggestions_are_available", return_value=True,
+        ):
+            result = sync_micro_site_translations_after_save(
+                self.business, previous, current, registered_at=self.owner.date_joined,
+            )
+
+        self.assertFalse(result["queued"])
+        self.assertEqual(result["reason"], "refresh_allowance_exhausted")
+        self.assertEqual(result["field_keys"], ['["services","body"]'])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 5)
+        job = BusinessTranslation.objects.get(business=self.business)
+        row = job.state["channels"]["draft"]
+        self.assertEqual(row["hash"], extract_source(current)["hash"])
+        self.assertEqual(row["status"], "done")
+        self.assertEqual(row["active_field_scope"], [])
+
+    def test_automatic_update_reports_disabled_worker_without_leaving_queued_job(self):
+        previous = saved_snapshot(self.business, "draft")
+        listing = deepcopy(self.business.premium_sidebar)
+        listing["_claimed_listing"]["draft"]["description_2"] = "A changed source description."
+        self.business.premium_sidebar = listing
+        self.business.save(update_fields=["premium_sidebar"])
+        current = saved_snapshot(self.business, "draft")
+
+        with override_settings(MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=False):
+            result = sync_micro_site_translations_after_save(
+                self.business, previous, current, registered_at=self.owner.date_joined,
+            )
+
+        self.assertFalse(result["queued"])
+        self.assertEqual(result["reason"], "automatic_worker_disabled")
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 0)
+        job = BusinessTranslation.objects.get(business=self.business)
+        row = job.state["channels"]["draft"]
+        self.assertEqual(row["hash"], extract_source(current)["hash"])
+        self.assertEqual(row["status"], "done")
+        self.assertEqual(row["active_field_scope"], [])
+
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        MICROSITE_TRANSLATION_LOCAL_QA_UNLIMITED=True,
+    )
+    def test_legacy_local_qa_flags_cannot_bypass_monthly_refresh_limit(self):
+        for _ in range(5):
+            reserve_refresh(self.business, str(uuid4()), self.owner.date_joined)
+        review = self._review()
+        self.assertEqual(review["refresh_quota"]["remaining"], 0)
+        response = self._post("generate_missing", review, ['["about","body"]'])
+        self.assertEqual(response.status_code, 429, response.data)
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 5)
+
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        MICROSITE_TRANSLATION_LOCAL_QA_UNLIMITED=True,
+    )
+    def test_legacy_local_qa_flags_cannot_bypass_language_slots_or_cooldown(self):
+        review = self._review()
+        self.assertEqual(review["site_languages"]["limit"], 3)
+        enabled = self.client.post(self.url, {
+            "action": "enable", "language": "pt", "revision": review["revision"],
+        }, format="json")
+        self.assertEqual(enabled.status_code, 200, enabled.data)
+        current = self._review()
+        rejected = self.client.post(self.url, {
+            "action": "enable", "language": "fr", "revision": current["revision"],
+        }, format="json")
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+
+    @override_settings(
+        LISTACROSSEU_LOCAL_QA_RUNTIME=True,
+        LISTACROSSEU_LOCAL_QA_UNLIMITED_COMMERCIAL=True,
+        MICROSITE_TRANSLATION_LOCAL_QA_UNLIMITED=True,
+        MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True,
+    )
+    def test_legacy_local_qa_flags_cannot_bypass_refresh_allowance_on_saved_content(self):
+        for _ in range(5):
+            reserve_refresh(self.business, str(uuid4()), self.owner.date_joined)
+        previous = saved_snapshot(self.business, "draft")
+        current_data = deepcopy(self.business.premium_sidebar)
+        current_data["_claimed_listing"]["draft"]["description_2"] = "Updated owner content."
+        self.business.premium_sidebar = current_data
+        self.business.save(update_fields=["premium_sidebar"])
+        current = saved_snapshot(self.business, "draft")
+        with patch("listings.services.ai_suggestions.suggestions_are_available", return_value=True):
+            result = sync_micro_site_translations_after_save(
+                self.business, previous, current, registered_at=self.owner.date_joined,
+            )
+        self.assertFalse(result["queued"])
+        self.assertEqual(result["reason"], "refresh_allowance_exhausted")
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 5)
+
+    def test_owner_draft_save_queues_changed_copy_through_the_existing_workflow(self):
+        previous = extract_source(saved_snapshot(self.business, "draft"))["fields"]
+        with override_settings(MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED=True), patch(
+            "listings.services.ai_suggestions.suggestions_are_available", return_value=True,
+        ):
+            response = self.client.put(
+                f"/api/dashboard/businesses/{self.business.pk}/claimed-listing/draft/",
+                {"description_2": "New owner-authored service content."},
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertTrue(response.data["translation_update"]["queued"])
+        self.assertEqual(response.data["translation_update"]["reason"], "queued")
+        self.business.refresh_from_db()
+        job = BusinessTranslation.objects.get(business=self.business)
+        row = job.state["channels"]["draft"]
+        current = extract_source(saved_snapshot(self.business, "draft"))["fields"]
+        expected_changed = [key for key, value in current.items() if previous.get(key) != value]
+        self.assertEqual(row["active_targets"], ["nl"])
+        self.assertEqual(row["active_field_scope"], expected_changed)
+        self.assertEqual(row["active_field_scope"], response.data["translation_update"]["field_keys"])
+        self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
