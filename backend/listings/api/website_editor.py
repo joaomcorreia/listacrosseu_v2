@@ -12,7 +12,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .dashboard import _ensure_website_slug, _save_website, _verified_business, _website_attribution_eligible, _website_draft, _website_has_paid_entitlement, _website_response
+from .dashboard import _ensure_website_slug, _save_website, _verified_business, _website_attribution_eligible, _website_draft, _website_has_paid_entitlement, _website_response, verified_owned_businesses
 from listings.models import Business
 from listings.verification_funnel import allow_generated_website_contact
 
@@ -33,6 +33,17 @@ def preview_business_from_token(token, slug):
         return business if isinstance(draft, dict) and draft.get("website_slug") == slug else None
     except (signing.BadSignature, TypeError, ValueError):
         return None
+
+
+def authorized_preview_business(request, token, slug):
+    """A signed preview URL is an identifier, not authorization by itself."""
+    business = preview_business_from_token(token, slug)
+    user = getattr(request, "user", None)
+    if business is None or user is None or not user.is_authenticated:
+        return None
+    if user.is_staff or user.is_superuser:
+        return business
+    return verified_owned_businesses(user).filter(pk=business.pk).first()
 
 
 class DashboardWebsitePublishView(APIView):
@@ -84,12 +95,14 @@ class PublicGeneratedWebsiteView(APIView):
         if not getattr(settings, "GENERATED_WEBSITES_ENABLED", False):
             return Response({"detail": "Generated Websites are coming soon."}, status=404)
         token = request.query_params.get("preview_token", "")
-        business = preview_business_from_token(token, slug) if token else None
-        if not token and business is None:
+        business = authorized_preview_business(request, token, slug) if token else None
+        if not token:
             for candidate in Business.objects.filter(tier="claimed").iterator():
                 website = (candidate.premium_sidebar or {}).get("_website")
-                snapshot = website.get("published_snapshot") if isinstance(website, dict) else None
-                if isinstance(snapshot, dict) and website.get("published", True) and snapshot.get("website_slug") == slug:
+                website = website if isinstance(website, dict) else {}
+                snapshot = website.get("published_snapshot")
+                published = website.get("published") is True or ("published" not in website and website.get("status") == "published")
+                if isinstance(snapshot, dict) and published and snapshot.get("website_slug") == slug:
                     business = candidate
                     break
         if business is None:
@@ -97,7 +110,8 @@ class PublicGeneratedWebsiteView(APIView):
         is_preview = bool(token)
         draft = _website_draft(business)
         snapshot = draft.get("published_snapshot") if isinstance(draft.get("published_snapshot"), dict) else None
-        if not is_preview and (snapshot is None or not draft.get("published", True)):
+        published = draft.get("published") is True or ("published" not in draft and draft.get("status") == "published")
+        if not is_preview and (snapshot is None or not published):
             return Response({"detail": "This Generated Website is not published."}, status=404)
         response_draft = deepcopy(draft if is_preview else snapshot)
         response_draft.pop("published_snapshot", None)
@@ -115,12 +129,19 @@ class PublicGeneratedWebsiteView(APIView):
         }
         if isinstance(response_draft.get("contact_form"), dict):
             response_draft["contact_form"] = {"enabled": bool(response_draft["contact_form"].get("enabled", True))}
-        return Response({
+        response = Response({
             "business_id": business.id,
             "business_slug": business.slug,
             "business_name": business.name,
             "website": response_draft,
         })
+        if is_preview:
+            response["Cache-Control"] = "private, no-store"
+            response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
+
+
+class PublicGeneratedWebsiteContactView
 
 
 class PublicGeneratedWebsiteContactView(APIView):
@@ -130,14 +151,18 @@ class PublicGeneratedWebsiteContactView(APIView):
         if not getattr(settings, "GENERATED_WEBSITES_ENABLED", False):
             return Response({"detail": "Generated Websites are coming soon."}, status=404)
         preview_token = request.query_params.get("preview_token", "")
-        business = preview_business_from_token(preview_token, slug) if preview_token else None
-        if business is None:
-            for candidate in Business.objects.filter(tier="claimed").iterator():
-                website = (candidate.premium_sidebar or {}).get("_website")
-                snapshot = website.get("published_snapshot") if isinstance(website, dict) else None
-                if isinstance(snapshot, dict) and website.get("published", True) and snapshot.get("website_slug") == slug:
-                    business = candidate
-                    break
+        # A private preview must never trigger outbound customer contact email.
+        if preview_token:
+            return Response({"detail": "This Generated Website is not available."}, status=404)
+        business = None
+        for candidate in Business.objects.filter(tier="claimed").iterator():
+            website = (candidate.premium_sidebar or {}).get("_website")
+            website = website if isinstance(website, dict) else {}
+            snapshot = website.get("published_snapshot")
+            published = website.get("published") is True or ("published" not in website and website.get("status") == "published")
+            if isinstance(snapshot, dict) and published and snapshot.get("website_slug") == slug:
+                business = candidate
+                break
         if business is None:
             return Response({"detail": "This Generated Website is not available."}, status=404)
         draft = (business.premium_sidebar or {}).get("_website") or {}

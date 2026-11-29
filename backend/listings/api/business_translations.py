@@ -386,15 +386,23 @@ class BusinessTranslationsView(APIView):
                     return Response({'detail': 'Choose a supported source language.'}, status=400)
                 claimed = dict((business.premium_sidebar or {}).get('_claimed_listing') or {})
                 selection = dict(claimed.get('site_languages') or {})
-                enabled = [item for item in selection.get('enabled', []) if public_locale(item)]
-                # Keep the existing language set where possible; the free policy
-                # is one source plus at most two additional languages.
-                if language == 'auto':
-                    selection.pop('primary', None)
-                    selection['enabled'] = []
-                else:
+                enabled = selection.get('enabled', [])
+                if not isinstance(enabled, list):
+                    enabled = []
+                normalized_enabled = [public_locale(item) for item in enabled]
+                normalized_enabled = [item for item in normalized_enabled if item]
+                if language != 'auto' and language not in normalized_enabled:
+                    if len(normalized_enabled) >= V1_LANGUAGE_LIMIT:
+                        return Response({
+                            'detail': 'Hide an existing language before selecting a new source language. Existing language settings have not been changed.'
+                        }, status=400)
+                    # Add only the owner's explicitly selected language. Never
+                    # evict an existing target to make room implicitly.
+                    selection['enabled'] = [*enabled, language]
+                if language != 'auto':
                     selection['primary'] = language
-                    selection['enabled'] = [language, *[item for item in enabled if item != language][:2]]
+                # "auto" changes the source declaration only; it must not
+                # clear or truncate the previously saved language selection.
                 claimed['site_languages'] = selection
                 draft = dict(claimed.get('draft') or {})
                 draft['source_content_language'] = language

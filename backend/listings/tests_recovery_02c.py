@@ -84,6 +84,78 @@ class MicroSiteManualTranslationRecoveryTests(TestCase):
         self.assertLessEqual(len(languages["enabled"]), 3)
         self.assertFalse(response.data["generation_enabled"])
 
+    def test_source_change_preserves_all_existing_language_settings(self):
+        original = {"primary": "en", "enabled": ["en", "nl", "fr", "de"]}
+        sidebar = dict(self.business.premium_sidebar)
+        claimed = dict(sidebar["_claimed_listing"])
+        claimed["site_languages"] = original.copy()
+        sidebar["_claimed_listing"] = claimed
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=["premium_sidebar"])
+
+        review = self.client.get(self.url)
+        response = self.client.post(self.url, {
+            "action": "set_source_language", "language": "de", "revision": review.data["revision"],
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.business.refresh_from_db()
+        languages = self.business.premium_sidebar["_claimed_listing"]["site_languages"]
+        self.assertEqual(languages["enabled"], original["enabled"])
+        self.assertEqual(languages["primary"], "de")
+
+    def test_new_source_language_cannot_silently_evict_a_language_at_the_free_limit(self):
+        original = {"primary": "en", "enabled": ["en", "nl", "fr"]}
+        sidebar = dict(self.business.premium_sidebar)
+        claimed = dict(sidebar["_claimed_listing"])
+        claimed["site_languages"] = original.copy()
+        sidebar["_claimed_listing"] = claimed
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=["premium_sidebar"])
+
+        review = self.client.get(self.url)
+        response = self.client.post(self.url, {
+            "action": "set_source_language", "language": "de", "revision": review.data["revision"],
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.premium_sidebar["_claimed_listing"]["site_languages"], original)
+
+    def test_automatic_source_selection_preserves_saved_language_settings(self):
+        original = {"primary": "en", "enabled": ["en", "nl", "fr"]}
+        sidebar = dict(self.business.premium_sidebar)
+        claimed = dict(sidebar["_claimed_listing"])
+        claimed["site_languages"] = original.copy()
+        sidebar["_claimed_listing"] = claimed
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=["premium_sidebar"])
+
+        review = self.client.get(self.url)
+        response = self.client.post(self.url, {
+            "action": "set_source_language", "language": "auto", "revision": review.data["revision"],
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.business.refresh_from_db()
+        self.assertEqual(self.business.premium_sidebar["_claimed_listing"]["site_languages"], original)
+
+    def test_new_source_language_can_be_added_only_when_below_the_free_limit(self):
+        original = {"primary": "en", "enabled": ["en", "nl"]}
+        sidebar = dict(self.business.premium_sidebar)
+        claimed = dict(sidebar["_claimed_listing"])
+        claimed["site_languages"] = original.copy()
+        sidebar["_claimed_listing"] = claimed
+        self.business.premium_sidebar = sidebar
+        self.business.save(update_fields=["premium_sidebar"])
+
+        review = self.client.get(self.url)
+        response = self.client.post(self.url, {
+            "action": "set_source_language", "language": "fr", "revision": review.data["revision"],
+        }, format="json")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.business.refresh_from_db()
+        languages = self.business.premium_sidebar["_claimed_listing"]["site_languages"]
+        self.assertEqual(languages["primary"], "fr")
+        self.assertEqual(languages["enabled"], ["en", "nl", "fr"])
+
     def test_translation_api_rejects_anonymous_and_non_owner_access(self):
         anonymous = APIClient().get(self.url)
         self.assertEqual(anonymous.status_code, 403)

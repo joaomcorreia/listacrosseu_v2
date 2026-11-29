@@ -371,8 +371,10 @@ class GeneratedWebsiteSitemap(Sitemap):
         items = []
         for business in public_businesses(Business.objects.filter(tier="claimed")).only("id", "premium_sidebar", "created_at"):
             website = (business.premium_sidebar or {}).get("_website")
-            snapshot = website.get("published_snapshot") if isinstance(website, dict) else None
-            if not isinstance(snapshot, dict) or not website.get("published", True) or not snapshot.get("website_slug"):
+            website = website if isinstance(website, dict) else {}
+            snapshot = website.get("published_snapshot")
+            published = website.get("published") is True or ("published" not in website and website.get("status") == "published")
+            if not isinstance(snapshot, dict) or not published or not snapshot.get("website_slug"):
                 continue
             items.append(business)
         return items

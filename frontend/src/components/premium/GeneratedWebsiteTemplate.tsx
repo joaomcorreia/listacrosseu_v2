@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Eye, EyeOff } from 'lucide-react';
 import { PUBLIC_API_BASE_URL } from '@/lib/env.public';
-import { generatedWebsiteHostUrl } from '@/lib/env.public';
 import InlineEditable from './InlineEditable';
 import ClassicBusinessAbout from './ClassicBusinessAbout';
 import ServiceProTemplate from './ServiceProTemplate';
@@ -237,14 +236,13 @@ export default function GeneratedWebsiteTemplate({ initial, businessId, lang, re
   async function saveDraft() { await saveWebsite(); }
 
   function openStandalonePreview() {
-    const previewUrl = (draft as GeneratedWebsite).preview_url;
-    const parsed = previewUrl ? new URL(previewUrl, window.location.origin) : null;
-    const query = parsed?.search || '';
-    const target = generatedWebsiteHostUrl(site.website_slug, `/${query}`);
-    window.open(target, '_blank', 'noopener,noreferrer');
+    const target = new URL(`/${lang}/premium-preview`, window.location.origin);
+    target.searchParams.set('business', businessId);
+    if (page !== 'home') target.searchParams.set('page', page);
+    window.open(target.toString(), '_blank', 'noopener,noreferrer');
   }
 
-  const activeSectionForField = (fieldId: string): GeneratedWebsiteEditorSectionId => {
+  const activeSectionForField  const activeSectionForField = (fieldId: string): GeneratedWebsiteEditorSectionId => {
     if (fieldId.startsWith('contact.location')) return 'location';
     return (fieldId.split('.')[0] || 'hero') as GeneratedWebsiteEditorSectionId;
   };

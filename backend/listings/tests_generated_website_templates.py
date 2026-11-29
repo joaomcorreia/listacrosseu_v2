@@ -1,8 +1,11 @@
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
 from listings.models import Business, BusinessClaimRequest, Category, City, Country
+from listings.sitemaps import GeneratedWebsiteSitemap
 from listings.services.generated_website_templates import generated_website_template_family
 
 
@@ -174,3 +177,18 @@ class GeneratedWebsiteTemplatePersistenceTests(TestCase):
         public = self.client.get(f"/api/listings/generated-websites/{snapshot['website_slug']}/")
         self.assertEqual(public.status_code, 200)
         self.assertEqual(public.data["website"]["template_id"], "editorial-v1")
+
+
+    def test_sitemap_does_not_publish_snapshot_without_explicit_published_state(self):
+        self.business.premium_sidebar = {"_website": {
+            "website_slug": "private-template-draft",
+            "published_snapshot": {"website_slug": "private-template-draft"},
+            "status": "draft",
+        }}
+        self.business.is_published = True
+        self.business.save(update_fields=["premium_sidebar", "is_published"])
+        with patch(
+            "listings.sitemaps.public_businesses",
+            return_value=Business.objects.filter(pk=self.business.pk),
+        ):
+            self.assertEqual(GeneratedWebsiteSitemap().items(), [])
