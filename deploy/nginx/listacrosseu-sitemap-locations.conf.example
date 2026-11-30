@@ -1,0 +1,17 @@
+# Include inside the existing listacross.eu TLS server block.
+# Keep the exact allowlist: priority sitemap remains served by Next.js.
+location = /sitemap.xml {
+    alias /var/www/listacross.eu/shared/sitemaps/current/sitemap.xml;
+    default_type application/xml;
+    add_header Cache-Control "public, max-age=60" always;
+    access_log off;
+}
+location = /sitemap-business-slugs.xml {
+    return 301 https://$host/sitemap-businesses.xml;
+}
+location ~ ^/(sitemap-(businesses|static|categories|country-categories|city-categories|countries|cities|blogs|generated-websites|landing-pages)\.xml)$ {
+    alias /var/www/listacross.eu/shared/sitemaps/current/$1;
+    default_type application/xml;
+    add_header Cache-Control "public, max-age=60" always;
+    access_log off;
+}

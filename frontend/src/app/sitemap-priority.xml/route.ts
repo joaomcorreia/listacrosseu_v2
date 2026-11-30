@@ -18,9 +18,9 @@ const STATIC_PATHS = [
   "/en/free-business-listing-ghent",
   "/en/free-business-listing-liege",
   "/en/free-business-listing-charleroi",
-  "/en/belgium/",
-  "/en/belgium/antwerp/",
-  "/en/belgium/anderlecht/",
+  "/en/belgium",
+  "/en/belgium/antwerp",
+  "/en/belgium/anderlecht",
 ];
 
 const PREFERRED_BLOG_SLUGS = [

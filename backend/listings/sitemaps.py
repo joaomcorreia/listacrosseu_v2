@@ -175,7 +175,7 @@ class StaticPageSitemap(Sitemap):
         localized = STRUCTURAL_SEGMENTS.get(language, STRUCTURAL_SEGMENTS['en'])
         segment = segment_map[item]
         segment = source_segments.get(language, segment) if item == 'data-sources' else localized.get(segment, segment)
-        return f'/{language}/{segment}/'
+        return f'/{language}/{segment}'
         # Legacy route map retained below for reference; unfinished landing pages are excluded.
         routes = {
             'home': '/en/',

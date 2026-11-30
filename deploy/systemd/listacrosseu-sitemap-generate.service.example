@@ -1,0 +1,36 @@
+[Unit]
+Description=ListAcrossEU sitemap snapshot generator
+After=network-online.target listacrosseu-backend.service
+Wants=network-online.target
+ConditionPathIsDirectory=/var/www/listacross.eu/shared/sitemaps
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/listacross.eu/app/backend
+EnvironmentFile=/etc/listacross.eu/backend.env
+Environment=LISTACROSSEU_SITEMAP_ROOT=/var/www/listacross.eu/shared/sitemaps
+ExecStart=/usr/bin/flock --nonblock /run/listacrosseu-sitemap/generate.lock /var/www/listacross.eu/venvs/fix5-20261130/bin/python manage.py generate_sitemaps --debounce-seconds 30 --max-runtime-seconds 900 --max-generations 3
+RuntimeDirectory=listacrosseu-sitemap
+RuntimeDirectoryMode=0750
+TimeoutStartSec=20min
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+IOWeight=20
+UMask=0007
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=full
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/www/listacross.eu/shared/sitemaps
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=listacrosseu-sitemap

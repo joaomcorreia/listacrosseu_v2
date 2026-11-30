@@ -61,6 +61,8 @@ class Command(BaseCommand):
             # Perform the actual merge
             with transaction.atomic():
                 self._perform_merge()
+            from listings.sitemap_refresh import mark_sitemaps_dirty
+            mark_sitemaps_dirty(sender=Country)
         else:
             self._show_dry_run_analysis()
         

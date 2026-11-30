@@ -192,4 +192,8 @@ def import_businesses_from_csv(
             Business.objects.bulk_create(batch, ignore_conflicts=True)
             stats.created += len(batch)
 
+    if stats.created:
+        from listings.sitemap_refresh import mark_sitemaps_dirty
+        mark_sitemaps_dirty(sender=Business)
+
     return stats

@@ -1,0 +1,9 @@
+[Unit]
+Description=Regenerate ListAcrossEU sitemaps after committed visibility changes
+
+[Path]
+PathChanged=/var/www/listacross.eu/shared/sitemaps/state/regenerate.request
+Unit=listacrosseu-sitemap-generate.service
+
+[Install]
+WantedBy=multi-user.target

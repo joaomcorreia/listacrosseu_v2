@@ -9,3 +9,5 @@ class ListingsConfig(AppConfig):
         from .public_identity import install_public_identity_function
         install_public_identity_function()
         from . import staff_mfa_signals  # noqa: F401
+        from .sitemap_refresh import register_sitemap_refresh_signals
+        register_sitemap_refresh_signals()

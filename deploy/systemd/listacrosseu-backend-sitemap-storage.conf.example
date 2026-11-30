@@ -1,0 +1,2 @@
+[Service]
+Environment=LISTACROSSEU_SITEMAP_ROOT=/var/www/listacross.eu/shared/sitemaps
