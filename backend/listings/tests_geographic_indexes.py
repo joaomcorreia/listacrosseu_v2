@@ -51,8 +51,8 @@ class GeographicIndexApiTests(TestCase):
         items = StaticPageSitemap().items()
         locations = {StaticPageSitemap().location(item) for item in items if item[0] == "locations"}
         self.assertEqual(locations, {
-            "/en/locations/", "/pt/localizacoes/", "/nl/locaties/",
-            "/fr/lieux/", "/de/orte/", "/es/localidades/",
+            "/en/locations", "/pt/localizacoes", "/nl/locaties",
+            "/fr/lieux", "/de/orte", "/es/localidades",
         })
 
     def test_country_stats_expose_objective_major_cities_not_directory_ranking(self):
