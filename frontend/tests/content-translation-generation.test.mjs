@@ -127,13 +127,18 @@ test('translation dashboard keeps checking active jobs with capped backoff until
   assert.match(component, /\['generated', 'owner-edited', 'original-preserved'\]\.includes\(field\.status\)/);
 });
 
-test('queued status distinguishes automatic processing from a disabled automatic worker', () => {
+test('queued status distinguishes worker state and exhausted or unavailable platform capacity', () => {
   assert.match(component, /automatic_worker_enabled\?: boolean/);
-  assert.match(component, /status\?\.automatic_worker_enabled \? queueCopy\.queued : queueCopy\.queuedManualWorker/);
+  assert.match(component, /automatic_worker_capacity\?: 'available' \| 'paused' \| 'unavailable' \| null/);
+  assert.match(component, /!status\?\.automatic_worker_enabled \? queueCopy\.queuedManualWorker/);
+  assert.match(component, /automatic_worker_capacity === 'paused' \? queueCopy\.queuedBudgetPaused/);
+  assert.match(component, /automatic_worker_capacity === 'unavailable' \? queueCopy\.queuedBudgetUnavailable/);
   assert.match(component, /span>\{queuedStatusText\}<\/span>/);
   for (const language of ['en', 'nl', 'pt', 'fr', 'de', 'es']) {
     assert.ok(translationQueueCopy(language).queuedManualWorker);
     assert.ok(translationQueueCopy(language).queued);
+    assert.ok(translationQueueCopy(language).queuedBudgetPaused);
+    assert.ok(translationQueueCopy(language).queuedBudgetUnavailable);
   }
 });
 

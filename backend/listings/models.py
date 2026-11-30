@@ -1109,3 +1109,29 @@ class StaffMFARecoveryEvent(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
+
+
+class CustomerDashboardAnnouncement(models.Model):
+    """One editable, localized notice shown only inside authenticated dashboards."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=True)
+    revision = models.PositiveIntegerField(default=1)
+    support_email = models.EmailField(default="support@listacross.eu")
+    translations = models.JSONField(default=dict)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="dashboard_announcement_updates",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "customer dashboard announcement"
+        verbose_name_plural = "customer dashboard announcement"
+
+    def __str__(self):
+        return f"Customer dashboard announcement (revision {self.revision})"

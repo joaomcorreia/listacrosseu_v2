@@ -5,6 +5,7 @@ from listings.card_media import card_media
 from .homepage import HomepageCardsView, HomepageDiscoveryView
 from .business_translations import BusinessTranslationsView, BusinessTranslationCreditsView
 from .staff_mfa import StaffMFAEnrollmentView, StaffMFAChallengeView, StaffMFARecoveryVerificationView
+from .dashboard_announcement import CustomerDashboardAnnouncementView, OperationsDashboardAnnouncementView
 
 from .views import (
     BusinessDetail,
@@ -84,6 +85,8 @@ urlpatterns = [
     path("dashboard/businesses/<int:business_id>/content-translations/", BusinessTranslationsView.as_view(), name="business-content-translations"),
     path("dashboard/businesses/<int:business_id>/media-library/", DashboardBusinessMediaLibraryView.as_view(), name="dashboard-business-media-library"),
     path("dashboard/businesses/<int:business_id>/translation-credits/", BusinessTranslationCreditsView.as_view(), name="business-translation-credits"),
+    path("dashboard/announcement/", CustomerDashboardAnnouncementView.as_view(), name="customer-dashboard-announcement"),
+    path("operations/dashboard-announcement/", OperationsDashboardAnnouncementView.as_view(), name="operations-dashboard-announcement"),
     path('dashboard/businesses/<int:business_id>/website/create-v2/', GeneratedEngineCreationView.as_view(), name='generated-engine-create'),
     path("dashboard/businesses/<int:business_id>/website/draft-v2/publication/", GeneratedEnginePublicationView.as_view(), name="generated-engine-publication"),
     path("local-generated-engine/published/<slug:slug>/", GeneratedEnginePublishedView.as_view(), name="generated-engine-published"),

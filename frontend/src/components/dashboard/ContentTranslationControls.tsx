@@ -30,7 +30,7 @@ function videoTranslationField(key: string): { videoId: string; field: 'title' |
 }
 
 type Field = { key: string; source: string; value: string; status: string; keep_original?: boolean; queue_status?: 'queued' | 'generating' | null; retryable?: boolean; owner_edited?: boolean };
-type Status = { generation_enabled?: boolean; automatic_worker_enabled?: boolean; source_language: string; source_language_conflict?: { selected_language: string; recorded_language: string; recorded_origin: string } | null; status: string; active_targets?: string[]; queue_eligible?: boolean; error?: string; revision: string; site_languages: { primary: string; enabled: string[]; ready?: string[]; locked?: boolean; suggested_secondary?: string | null; limit: number; replacement?: { current: string | null; current_languages?: string[]; selected_language: string | null; remaining: number; eligible: boolean; next_available_at: string | null } }; refresh_quota?: { remaining: number; limit: number; next_renewal: string }; translation_credits?: { available: number; allowance: number; reserved: number; consumed: number; initial_used: number; incremental_used: number; next_renewal: string }; languages: { language: string; fields: Field[] }[] };
+type Status = { generation_enabled?: boolean; automatic_worker_enabled?: boolean; automatic_worker_capacity?: 'available' | 'paused' | 'unavailable' | null; source_language: string; source_language_conflict?: { selected_language: string; recorded_language: string; recorded_origin: string } | null; status: string; active_targets?: string[]; queue_eligible?: boolean; error?: string; revision: string; site_languages: { primary: string; enabled: string[]; ready?: string[]; locked?: boolean; suggested_secondary?: string | null; limit: number; replacement?: { current: string | null; current_languages?: string[]; selected_language: string | null; remaining: number; eligible: boolean; next_available_at: string | null } }; refresh_quota?: { remaining: number; limit: number; next_renewal: string }; translation_credits?: { available: number; allowance: number; reserved: number; consumed: number; initial_used: number; incremental_used: number; next_renewal: string }; languages: { language: string; fields: Field[] }[] };
 type Edit = { language: string; key: string; value: string; revision: string };
 type TranslationAction = 'retry' | 'translate' | 'generate_missing' | 'regenerate' | 'refresh' | 'edit' | 'enable' | 'disable' | 'replace_language' | 'confirm_source_language' | 'keep_original';
 type Props = { businessId: number; sourceLanguage?: string; uiLang: string; dirty: boolean; refreshKey: number; csrfToken: () => string; onSourceChange: (language: string, revision: string) => void | Promise<void>; onOwnerTranslationSave?: (edit: { language: string; key: string; value: string }, revision: string) => Promise<void>; view?: 'editor' | 'page' };
@@ -261,10 +261,10 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
       const unresolved = targetRow?.fields.some(field => ['missing', 'stale', 'failed'].includes(field.status)) || false;
       const failed = next.status === 'failed' || targetRow?.fields.some(field => field.status === 'failed') || false;
       const stateLabel = next.queue_eligible === false ? queueCopy.needsAttention
-        : failed ? queueCopy.needsAttention
+        : failed ? queueCopy.failedState
         : next.status === 'pending' && unresolved ? queueCopy.queued
           : next.status === 'running' && unresolved ? queueCopy.processing
-            : queueCopy.updated;
+            : queueCopy.completed;
       setMessage(`${queueCopy.statusChecked}: ${stateLabel}`);
     } catch (reason) {
       setStatusUnavailable(true);
@@ -283,7 +283,10 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
   const queueScopeMissing = Boolean(activeWork && status?.status === 'pending' && status.queue_eligible === false);
   const running = activeWork && status?.status === 'running';
   const queued = activeWork && status?.status === 'pending' && !queueScopeMissing;
-  const queuedStatusText = status?.automatic_worker_enabled ? queueCopy.queued : queueCopy.queuedManualWorker;
+  const queuedStatusText = !status?.automatic_worker_enabled ? queueCopy.queuedManualWorker
+    : status.automatic_worker_capacity === 'paused' ? queueCopy.queuedBudgetPaused
+      : status.automatic_worker_capacity === 'unavailable' ? queueCopy.queuedBudgetUnavailable
+        : queueCopy.queued;
   const languageRunning = (language: string) => Boolean(status &&
     status.status === 'running' &&
     (status.active_targets || enabled).includes(language) && attention(language) > 0);
@@ -323,14 +326,16 @@ export default function ContentTranslationControls({ businessId, sourceLanguage,
       : targetStates.includes('queued') ? 'queued'
         : targetStates.includes('creditsExhausted') ? 'creditsExhausted'
           : targetStates.includes('temporarilyUnavailable') ? 'temporarilyUnavailable'
-          : targetStates.includes('failed') || targetStates.includes('needsUpdating') ? 'needsUpdating'
+          : targetStates.includes('failed') ? 'failed'
+            : targetStates.includes('needsUpdating') ? 'needsUpdating'
             : status ? 'complete' : 'needsUpdating';
   const overviewLabel = overviewState === 'queued' ? queueCopy.queuedLabel
     : overviewState === 'updating' ? queueCopy.processing
-      : overviewState === 'complete' ? queueCopy.updated
+      : overviewState === 'complete' ? queueCopy.completed
         : overviewState === 'creditsExhausted' ? queueCopy.creditsExhausted
         : overviewState === 'temporarilyUnavailable' ? queueCopy.temporarilyUnavailable
           : overviewState === 'sourceLanguageConflict' ? conflictCopy.confirm
+            : overviewState === 'failed' ? queueCopy.failedState
             : queueCopy.needsAttention;
   const sourceConflictPanel = status?.source_language_conflict ? <aside className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950" role="alert">
     <p className="font-bold">{conflictCopy.warning.replace('{selected}', languageName(status.source_language_conflict.selected_language)).replace('{recorded}', languageName(status.source_language_conflict.recorded_language))}</p>

@@ -179,7 +179,24 @@ def review_payload(business, registered_at=None):
         matches and job and job.status in ('pending', 'running')
         and row.get('status') == 'pending' and not row.get('draft_only_deferred')
     )
-    active_language = state.get('active_language') if draft_is_running else None
+    automatic_worker_enabled = bool(
+        getattr(settings, 'MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED', False)
+    )
+    automatic_worker_capacity = None
+    if automatic_worker_enabled and draft_is_queued:
+        from listings.services.translation_provider_budget import BudgetError, platform_budget_status
+        try:
+            budget = platform_budget_status(
+                'staging' if settings.STAGING_NOINDEX is True else 'production'
+            )
+        except BudgetError:
+            automatic_worker_capacity = 'unavailable'
+        else:
+            automatic_worker_capacity = (
+                'paused' if budget['blocked'] or budget['remaining_requests'] < 1
+                else 'available'
+            )
+        active_language = state.get('active_language') if draft_is_running else None
     active_field_keys = set(state.get('active_field_keys') or []) if draft_is_running else set()
     queue_eligible = not bool(
         matches and job and job.status == 'pending' and config.get('locked')
@@ -213,7 +230,8 @@ def review_payload(business, registered_at=None):
         'site_languages': config,
         'generation_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_GENERATION_ENABLED', False)),
         'worker_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_WORKER_ENABLED', False)),
-        'automatic_worker_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED', False)),
+        'automatic_worker_enabled': automatic_worker_enabled,
+        'automatic_worker_capacity': automatic_worker_capacity,
         'credits_enabled': bool(getattr(settings, 'MICROSITE_TRANSLATION_CREDITS_ENABLED', False)),
         'source_language': status['source_language'],
         'source_language_conflict': language_conflict,

@@ -23,6 +23,7 @@ const nav = (lang: string) => [
   ["Landing Pages", `/${lang}/admin/operations/landing-pages`],
   ["Homepage", `/${lang}/admin/operations/homepage`],
   ["Microsite Defaults", `/${lang}/admin/operations/microsite-defaults`],
+  ["Dashboard Announcement", `/${lang}/admin/operations/dashboard-announcement`],
   ["Business Approvals & Notifications", `/${lang}/admin/operations/business-approvals`],
   ["Category Pages", `/${lang}/admin/operations/category-pages`],
 ] as const;
