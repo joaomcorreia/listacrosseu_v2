@@ -83,6 +83,12 @@ def _make_request(origin):
     return request
 
 
+def _render_response_content(response):
+    if not getattr(response, "is_rendered", True):
+        response.render()
+    return response.content
+
+
 def _read_status(path):
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
@@ -210,7 +216,7 @@ class Command(BaseCommand):
                         response = django_sitemap(request, sitemaps=sitemaps, section=section)
                         if response.status_code != 200:
                             raise ValueError(f"{section} shard returned HTTP {response.status_code}")
-                        data = response.content
+                        data = _render_response_content(response)
                         stage = f"validate:{section}"
                         counts[section] = validate_xml(data, "urlset", host)
                         (temp_dir / f"sitemap-{section}.xml").write_bytes(data)

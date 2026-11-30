@@ -6,8 +6,17 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from django.test import SimpleTestCase
+from django.template import engines
+from django.template.response import TemplateResponse
+from django.test import RequestFactory
 
-from listings.management.commands.generate_sitemaps import NS, _prune_generations, _switch_current, validate_xml
+from listings.management.commands.generate_sitemaps import (
+    NS,
+    _prune_generations,
+    _render_response_content,
+    _switch_current,
+    validate_xml,
+)
 from listings.sitemaps import SUPPORTED_SITEMAP_LANGUAGES, sitemaps
 
 
@@ -52,6 +61,13 @@ class SitemapGenerationValidationTests(SimpleTestCase):
             url = ET.SubElement(root, f"{{{NS}}}url")
             ET.SubElement(url, f"{{{NS}}}loc").text = f"https://listacross.eu/{language}/"
         self.assertEqual(validate_xml(ET.tostring(root), "urlset", "listacross.eu"), 6)
+
+    def test_unrendered_sitemap_template_response_is_rendered_before_content_access(self):
+        template = engines["django"].from_string("<sitemapindex/>")
+        response = TemplateResponse(RequestFactory().get("/sitemap.xml"), template, {})
+        self.assertFalse(response.is_rendered)
+        self.assertEqual(_render_response_content(response), b"<sitemapindex/>")
+        self.assertTrue(response.is_rendered)
 
     @unittest.skipUnless(os.name == "posix", "POSIX symlink replacement is verified on Linux CI and Netcup")
     def test_current_generation_switch_is_atomic_and_retention_bounded(self):
