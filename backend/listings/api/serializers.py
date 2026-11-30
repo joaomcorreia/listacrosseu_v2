@@ -9,6 +9,15 @@ from listings.country_media import country_thumbnail_url
 from listings.public_querysets import public_business_count, public_businesses
 
 
+PUBLIC_PREMIUM_SIDEBAR_FIELDS = (
+    "sidebar_highlight",
+    "services",
+    "contact_phone",
+    "contact_email",
+    "opening_hours",
+)
+
+
 def normalize_keywords(value):
     """Return the public keyword contract: a clean list of non-empty strings."""
     if isinstance(value, list):
@@ -317,15 +326,9 @@ class BusinessSerializer(serializers.ModelSerializer):
         if "microsite_page_order_default" not in self.context:
             self.context["microsite_page_order_default"] = platform_page_order()
         data["microsite_page_order_default"] = self.context["microsite_page_order_default"]
-        # Keep display settings, not private owner drafts or library metadata.
-        sidebar = data.get("premium_sidebar") or {}
-        data["premium_sidebar"] = {k: v for k, v in sidebar.items() if not k.startswith("_")}
-        website = sidebar.get("_website") or {}
-        if isinstance(website, dict) and website.get("published") is True:
-            snapshot = website.get("published_snapshot")
-            slug = snapshot.get("website_slug") if isinstance(snapshot, dict) else None
-            if slug:
-                data["premium_sidebar"]["_website"] = {"published": True, "published_snapshot": {"website_slug": slug}}
+        # Project public sidebar fields explicitly. Owner/account JSON, drafts,
+        # and editor metadata must never cross this serialization boundary.
+        sidebar = instance.premium_sidebar if isinstance(instance.premium_sidebar, dict) else {}
         # A claimed presentation overrides the normal Business fields when it
         # exists.  Claimed/public businesses without a snapshot still render
         # their persisted Business fields.
@@ -380,6 +383,26 @@ class BusinessSerializer(serializers.ModelSerializer):
             data["contact_email"] = ""
         if visibility.get("languages", True) is False:
             data["languages"] = []
+
+        public_sidebar = {
+            key: sidebar[key]
+            for key in PUBLIC_PREMIUM_SIDEBAR_FIELDS
+            if key in sidebar
+        }
+        if visibility.get("phone", True) is False:
+            public_sidebar.pop("contact_phone", None)
+        if visibility.get("email", False) is False:
+            public_sidebar.pop("contact_email", None)
+        website = sidebar.get("_website")
+        if isinstance(website, dict) and website.get("published") is True:
+            snapshot = website.get("published_snapshot")
+            slug = snapshot.get("website_slug") if isinstance(snapshot, dict) else None
+            if isinstance(slug, str) and slug:
+                public_sidebar["_website"] = {
+                    "published": True,
+                    "published_snapshot": {"website_slug": slug},
+                }
+        data["premium_sidebar"] = public_sidebar
 
         # Project only the published claimed snapshot; never read the owner draft
         # on a public request. apply_overlay supplies field-level source fallback.

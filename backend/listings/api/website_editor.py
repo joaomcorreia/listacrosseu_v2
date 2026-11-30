@@ -121,6 +121,14 @@ class PublicGeneratedWebsiteView(APIView):
         response_draft.pop("source_data", None)
         response_draft.pop("engine_v2", None)
         response_draft.pop("engine_media", None)
+        contact = response_draft.get("contact")
+        if isinstance(contact, dict):
+            contact = deepcopy(contact)
+            visibility = contact.get("visibility")
+            visibility = visibility if isinstance(visibility, dict) else {}
+            if visibility.get("email", False) is False:
+                contact["email"] = ""
+            response_draft["contact"] = contact
         response_draft = {
             **response_draft,
             "entitlement": {
