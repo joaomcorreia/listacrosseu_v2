@@ -15,6 +15,7 @@ from listings.management.commands.generate_sitemaps import (
     _prune_generations,
     _deduplicate_sitemap_urls,
     _render_response_content,
+    _set_sitemap_permissions,
     _switch_current,
     validate_xml,
 )
@@ -84,6 +85,20 @@ class SitemapGenerationValidationTests(SimpleTestCase):
         self.assertEqual(removed, 1)
         self.assertEqual(len(rendered.findall(f"./{{{NS}}}url")), 1)
         self.assertEqual(rendered.find(f"./{{{NS}}}url/{{{NS}}}lastmod").text, "2026-02-01")
+
+    @unittest.skipUnless(os.name == "posix", "POSIX permissions are verified on Linux CI and Netcup")
+    def test_published_sitemap_files_are_readable_by_nginx(self):
+        with TemporaryDirectory() as temp:
+            generation = Path(temp) / "generation"
+            generation.mkdir(mode=0o700)
+            sitemap = generation / "sitemap.xml"
+            sitemap.write_text("<sitemapindex/>", encoding="utf-8")
+            sitemap.chmod(0o600)
+
+            _set_sitemap_permissions(generation)
+
+            self.assertEqual(generation.stat().st_mode & 0o777, 0o755)
+            self.assertEqual(sitemap.stat().st_mode & 0o777, 0o644)
 
     def test_all_localized_homepage_paths_keep_their_canonical_slash(self):
         root = ET.Element(f"{{{NS}}}urlset")

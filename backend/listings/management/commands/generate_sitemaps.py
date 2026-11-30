@@ -183,6 +183,15 @@ def _switch_current(root, generation_name):
             pass
 
 
+def _set_sitemap_permissions(generation_dir):
+    """Allow the web server to read the validated XML snapshot."""
+    for path in generation_dir.iterdir():
+        if not path.is_file():
+            raise ValueError("sitemap generation contains an unexpected non-file entry")
+        path.chmod(0o644)
+    generation_dir.chmod(0o755)
+
+
 def _prune_generations(root, keep=MAX_GENERATIONS):
     generations = root / "generations"
     current = (root / "current").resolve()
@@ -265,6 +274,7 @@ class Command(BaseCommand):
                             raise TimeoutError("sitemap data changed repeatedly during generation")
                         continue
                     stage = "publish"
+                    _set_sitemap_permissions(temp_dir)
                     generation_name = timezone.now().strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
                     final_dir = generations / generation_name
                     os.replace(temp_dir, final_dir)
