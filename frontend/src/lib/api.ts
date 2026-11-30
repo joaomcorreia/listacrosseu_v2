@@ -1,6 +1,7 @@
 import { debugWarn } from "@/lib/debug";
 import { PUBLIC_API_BASE_URL } from "@/lib/env.public";
 import { isPublicCategory } from "@/lib/public-categories";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 export const API_BASE_URL = typeof window === "undefined" ? (process.env.BACKEND_URL || PUBLIC_API_BASE_URL) : PUBLIC_API_BASE_URL;
 
@@ -394,6 +395,7 @@ export async function fetchBusinessDetail(params: {
     { cache: "no-store" }
   );
   if (!res.ok) {
+    await discardFetchResponseBody(res);
     throw new Error(`Failed to fetch business detail (${res.status})`);
   }
   return (await res.json()) as BusinessDetail;
