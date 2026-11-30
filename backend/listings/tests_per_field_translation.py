@@ -230,6 +230,8 @@ class PerFieldTranslationGenerationTests(TestCase):
 
         queued = self._post('generate_missing', opted_in, [key])
         self.assertEqual(queued.status_code, 200, queued.data)
+        queued_review = self._review()
+        self.assertEqual(self._fields(queued_review)[key]['queue_status'], 'queued')
         mocked = self._run_worker(lambda payload: {key: 'Nederlandse titel'})
         self.assertEqual(set(mocked.call_args.args[0]['fields']), {key})
         generated = self._review()
@@ -1265,3 +1267,4 @@ class PerFieldTranslationGenerationTests(TestCase):
         self.assertEqual(row["active_field_scope"], expected_changed)
         self.assertEqual(row["active_field_scope"], response.data["translation_update"]["field_keys"])
         self.assertEqual(BusinessTranslationRefresh.objects.filter(business=self.business).count(), 1)
+

@@ -183,6 +183,7 @@ def review_payload(business, registered_at=None):
         getattr(settings, 'MICROSITE_TRANSLATION_AUTOMATIC_WORKER_ENABLED', False)
     )
     automatic_worker_capacity = None
+    active_language = state.get('active_language') if draft_is_running else None
     if automatic_worker_enabled and draft_is_queued:
         from listings.services.translation_provider_budget import BudgetError, platform_budget_status
         try:
@@ -196,7 +197,6 @@ def review_payload(business, registered_at=None):
                 'paused' if budget['blocked'] or budget['remaining_requests'] < 1
                 else 'available'
             )
-        active_language = state.get('active_language') if draft_is_running else None
     active_field_keys = set(state.get('active_field_keys') or []) if draft_is_running else set()
     queue_eligible = not bool(
         matches and job and job.status == 'pending' and config.get('locked')
@@ -760,3 +760,4 @@ class BusinessTranslationsView(APIView):
         except ValueError as error:
             return Response({'detail': str(error)}, status=400)
         return Response(review_payload(business, request.user.date_joined))
+
