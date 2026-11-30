@@ -1,3 +1,6 @@
+import { isSupportedLanguage, normalizeLang, SUPPORTED_LANGS } from '@/lib/lang';
+import { localizedPath, localizedSegment, type SemanticRouteId } from '@/lib/localized-routes';
+
 interface Section {
   id: number;
   key: string;
@@ -16,15 +19,48 @@ interface FinalCtaSectionProps {
   lang?: string;
 }
 
+const LOCALIZED_CTA_ROUTES = ['about', 'categories', 'countries'] as const satisfies readonly SemanticRouteId[];
+
+function publicCtaRoute(segment: string): (typeof LOCALIZED_CTA_ROUTES)[number] | null {
+  for (const language of SUPPORTED_LANGS) {
+    const route = LOCALIZED_CTA_ROUTES.find((candidate) => localizedSegment(language, candidate) === segment);
+    if (route) return route;
+  }
+  return null;
+}
+
+export function localizeFinalCtaHref(href: string, lang?: string): string {
+  if (!lang || !href.startsWith('/') || href.startsWith('//')) return href;
+
+  const suffixIndex = href.search(/[?#]/);
+  const pathname = suffixIndex < 0 ? href : href.slice(0, suffixIndex);
+  const suffix = suffixIndex < 0 ? '' : href.slice(suffixIndex);
+  const segments = pathname.split('/').filter(Boolean);
+
+  if (segments.length === 0) return `${localizedPath(lang, 'home')}${suffix}`;
+
+  const hasLocalePrefix = isSupportedLanguage(segments[0]);
+  const routeIndex = hasLocalePrefix ? 1 : 0;
+  const routeSegment = segments[routeIndex];
+
+  if (routeSegment && segments.length === routeIndex + 1) {
+    const route = publicCtaRoute(routeSegment);
+    if (route) return `${localizedPath(lang, route)}${suffix}`;
+  }
+
+  if (hasLocalePrefix) {
+    const remainingPath = segments.slice(1).join('/');
+    return remainingPath
+      ? `/${normalizeLang(lang)}/${remainingPath}${suffix}`
+      : `${localizedPath(lang, 'home')}${suffix}`;
+  }
+
+  return href;
+}
+
 export function FinalCtaSection({ section, lang }: FinalCtaSectionProps) {
-  // Make CTAs locale-safe if lang is provided
-  const primaryHref = section.cta_href.startsWith('/en/') && lang
-    ? section.cta_href.replace('/en/', `/${lang}/`)
-    : section.cta_href;
-    
-  const secondaryHref = section.cta_secondary_href.startsWith('/en/') && lang
-    ? section.cta_secondary_href.replace('/en/', `/${lang}/`)
-    : section.cta_secondary_href;
+  const primaryHref = localizeFinalCtaHref(section.cta_href, lang);
+  const secondaryHref = localizeFinalCtaHref(section.cta_secondary_href, lang);
   
   return (
     <section className="py-20 bg-gradient-to-r from-blue-600 to-blue-700 text-white relative overflow-hidden">
