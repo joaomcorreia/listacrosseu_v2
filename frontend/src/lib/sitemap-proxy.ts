@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { GENERATED_WEBSITES_ENABLED } from "@/lib/env.public";
 import { hideGeneratedWebsiteMarketingFromSitemap } from "@/lib/generated-website-marketing";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 const CANONICAL_SITEMAP_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(process.env.NEXT_PUBLIC_SITE_URL || "")
   ? "https://listacross.eu"
@@ -25,6 +26,7 @@ export async function proxySitemap(section: string) {
     });
 
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return new NextResponse("Unable to load sitemap", { status: 502 });
     }
 

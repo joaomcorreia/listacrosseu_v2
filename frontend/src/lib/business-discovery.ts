@@ -3,6 +3,7 @@ import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
 import { isPublicCategory } from '@/lib/public-categories';
 import { getRecommendationCategoryCandidates } from '@/lib/related-categories';
 import { localizedCountryCategoryPath, localizedCountryPath } from '@/lib/localized-routes';
+import { discardFetchResponseBody } from '@/lib/discard-fetch-response-body';
 import type { BusinessDiscovery, DiscoveryBusiness, DiscoveryGroup } from '@/components/business/BusinessDiscoverySections';
 
 const RECOMMENDATION_LIMIT = 8;
@@ -23,7 +24,10 @@ async function fetchResults(params: Record<string, string>, limit: number): Prom
   const searchParams = new URLSearchParams({ ...params, limit: String(limit), offset: '0' });
   try {
     const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/businesses/search/?${searchParams.toString()}`, { next: { revalidate: 300 }, headers: { Accept: 'application/json' } });
-    if (!response.ok) return [];
+    if (!response.ok) {
+      await discardFetchResponseBody(response);
+      return [];
+    }
     const data = await response.json() as { results?: DiscoveryBusiness[] };
     return Array.isArray(data.results) ? data.results : [];
   } catch {

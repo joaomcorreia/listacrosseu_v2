@@ -3,6 +3,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import TownPageClient from './TownPageClient';
 import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
 import { reservedApplicationPath } from '@/lib/localized-routes';
+import { discardFetchResponseBody } from '@/lib/discard-fetch-response-body';
 
 interface PageProps {
   params: Promise<{
@@ -22,6 +23,7 @@ async function getTownData(townSlug: string) {
     );
     
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return null;
     }
     
@@ -42,6 +44,7 @@ async function getTownBusinesses(townSlug: string) {
     );
     
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return null;
     }
     

@@ -3,6 +3,7 @@ import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import { GENERATED_WEBSITES_ENABLED } from "@/lib/env.public";
 import { GENERATED_WEBSITE_MARKETING_SLUGS } from "@/lib/generated-website-marketing";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 const STATIC_PATHS = [
   "/en/",
@@ -49,7 +50,10 @@ async function getPriorityBlogPosts(): Promise<BlogPost[]> {
     const response = await fetch(`${INTERNAL_BACKEND_URL}/api/blog/?lang=en`, {
       cache: "no-store",
     });
-    if (!response.ok) return [];
+    if (!response.ok) {
+      await discardFetchResponseBody(response);
+      return [];
+    }
     const posts = (await response.json()) as BlogPost[];
     const published = posts.filter((post) => post.status === "published" && post.slug);
     const preferred = PREFERRED_BLOG_SLUGS

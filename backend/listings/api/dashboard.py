@@ -129,7 +129,18 @@ def _resolve_or_create_city(*, country, name):
     for city in City.objects.select_for_update().filter(country=locked_country):
         if _normalized_city_name(city.name) == normalized:
             return city
-    return City.objects.create(country=locked_country, name=re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(name))).strip())
+    clean_name = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", str(name))).strip()
+    try:
+        # A country row lock does not serialize this check-and-insert on SQLite.
+        # Use a savepoint so a concurrent unique-key winner can be queried below
+        # even when this helper is called inside a larger transaction.
+        with transaction.atomic():
+            return City.objects.create(country=locked_country, name=clean_name)
+    except IntegrityError:
+        for city in City.objects.filter(country_id=locked_country.pk):
+            if _normalized_city_name(city.name) == normalized:
+                return city
+        raise
 
 
 def _website_domain(value):

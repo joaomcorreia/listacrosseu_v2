@@ -1,4 +1,5 @@
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 export type GeographicCountry = {
   id: number;
@@ -36,7 +37,7 @@ async function fetchIndex<T>(path: string, liveCounts = false): Promise<T[]> {
   const response = await fetch(`${INTERNAL_BACKEND_URL}${path}`, liveCounts
     ? { cache: "no-store" }
     : { next: { revalidate: 900 } });
-  if (!response.ok) throw new Error(`Geographic index request failed: ${response.status}`);
+  if (!response.ok) { await discardFetchResponseBody(response); throw new Error(`Geographic index request failed: ${response.status}`); }
   return response.json() as Promise<T[]>;
 }
 

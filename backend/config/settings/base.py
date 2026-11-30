@@ -1,4 +1,4 @@
-﻿import os
+import os
 import mimetypes
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -312,7 +312,14 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = get_env("STATIC_ROOT", default=str(BASE_DIR / "staticfiles"))
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = get_env("MEDIA_ROOT", default=str(BASE_DIR.parent / "media"))

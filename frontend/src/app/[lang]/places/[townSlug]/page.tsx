@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import TownPageClient from "@/app/[lang]/towns/[town_slug]/TownPageClient";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 interface PageProps {
   params: Promise<{
@@ -20,6 +21,7 @@ async function getTownData(townSlug: string) {
     );
 
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return null;
     }
 
@@ -40,6 +42,7 @@ async function getTownBusinesses(townSlug: string) {
     );
 
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return null;
     }
 

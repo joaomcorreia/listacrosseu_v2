@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 import { debugLog } from "@/lib/debug";
 
 export async function GET(request: NextRequest) {
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest) {
 
     const response = await fetch(url, { headers: { Accept: "application/json" } });
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return NextResponse.json(
         { error: "Failed to fetch businesses from backend" },
         { status: response.status },

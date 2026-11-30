@@ -10,6 +10,7 @@ import { resolvePublishedMicrositeAppearance } from '@/lib/micrositeAppearance';
 import { MICROSITE_PAGE_REGISTRY, MICROSITE_SYSTEM_PAGE_ORDER, normalizeMicrositePageOrder, resolvePublicMicrositePageIds, type RegisteredMicrositePageId } from '@/lib/microsite-page-order';
 import MicroSiteLanguageSelector from './MicroSiteLanguageSelector';
 import { grantGoogleMapsEmbedConsent, hasGoogleMapsEmbedConsent } from '@/lib/microsite-map-consent';
+import { localizeMicroSiteHours, localizeMicroSiteWeekday } from '@/lib/micrositeOpeningHours';
 
 type Key = RegisteredMicrositePageId;
 type Service = { name?: string; description?: string };
@@ -38,6 +39,10 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
         : id === 'why_choose' ? trim(listing.section_3_title) || ui.whyChoose
           : id === 'videos' ? trim(listing.videos_section_title) || ui.videos
             : id === 'contact' ? ui.utilityContact : ui[uiKey as keyof typeof ui],
+  ])) as Record<Key, string>;
+  const navigationLabels = Object.fromEntries(MICROSITE_PAGE_REGISTRY.map(({ id, uiKey }) => [
+    id,
+    id === 'contact' ? ui.utilityContact : ui[uiKey as keyof typeof ui],
   ])) as Record<Key, string>;
   const [requested, setActive] = useState<Key>(initialSection || 'business');
   const [direction, setDirection] = useState<'next' | 'previous'>('next');
@@ -118,7 +123,7 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
     if (key === 'why_choose') return <><Text title={trim(listing.section_3_title) || labels.why_choose} value={listing.description_3} />{listing.why_choose_items?.map(item => <article key={item.id} className="my-2"><h3 className="font-bold">{item.title}</h3><p>{item.description}</p></article>)}</>;
     if (key === 'videos') return <PublicVideos listing={listing} title={labels.videos} seeMoreLabel={ui.seeMoreVideos} showLessLabel={ui.showLess} previousLabel={ui.previous} nextLabel={ui.next} playVideoLabel={ui.playVideo} businessVideoLabel={ui.businessVideo} />;
     if (key === 'photos') return <>{active !== key && <h2 className="text-3xl font-black">{labels[key]}</h2>}<div className="w-full max-w-4xl"><div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{galleryImages.map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${listing.name} ${index + 1}`} className="aspect-square w-full rounded-2xl object-cover" />)}</div></div></>;
-    if (key === 'hours') return <><h2 className="text-3xl font-black">{ui.hours}</h2><div className="mt-8 grid w-full max-w-xl grid-cols-2 gap-3 text-left">{hours.map((item, index) => <div key={`${item.day}-${index}`} className="contents"><strong>{item.day}</strong><span>{item.hours}</span></div>)}</div></>;
+    if (key === 'hours') return <><h2 className="w-full min-w-0 text-3xl font-black">{ui.hours}</h2><div className="mt-8 grid w-full min-w-0 max-w-xl grid-cols-2 gap-3 text-left">{hours.map((item, index) => <div key={`${item.day}-${index}`} className="contents"><strong className="min-w-0 [overflow-wrap:anywhere]">{localizeMicroSiteWeekday(item.day || '', lang)}</strong><span className="min-w-0 [overflow-wrap:anywhere]">{localizeMicroSiteHours(item.hours || '', lang)}</span></div>)}</div></>;
     if (key === 'faq') return <>{active !== key && <h2 className="text-3xl font-black">{labels[key]}</h2>}<div className="w-full max-w-3xl space-y-3 text-left">{faqs.map((item, index) => <div key={`${item.question}-${index}`} className="rounded-2xl bg-white/15 p-4"><p className="font-bold">{item.question}</p><p className="mt-2 text-sm">{item.answer}</p></div>)}</div></>;
     const columns = contactColumns(listing);
     return <div className="w-full space-y-8">
@@ -128,7 +133,7 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
   };
   const pageTitle = active === 'photos' || active === 'faq' || active === 'contact' ? <h2 className="text-3xl font-black" style={{ color: appearance(active).heading_color }}>{active === 'contact' ? ui.contact : labels[active]}</h2> : undefined;
   const languageSelector = !editorSection && listing.site_languages && onMicroSiteLanguageChange ? <MicroSiteLanguageSelector lang={lang} primary={listing.site_languages.primary || (listing.site_languages.legacy_language_unknown ? 'en' : undefined)} ready={listing.site_languages.ready} onChange={onMicroSiteLanguageChange} /> : undefined;
-  return <main className="bg-slate-950" data-public-business-renderer="SinglePageClaimedMicroSite"><MicroSiteFrame active={active} sections={keys.map((key) => ({ key, label: labels[key] }))} appearance={appearance(active)} direction={direction} onSelect={select} identity={identity} languageSelector={languageSelector} pageTitle={pageTitle} navigationLabel={ui.navigation} utilityNavigationLabel={ui.utilityNavigation} mainNavigationLabel={ui.mainNavigation} homepageLayout={active === 'business'} compact={active === 'contact'} website={listing.website} hideSectionNavigation={Boolean(editorSection)}>{renderedKeys.map((key) => <div key={key} hidden={active !== key} aria-hidden={active !== key} data-microsite-content-section={key} className="w-full min-w-0">{sectionContent(key)}</div>)}</MicroSiteFrame></main>;
+  return <main className="bg-slate-950" data-public-business-renderer="SinglePageClaimedMicroSite"><MicroSiteFrame active={active} sections={keys.map((key) => ({ key, label: navigationLabels[key] }))} appearance={appearance(active)} direction={direction} onSelect={select} identity={identity} languageSelector={languageSelector} pageTitle={pageTitle} navigationLabel={ui.navigation} utilityNavigationLabel={ui.utilityNavigation} mainNavigationLabel={ui.mainNavigation} homepageLayout={active === 'business'} compact={active === 'contact'} website={listing.website} hideSectionNavigation={Boolean(editorSection)}>{renderedKeys.map((key) => <div key={key} hidden={active !== key} aria-hidden={active !== key} data-microsite-content-section={key} className="w-full min-w-0">{sectionContent(key)}</div>)}</MicroSiteFrame></main>;
 }
 
 function ContactResources({ listing, ui }: { listing: Listing; ui: ReturnType<typeof getMicroSiteUiCopy> }) {

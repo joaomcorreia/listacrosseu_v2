@@ -5,6 +5,7 @@ import StructuredData from "@/components/StructuredData";
 import type { BlogPostDetail, BlogPostListItem } from "@/lib/api";
 import { notFound, redirect } from "next/navigation";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 
 // Managed images must reflect staff changes on the next request.
@@ -22,6 +23,7 @@ async function fetchBlogPostDetail(
     { cache: "no-store" }
   );
   if (!res.ok) {
+    await discardFetchResponseBody(res);
     return null;
   }
   return (await res.json()) as BlogPostDetail;
@@ -33,6 +35,7 @@ async function fetchBlogPosts(lang: string): Promise<BlogPostListItem[]> {
     cache: "no-store",
   });
   if (!res.ok) {
+    await discardFetchResponseBody(res);
     return [];
   }
   const json = await res.json();
@@ -55,7 +58,7 @@ async function fetchBlogPostsForLanguage(baseSlug: string, lang: string): Promis
     `${INTERNAL_BACKEND_URL}/api/blog/?lang=${encodeURIComponent(lang)}&slugs=${encodeURIComponent(baseSlug)}`,
     { cache: "no-store" },
   );
-  if (!res.ok) return [];
+  if (!res.ok) { await discardFetchResponseBody(res); return []; }
   const json = await res.json();
   return Array.isArray(json) ? (json as BlogPostListItem[]) : [];
 }

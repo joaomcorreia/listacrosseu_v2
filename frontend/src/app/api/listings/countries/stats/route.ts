@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { debugLog } from "@/lib/debug";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 export async function GET() {
   try {
@@ -9,6 +10,7 @@ export async function GET() {
     debugLog("Country Stats API Proxy URL:", url);
     const response = await fetch(url, { cache: "no-store", headers: { Accept: "application/json" } });
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return NextResponse.json(
         { error: "Failed to fetch country stats" },
         { status: response.status },

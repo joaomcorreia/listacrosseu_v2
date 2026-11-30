@@ -5,6 +5,7 @@ import { generateBreadcrumbSchema } from "@/lib/schema";
 import { generateSEO } from "@/lib/seo";
 import type { BlogCategory, BlogPostListItem } from "@/lib/api";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import InnerPageHero from "@/components/InnerPageHero";
 
@@ -49,6 +50,7 @@ async function fetchBlogPosts(lang: string): Promise<BlogPostListItem[]> {
     cache: "no-store",
   });
   if (!res.ok) {
+    await discardFetchResponseBody(res);
     return [];
   }
   const json = await res.json();
@@ -62,6 +64,7 @@ async function fetchBlogCategories(lang: string): Promise<BlogCategory[]> {
     { cache: "no-store" }
   );
   if (!res.ok) {
+    await discardFetchResponseBody(res);
     return [];
   }
   const json = await res.json();

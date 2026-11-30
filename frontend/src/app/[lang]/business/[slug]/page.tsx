@@ -7,6 +7,7 @@ import StructuredData from "@/components/StructuredData";
 import { generateBreadcrumbSchema, generateBusinessSchema } from "@/lib/schema";
 import { generateSEO } from "@/lib/seo";
 import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
+import { discardFetchResponseBody } from '@/lib/discard-fetch-response-body';
 import type { BusinessDetail } from '@/lib/api';
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import { getBusinessCanonicalPath } from "@/lib/businessUrls";
@@ -34,6 +35,7 @@ async function fetchBusiness(slug: string, lang = "en"): Promise<Business | null
     });
 
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       if (response.status === 404) {
         return null;
       }

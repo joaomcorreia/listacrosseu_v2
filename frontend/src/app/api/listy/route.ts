@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { debugWarn } from "@/lib/debug";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -89,6 +90,7 @@ const forwardToAI = async (request: ListyRequest): Promise<string> => {
   });
   
   if (!response.ok) {
+    await discardFetchResponseBody(response);
     throw new Error(`AI API error: ${response.status}`);
   }
   

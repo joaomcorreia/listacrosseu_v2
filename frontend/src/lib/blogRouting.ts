@@ -1,4 +1,5 @@
 import { PUBLIC_API_BASE_URL } from "@/lib/env.public";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 const API_BASE_URL = PUBLIC_API_BASE_URL;
 
@@ -13,7 +14,10 @@ export async function resolvePostIdBySlug(
       )}&slug=${encodeURIComponent(slug)}`,
       { cache: "no-store" }
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await discardFetchResponseBody(res);
+      return null;
+    }
     const data = (await res.json()) as { id?: number };
     return typeof data.id === "number" ? data.id : null;
   } catch {
@@ -30,7 +34,10 @@ export async function getSlugByIdAndLang(
       `${API_BASE_URL}/api/blog/posts/${id}/?lang=${encodeURIComponent(lang)}`,
       { cache: "no-store" }
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      await discardFetchResponseBody(res);
+      return null;
+    }
     const data = (await res.json()) as { slug?: string };
     return typeof data.slug === "string" && data.slug.length > 0
       ? data.slug

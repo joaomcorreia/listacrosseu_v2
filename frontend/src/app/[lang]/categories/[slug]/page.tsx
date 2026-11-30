@@ -3,6 +3,7 @@ import Breadcrumbs from "@/components/Breadcrumbs";
 import CategoryDetailClient from "@/components/CategoryDetailClient";
 import { generateSEO } from "@/lib/seo";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 import { localizedCategoryPath } from "@/lib/localized-routes";
 import { type Category } from "@/lib/api/listings";
 import { type CategoryHub } from "@/components/CategoryDetailClient";
@@ -26,6 +27,8 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
       fetch(`${INTERNAL_BACKEND_URL}/api/listings/categories/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" }),
       fetch(`${INTERNAL_BACKEND_URL}/api/content/category-hub/${encodeURIComponent(slug)}/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" }),
     ]);
+      if (!categoriesResponse.ok) await discardFetchResponseBody(categoriesResponse);
+      if (!hubResponse.ok) await discardFetchResponseBody(hubResponse);
     if (categoriesResponse.ok) {
       initialCategories = (await categoriesResponse.json()) as Category[];
       initialCategory = initialCategories.find((item) => item.slug === slug || item.localized_slug === slug);
@@ -80,6 +83,8 @@ export async function generateMetadata({
       fetch(`${INTERNAL_BACKEND_URL}/api/listings/categories/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" }),
       fetch(`${INTERNAL_BACKEND_URL}/api/content/category-hub/${encodeURIComponent(slug)}/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" }),
     ]);
+      if (!response.ok) await discardFetchResponseBody(response);
+      if (!hubResponse.ok) await discardFetchResponseBody(hubResponse);
     if (response.ok) category = ((await response.json()) as CategoryMetadata[]).find((item) => item.slug === slug || item.localized_slug === slug) || null;
     if (hubResponse.ok) hub = await hubResponse.json();
   } catch {
@@ -101,7 +106,7 @@ export async function generateMetadata({
   await Promise.all(languages.map(async (language) => {
     try {
       const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/categories/?lang=${language}`, { cache: "no-store" });
-      if (!response.ok) return;
+      if (!response.ok) { await discardFetchResponseBody(response); return; }
       const match = (await response.json() as CategoryMetadata[]).find((item) => item.id === category?.id);
       if (match) hreflangPaths[language] = localizedCategoryPath(language, match.localized_slug || match.slug);
     } catch { /* a missing alternate is omitted */ }

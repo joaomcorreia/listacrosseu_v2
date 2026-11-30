@@ -7,6 +7,7 @@ import { getBusinessCanonicalPath, matchesCanonicalBusinessLocation } from "@/li
 import { canonicalBusinessRedirectTarget, matchesCanonicalBusinessPath } from "@/lib/canonical-business-path";
 import DeferredBusinessDiscovery from '@/components/business/DeferredBusinessDiscovery';
 import { INTERNAL_BACKEND_URL } from '@/lib/env.server';
+import { discardFetchResponseBody } from '@/lib/discard-fetch-response-body';
 import { findCountry, localizedLocationAlternates, resolveLocationPath } from '@/lib/location-pages';
 import CityPageClient from '../cities/[slug]/CityPageClient';
 import CountryCategoryPageClient from '@/components/CountryCategoryPageClient';
@@ -147,6 +148,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     const countrySlug = slug[0]; const landingSlug = slug[slug.length - 1];
     const cityQuery = slug.length === 4 ? `&city=${encodeURIComponent(slug[1])}` : '';
     const response = await fetch(`${INTERNAL_BACKEND_URL}/api/content/landing/${encodeURIComponent(countrySlug)}/${encodeURIComponent(landingSlug)}/?lang=${lang}${cityQuery}`, { cache: 'no-store' });
+      if (!response.ok) await discardFetchResponseBody(response);
     if (response.ok) { const page = await response.json(); return { title: page.seo_title || page.title, description: page.meta_description, alternates: { canonical: page.url } }; }
   }
   const location = await resolveLocationPath(slug, lang);
@@ -173,10 +175,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       if (!location.category.parent_id) query.set("include_children", "1");
       if (location.kind === "city-category") query.set("city", location.city.slug);
       const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/businesses/search/?${query.toString()}`, { cache: "no-store" });
+        if (!response.ok) await discardFetchResponseBody(response);
       const result = response.ok ? await response.json() as { total?: number } : { total: 0 };
       let indexingMode: "auto" | "index" | "noindex" = "auto";
       try {
         const contentResponse = await fetch(`${INTERNAL_BACKEND_URL}/api/content/country-category/${encodeURIComponent(location.country.slug)}/${encodeURIComponent(location.category.slug)}/?lang=${encodeURIComponent(lang)}`, { cache: "no-store" });
+          if (!contentResponse.ok) await discardFetchResponseBody(contentResponse);
         if (contentResponse.ok) indexingMode = ((await contentResponse.json()) as { indexing_mode?: "auto" | "index" | "noindex" }).indexing_mode || "auto";
       } catch { /* automatic mode remains the safe default */ }
       robots = { index: indexingMode === "index" || (indexingMode === "auto" && Number(result.total || 0) >= 5), follow: true };
@@ -242,6 +246,7 @@ export default async function LocationBusinessPage({ params }: Props) {
     const countrySlug = slug[0]; const landingSlug = slug[slug.length - 1];
     const cityQuery = slug.length === 4 ? `&city=${encodeURIComponent(slug[1])}` : '';
     const response = await fetch(`${INTERNAL_BACKEND_URL}/api/content/landing/${encodeURIComponent(countrySlug)}/${encodeURIComponent(landingSlug)}/?lang=${lang}${cityQuery}`, { cache: 'no-store' });
+      if (!response.ok) await discardFetchResponseBody(response);
     if (response.ok) return <Layout><LandingPageClient page={await response.json()} /></Layout>;
   }
   const location = await resolveLocationPath(slug, lang);
@@ -267,12 +272,14 @@ export default async function LocationBusinessPage({ params }: Props) {
       if (!location.category.parent_id) query.set("include_children", "1");
       if (location.kind === "city-category") query.set("city", location.city.slug);
       const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/businesses/search/?${query.toString()}`, { cache: "no-store" });
+        if (!response.ok) await discardFetchResponseBody(response);
       const result = response.ok ? await response.json() as { total?: number } : { total: 0 };
       if (!Number(result.total || 0)) notFound();
       if (location.kind === "country-category") {
         const groupsQuery = new URLSearchParams({ country: location.country.slug, category: location.category.slug, lang });
         if (!location.category.parent_id) groupsQuery.set("include_children", "1");
         const groupsResponse = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/businesses/country-category-groups/?${groupsQuery.toString()}`, { cache: "no-store" });
+          if (!groupsResponse.ok) await discardFetchResponseBody(groupsResponse);
         const groups = groupsResponse.ok ? await groupsResponse.json() : null;
         return <Layout><CountryCategoryPageClient
           lang={lang}
@@ -295,6 +302,7 @@ export default async function LocationBusinessPage({ params }: Props) {
         offset: "0",
       });
       const cityResponse = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/businesses/search/?${cityQuery.toString()}`, { cache: "no-store" });
+        if (!cityResponse.ok) await discardFetchResponseBody(cityResponse);
       const cityData = cityResponse.ok ? await cityResponse.json() as { results?: unknown[]; total?: number; offset?: number } : null;
       return <Layout><CityPageClient
         lang={lang}
@@ -308,6 +316,7 @@ export default async function LocationBusinessPage({ params }: Props) {
     if (!location.category.parent_id) cityCategoryQuery.set("include_children", "1");
     if (location.kind === "city-category") cityCategoryQuery.set("city", location.city.slug);
     const initialBusinessesResponse = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/businesses/search/?${cityCategoryQuery.toString()}`, { cache: "no-store" });
+      if (!initialBusinessesResponse.ok) await discardFetchResponseBody(initialBusinessesResponse);
     const initialBusinesses = initialBusinessesResponse.ok ? await initialBusinessesResponse.json() : null;
     return <Layout><CountryCategoryPageClient
       lang={lang}

@@ -70,7 +70,7 @@ export default function MicroSiteFrame({ active, sections, appearance, direction
           </div>
         </div>
         {mainSections.length > 0 && <div data-microsite-navigation-row="main" className="flex min-w-0 justify-center border-b border-current/20 py-1">
-          <div data-microsite-main-links role="group" aria-label={mainNavigationLabel} className="mx-auto flex w-max min-w-full flex-nowrap items-center justify-center gap-x-3 overflow-x-auto whitespace-nowrap px-1 py-1 text-[10px] font-black uppercase tracking-wide sm:gap-x-6 sm:text-sm">{mainSections.map(sectionLink)}</div>
+          <div data-microsite-main-links role="group" aria-label={mainNavigationLabel} className="mx-auto flex w-full min-w-0 flex-nowrap items-center justify-center gap-x-3 overflow-x-auto whitespace-nowrap px-1 py-1 text-[10px] font-black uppercase tracking-wide sm:gap-x-6 sm:text-sm">{mainSections.map(sectionLink)}</div>
         </div>}
       </nav> : <nav aria-label={navigationLabel} className="flex flex-wrap justify-center gap-x-4 gap-y-2 px-7 pt-7 text-xs font-black uppercase tracking-wide sm:text-sm">
         {sections.map((section) => <button key={section.key} type="button" aria-current={active === section.key ? 'page' : undefined} onClick={() => onSelect(section.key)} className={`cursor-pointer ${active === section.key ? 'underline underline-offset-4' : 'opacity-85 hover:opacity-100'}`}>{section.label}</button>)}
@@ -78,7 +78,7 @@ export default function MicroSiteFrame({ active, sections, appearance, direction
       {editorAction && <div className="shrink-0 px-6 pt-2 text-center">{editorAction}</div>}
       {identity && !compactPublicHeader && !homepageLayout && <div className={`shrink-0 px-6 pt-3 text-center ${identityClassName || ''}`}>{identity}</div>}
       {pageTitle && <div className="shrink-0 px-6 pt-4 text-center">{pageTitle}</div>}
-      <div key={active} data-microsite-text-content className={`micro-site-section-transition flex min-h-0 flex-1 overflow-y-auto text-center motion-reduce:animate-none ${compact ? 'items-start justify-center px-6 py-4 sm:px-10' : 'items-center justify-center px-6 py-3'}`} style={{ animationName: direction === 'next' ? 'micro-site-enter-next' : 'micro-site-enter-previous', animationDuration: '420ms', animationTimingFunction: 'ease-out', '--microsite-body-color': appearance.body_text_color || appearance.text_color || '#FFFFFF', '--microsite-heading-color': appearance.heading_color || appearance.text_color || '#FFFFFF' } as CSSProperties}>
+      <div key={active} data-microsite-text-content className={`micro-site-section-transition flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto text-center motion-reduce:animate-none ${compact ? 'items-start justify-center px-6 py-4 sm:px-10' : 'items-center justify-center px-6 py-3'}`} style={{ animationName: direction === 'next' ? 'micro-site-enter-next' : 'micro-site-enter-previous', animationDuration: '420ms', animationTimingFunction: 'ease-out', '--microsite-body-color': appearance.body_text_color || appearance.text_color || '#FFFFFF', '--microsite-heading-color': appearance.heading_color || appearance.text_color || '#FFFFFF' } as CSSProperties}>
         {children}
       </div>
       {website && <div className="mt-auto shrink-0 border-t border-white/20 px-7 pb-7 pt-3 text-center text-sm"><UserSuppliedLink href={website} className="inline-block max-w-full cursor-pointer truncate underline">{website}</UserSuppliedLink></div>}

@@ -61,6 +61,7 @@ function load(filename) {
 }
 
 const Component = load(resolve('src/components/business/SinglePageClaimedMicroSite.tsx')).default;
+const openingHours = load(resolve('src/lib/micrositeOpeningHours.ts'));
 const LanguageSelector = load(resolve('src/components/business/MicroSiteLanguageSelector.tsx')).default;
 const mapConsent = load(resolve('src/lib/microsite-map-consent.ts'));
 
@@ -97,6 +98,36 @@ test('initial MicroSite HTML includes each enabled published section once; inact
   assert.match(html, /aria-current="page">Business</);
 });
 
+test('opening hours localize recognized weekdays and AM/PM times without using business values as navigation labels', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, {
+    listing: { ...listing, opening_hours: [{ day: 'Monday', hours: '9:00 AM - 5:00 PM' }] },
+    lang: 'nl', editorPreview: true, initialSection: 'hours',
+  }));
+  assert.match(html, />maandag</);
+  assert.match(html, />09:00 - 17:00</);
+  assert.match(html, /aria-current="page">Hours<\/button>/);
+  assert.match(html, /min-w-0 \[overflow-wrap:anywhere\]/);
+});
+
+test('opening-hours localization preserves custom weekday and time content it cannot recognize', () => {
+  const html = renderToStaticMarkup(React.createElement(Component, {
+    listing: { ...listing, opening_hours: [{ day: 'By appointment only', hours: 'After the event' }] },
+    lang: 'nl', editorPreview: true, initialSection: 'hours',
+  }));
+  assert.match(html, />By appointment only</);
+  assert.match(html, />After the event</);
+});
+
+test('opening-hours weekday and 12-hour time formatting follows every supported locale', () => {
+  const expectedDays = { en: 'Monday', pt: 'segunda-feira', nl: 'maandag', fr: 'lundi', de: 'Montag', es: 'lunes' };
+  for (const [language, weekday] of Object.entries(expectedDays)) {
+    assert.equal(openingHours.localizeMicroSiteWeekday('Monday', language), weekday);
+  }
+  assert.equal(openingHours.localizeMicroSiteHours('9:00 AM - 5:00 PM', 'nl'), '09:00 - 17:00');
+  assert.equal(openingHours.localizeMicroSiteHours('9:00 AM - 5:00 PM', 'en'), '09:00 AM - 05:00 PM');
+  assert.equal(openingHours.localizeMicroSiteHours('12:00 AM - 12:00 PM', 'nl'), '00:00 - 12:00');
+});
+
 test('disabled and empty sections are not emitted into the initial markup', () => {
   const html = renderToStaticMarkup(React.createElement(Component, {
     listing: { ...listing, section_enabled: { ...listing.section_enabled, faq: false }, faq_items: [] },
@@ -108,11 +139,23 @@ test('disabled and empty sections are not emitted into the initial markup', () =
   assert.match(html, />Published services heading</);
 });
 
-test('custom translated section titles replace only their public navigation labels', () => {
-  const html = renderToStaticMarkup(React.createElement(Component, { listing: { ...listing, microsite_videos: [{ id: 'intro', youtube_id: 'abcdefghijk', title: 'Introduction' }] }, lang: 'en', initialSection: 'about' }));
-  assert.match(html, /aria-current="page">Published about heading</);
-  assert.match(html, />Published services heading</);
-  assert.match(html, />Published why choose heading</);
+test('long custom content headings stay in their sections and do not become navigation labels', () => {
+  const longServicesHeading = 'Detailed business services and information '.repeat(8).trim();
+  const longWhyChooseHeading = 'Detailed reasons customers choose this business '.repeat(18).trim();
+  const html = renderToStaticMarkup(React.createElement(Component, {
+    listing: {
+      ...listing,
+      section_2_title: longServicesHeading,
+      section_3_title: longWhyChooseHeading,
+      microsite_videos: [{ id: 'intro', youtube_id: 'abcdefghijk', title: 'Introduction' }],
+    },
+    lang: 'en',
+  }));
+  assert.match(html, /aria-current="page">Business<\/button>/);
+  assert.match(html, new RegExp(longServicesHeading));
+  assert.match(html, new RegExp(longWhyChooseHeading));
+  assert.match(html, />Services<\/button>/);
+  assert.match(html, />Why Choose Us<\/button>/);
   assert.match(html, />Videos</);
   assert.match(html, /data-microsite-content-section="business"/);
 });
@@ -247,7 +290,7 @@ test('single video omits the expansion action and carousel', () => {
 
 test('section data preserves registered order and active state contract', () => {
   const html = renderToStaticMarkup(React.createElement(Component, { listing, lang: 'nl' }));
-  const navKeys = ['Business', 'Published about heading', 'Published services heading', 'Published why choose heading', 'Photos', 'Hours', 'FAQ', 'Contacts'];
+  const navKeys = ['Business', 'About', 'Services', 'Why Choose Us', 'Photos', 'Hours', 'FAQ', 'Contacts'];
   let previous = -1;
   for (const label of navKeys) {
     const index = html.indexOf(`>${label}</button>`);

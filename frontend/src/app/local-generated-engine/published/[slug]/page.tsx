@@ -7,6 +7,7 @@ import { selectLanguage } from '@/components/generated-engine/model';
 import { publishedMetadata } from '@/components/generated-engine/published-metadata';
 import PublishedWebsiteClient from '@/components/generated-engine/PublishedWebsiteClient';
 import type { Language, Website } from '@/components/generated-engine/model';
+import { discardFetchResponseBody } from '@/lib/discard-fetch-response-body';
 
 export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ slug: string; page?: string[] }>; searchParams: Promise<{ lang?: string }> };
@@ -16,7 +17,10 @@ const load = cache(async (slug: string) => {
   const backend = new URL(process.env.BACKEND_URL || 'http://127.0.0.1:8041');
   if (!['127.0.0.1', 'localhost'].includes(backend.hostname) || backend.protocol !== 'http:') notFound();
   const response = await fetch(new URL(`/api/local-generated-engine/published/${slug}/`, backend), { cache: 'no-store' });
-  if (!response.ok) notFound();
+  if (!response.ok) {
+    await discardFetchResponseBody(response);
+    notFound();
+  }
   const payload = await response.json();
   return { site: payload.document as Website, url: `http://${host}/local-generated-engine/published/${slug}` };
 });

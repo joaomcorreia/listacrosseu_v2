@@ -1,6 +1,7 @@
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { canonicalLocalizedLocationPath, matchesLocalizedRouteValue, comparableRouteValue } from "@/lib/localized-routes";
 import { normalizeLang } from "@/lib/lang";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 function comparable(value: string): string {
   return comparableRouteValue(value);
@@ -49,7 +50,10 @@ export type LocationCategory = {
 
 async function fetchList<T>(path: string): Promise<T[]> {
   const response = await fetch(`${INTERNAL_BACKEND_URL}${path}`, { cache: "no-store" });
-  if (!response.ok) return [];
+  if (!response.ok) {
+    await discardFetchResponseBody(response);
+    return [];
+  }
   return response.json() as Promise<T[]>;
 }
 

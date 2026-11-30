@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { normalizeSitemapHosts } from "@/lib/sitemap-proxy";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 export async function GET() {
   const response = await fetch(`${INTERNAL_BACKEND_URL}/sitemap-blogs.xml`, {
@@ -8,6 +9,7 @@ export async function GET() {
   });
 
   if (!response.ok) {
+    await discardFetchResponseBody(response);
     return new NextResponse("Unable to load sitemap", { status: 502 });
   }
 

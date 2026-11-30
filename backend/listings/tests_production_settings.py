@@ -21,6 +21,8 @@ print(json.dumps({
     "attribution_test_eligible": settings.GENERATED_WEBSITE_ATTRIBUTION_TEST_ELIGIBLE,
     "local_media": settings.DJANGO_SERVE_LOCAL_MEDIA,
     "email_backend": settings.EMAIL_BACKEND,
+    "default_storage_backend": settings.STORAGES["default"]["BACKEND"],
+    "staticfiles_backend": settings.STORAGES["staticfiles"]["BACKEND"],
     "proxy_count": settings.REST_FRAMEWORK["NUM_PROXIES"],
     "session_cookie_secure": settings.SESSION_COOKIE_SECURE,
     "csrf_cookie_secure": settings.CSRF_COOKIE_SECURE,
@@ -104,6 +106,17 @@ class ProductionSettingsTests(unittest.TestCase):
                     settings["email_backend"],
                     "django.core.mail.backends.smtp.EmailBackend",
                 )
+
+    def test_static_and_default_storage_backends_are_explicit_for_current_django(self):
+        settings = self.settings_result("false")
+        self.assertEqual(
+            settings["default_storage_backend"],
+            "django.core.files.storage.FileSystemStorage",
+        )
+        self.assertEqual(
+            settings["staticfiles_backend"],
+            "whitenoise.storage.CompressedManifestStaticFilesStorage",
+        )
 
     def test_development_feature_flags_cannot_enable_production_features(self):
         settings = self.settings_result(

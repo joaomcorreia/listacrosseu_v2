@@ -4,6 +4,7 @@ import StructuredData from "@/components/StructuredData";
 import { generateBreadcrumbSchema } from "@/lib/schema";
 import { generateSEO } from "@/lib/seo";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import { notFound, permanentRedirect } from "next/navigation";
 import { localizedCountryPath, localizedPath } from "@/lib/localized-routes";
@@ -34,6 +35,7 @@ async function fetchCountry(countrySlug: string, lang: string): Promise<CountryS
     });
 
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       throw new Error(`Failed to fetch countries: ${response.status}`);
     }
 

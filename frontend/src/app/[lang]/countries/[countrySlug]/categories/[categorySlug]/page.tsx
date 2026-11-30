@@ -3,6 +3,7 @@ import Layout from "@/components/Layout";
 import CountryCategoryPageClient from "@/components/CountryCategoryPageClient";
 import { generateSEO } from "@/lib/seo";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 import { isSupportedLanguage } from "@/lib/lang";
 import { countryCategoryCopy } from "@/lib/country-category-copy";
 import { localizedLocationAlternates, localizedResolvedCategoryPath, matchesCategoryValue, matchesLocalizedValue } from "@/lib/location-pages";
@@ -12,7 +13,7 @@ type Category = { id: number; name: string; slug: string; business_count?: numbe
 
 async function fetchJson<T>(path: string): Promise<T> {
   const response = await fetch(`${INTERNAL_BACKEND_URL}${path}`, { cache: "no-store" });
-  if (!response.ok) throw new Error(`Directory request failed: ${response.status}`);
+  if (!response.ok) { await discardFetchResponseBody(response); throw new Error(`Directory request failed: ${response.status}`); }
   return response.json() as Promise<T>;
 }
 

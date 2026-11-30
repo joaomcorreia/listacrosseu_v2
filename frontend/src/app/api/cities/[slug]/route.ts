@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { debugLog } from "@/lib/debug";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 type Params = Promise<{
   slug: string;
@@ -29,6 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Params }) 
     });
 
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       console.error(`[City API] Backend error: ${response.status} ${response.statusText}`);
       return NextResponse.json(
         { error: "Backend service unavailable", status: response.status },

@@ -6,6 +6,7 @@ import { generateBreadcrumbSchema } from "@/lib/schema";
 import { generateSEO } from "@/lib/seo";
 import CityPageClient from "./CityPageClient";
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import { localizedCityPath, localizedPath, reservedApplicationPath } from "@/lib/localized-routes";
 import { localizedLocationAlternates, matchesLocalizedValue } from "@/lib/location-pages";
@@ -41,6 +42,7 @@ async function fetchCityBySlug(slug: string, lang: string): Promise<CitySummary 
     });
 
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       throw new Error(`Failed to fetch cities: ${response.status}`);
     }
 

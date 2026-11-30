@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { debugLog } from "@/lib/debug";
+import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -37,6 +38,7 @@ export async function GET(request: NextRequest) {
       headers: { Accept: "application/json", "User-Agent": "ListAcrossEU-Frontend/1.0" },
     });
     if (!response.ok) {
+      await discardFetchResponseBody(response);
       return NextResponse.json(
         { error: "Backend service unavailable", status: response.status },
         { status: 502 },
