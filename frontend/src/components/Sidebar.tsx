@@ -7,6 +7,7 @@ import AdPlaceholder from "./ads/AdPlaceholder";
 import SidebarAdSlot from "./ads/SidebarAdSlot";
 import { resolveSidebarContent, type SidebarContext } from '@/lib/sidebar-content';
 import { publicActionHref } from '@/lib/public-actions';
+import { GENERATED_WEBSITES_ENABLED } from '@/lib/env.public';
 
 export default function Sidebar({
   content,
@@ -18,6 +19,12 @@ export default function Sidebar({
   const params = useParams();
   const lang = normalizeLang(String(params?.lang || "en"));
   const resolved = resolveSidebarContent(context);
+  const visibleLinks = GENERATED_WEBSITES_ENABLED
+    ? resolved.links
+    : resolved.links.filter(([label, href]) => !/pricing|generated website|business website/i.test(`${label} ${href}`));
+  const visibleBody = !GENERATED_WEBSITES_ENABLED && /generated website/i.test(resolved.body)
+    ? "Browse businesses and list your own for free."
+    : resolved.body;
 
   if (content === "ads") {
     return (
@@ -49,9 +56,9 @@ export default function Sidebar({
 
         <nav aria-label="Directory links" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-bold text-slate-900">{resolved.heading}</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600">{resolved.body}</p>
+          <p className="mt-2 text-sm leading-6 text-slate-600">{visibleBody}</p>
           <ul className="mt-3 space-y-2 text-sm">
-            {resolved.links.map(([label, href]) => (
+            {visibleLinks.map(([label, href]) => (
               <li key={href + label}>
                 <Link href={href.startsWith('/') ? `/${lang}${href}` : href} className="text-blue-700 hover:text-blue-900 hover:underline">
                   {label}

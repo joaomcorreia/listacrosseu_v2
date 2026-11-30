@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { normalizeLang } from '@/lib/lang';
 import { useTranslations } from '@/i18n/translations';
+import { GENERATED_WEBSITES_ENABLED } from '@/lib/env.public';
 
 type WhyChooseFeature = {
   title: string;
@@ -80,13 +81,16 @@ export default function WhyChooseSection({ title, subtitle, items }: WhyChooseSe
   const [activeFeature, setActiveFeature] = useState(0);
   const features = useMemo(() => {
     const source = factualFeatures;
-    return baseFeatures.map((feature, index) => ({
+    const resolvedFeatures = baseFeatures.map((feature, index) => ({
       ...feature,
       title: source[index]?.title || '',
       description: source[index]?.description || '',
       badge: source[index]?.badge || '',
       points: source[index]?.points || [],
     }));
+    return GENERATED_WEBSITES_ENABLED
+      ? resolvedFeatures
+      : resolvedFeatures.filter((feature) => feature.title !== 'Generated website option');
   }, [t]);
 
   useEffect(() => {

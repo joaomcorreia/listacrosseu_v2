@@ -14,6 +14,7 @@ import BlogPostsSlider from "@/components/blog/BlogPostsSlider";
 import { useHeaderSession } from "@/components/HeaderSession";
 import { localizedPath } from "@/lib/localized-routes";
 import ListAcrossEUSocialRail from "@/components/ListAcrossEUSocialRail";
+import { GENERATED_WEBSITES_ENABLED } from "@/lib/env.public";
 
 type LayoutProps = {
   children: ReactNode;
@@ -63,7 +64,7 @@ export default function Layout({ children, withTopHeader = false, showBlogSlider
       <Link href={publicActionHref(currentLang, "LIST_BUSINESS")} onClick={close} className={linkClass}>
         <span className="inline-flex items-center gap-2"><span>{t.nav.listYourBusiness}</span><span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">Free</span></span>
       </Link>
-      {[t.nav.businessWebsite, t.nav.plansAndServices].map((label) => <button key={label} type="button" disabled title={`${label} — ${t.nav.comingSoon}`}
+      {GENERATED_WEBSITES_ENABLED && [t.nav.businessWebsite, t.nav.plansAndServices].map((label) => <button key={label} type="button" disabled title={`${label} — ${t.nav.comingSoon}`}
         className={`${mobile ? "w-full px-3 py-2 text-base font-medium" : "px-2 py-1"} inline-flex cursor-default items-center gap-1.5 rounded-md text-left text-slate-500`}>
         {label}<span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium leading-none text-slate-500">{t.nav.comingSoon}</span>
       </button>)}
