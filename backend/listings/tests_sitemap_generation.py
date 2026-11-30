@@ -13,6 +13,7 @@ from django.test import RequestFactory
 from listings.management.commands.generate_sitemaps import (
     NS,
     _prune_generations,
+    _deduplicate_sitemap_urls,
     _render_response_content,
     _switch_current,
     validate_xml,
@@ -54,6 +55,35 @@ class SitemapGenerationValidationTests(SimpleTestCase):
         ):
             with self.assertRaises(ValueError):
                 validate_xml(data, "urlset", "listacross.eu")
+
+    def test_duplicate_urls_are_removed_without_losing_distinct_locations(self):
+        root = ET.Element(f"{{{NS}}}urlset")
+        for location in (
+            "https://listacross.eu/en/categories/pizzeria",
+            "https://listacross.eu/en/categories/pizzeria",
+            "https://listacross.eu/en/categories/restaurant",
+        ):
+            entry = ET.SubElement(root, f"{{{NS}}}url")
+            ET.SubElement(entry, f"{{{NS}}}loc").text = location
+
+        result, removed = _deduplicate_sitemap_urls(ET.tostring(root))
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(validate_xml(result, "urlset", "listacross.eu"), 2)
+
+    def test_duplicate_url_keeps_the_newest_lastmod(self):
+        root = ET.Element(f"{{{NS}}}urlset")
+        for lastmod in ("2026-01-01", "2026-02-01"):
+            entry = ET.SubElement(root, f"{{{NS}}}url")
+            ET.SubElement(entry, f"{{{NS}}}loc").text = "https://listacross.eu/en/categories/pizzeria"
+            ET.SubElement(entry, f"{{{NS}}}lastmod").text = lastmod
+
+        result, removed = _deduplicate_sitemap_urls(ET.tostring(root))
+        rendered = ET.fromstring(result)
+
+        self.assertEqual(removed, 1)
+        self.assertEqual(len(rendered.findall(f"./{{{NS}}}url")), 1)
+        self.assertEqual(rendered.find(f"./{{{NS}}}url/{{{NS}}}lastmod").text, "2026-02-01")
 
     def test_all_localized_homepage_paths_keep_their_canonical_slash(self):
         root = ET.Element(f"{{{NS}}}urlset")

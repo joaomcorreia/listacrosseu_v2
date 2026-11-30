@@ -62,6 +62,40 @@ def validate_xml(data, expected_root, expected_host):
     return len(entries)
 
 
+def _deduplicate_sitemap_urls(data):
+    root = ET.fromstring(data)
+    if root.tag != f"{{{NS}}}urlset":
+        return data, 0
+    seen = {}
+    removed = 0
+    for entry in list(root):
+        node = entry.find(f"./{{{NS}}}loc")
+        value = (node.text or "").strip() if node is not None else None
+        if value is None:
+            continue
+        previous = seen.get(value)
+        if previous is None:
+            seen[value] = entry
+            continue
+        if previous is entry:
+            continue
+
+        previous_lastmod = previous.find(f"./{{{NS}}}lastmod")
+        current_lastmod = entry.find(f"./{{{NS}}}lastmod")
+        previous_value = previous_lastmod.text if previous_lastmod is not None else ""
+        current_value = current_lastmod.text if current_lastmod is not None else ""
+        if current_value and current_value > previous_value:
+            root.remove(previous)
+            seen[value] = entry
+        else:
+            root.remove(entry)
+        removed += 1
+    if removed:
+        ET.register_namespace("", NS)
+        data = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    return data, removed
+
+
 def _render_index(origin, generated_at):
     root = ET.Element(f"{{{NS}}}sitemapindex")
     for section in sitemaps:
@@ -208,6 +242,7 @@ class Command(BaseCommand):
                 temp_dir = Path(tempfile.mkdtemp(prefix=".building-", dir=generations))
                 stage = "render"
                 counts = {}
+                duplicates_removed = {}
                 try:
                     index_data = _render_index(origin, generated_at)
                     counts["index"] = validate_xml(index_data, "sitemapindex", host)
@@ -217,6 +252,9 @@ class Command(BaseCommand):
                         if response.status_code != 200:
                             raise ValueError(f"{section} shard returned HTTP {response.status_code}")
                         data = _render_response_content(response)
+                        data, duplicate_count = _deduplicate_sitemap_urls(data)
+                        if duplicate_count:
+                            duplicates_removed[section] = duplicate_count
                         stage = f"validate:{section}"
                         counts[section] = validate_xml(data, "urlset", host)
                         (temp_dir / f"sitemap-{section}.xml").write_bytes(data)
@@ -247,6 +285,7 @@ class Command(BaseCommand):
                         "last_failure": None,
                         "generation": generation_name,
                         "counts": counts,
+                        "duplicates_removed": duplicates_removed,
                         "total_urls": sum(counts.get(name, 0) for name in sitemaps),
                         "bytes": sum(p.stat().st_size for p in final_dir.glob("*.xml")),
                         "duration_seconds": round(elapsed, 3),
@@ -257,7 +296,7 @@ class Command(BaseCommand):
                         "retention_warning": retention_error,
                     }
                     _atomic_json(status_path, success)
-                    logger.info("Sitemap generation succeeded: generation=%s counts=%s duration_seconds=%.3f max_rss_kb=%s", generation_name, counts, elapsed, usage.ru_maxrss if usage else 0)
+                    logger.info("Sitemap generation succeeded: generation=%s counts=%s duplicates_removed=%s duration_seconds=%.3f max_rss_kb=%s", generation_name, counts, duplicates_removed, elapsed, usage.ru_maxrss if usage else 0)
                     return
                 except Exception:
                     if temp_dir.exists():
