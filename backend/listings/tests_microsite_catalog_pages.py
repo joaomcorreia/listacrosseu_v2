@@ -29,12 +29,21 @@ class MicrositeCatalogPageTests(SimpleTestCase):
             "products": [{"id": "product-a", "name": "Coffee", "description": "Roasted locally."}],
             "microsite_services": [{"id": "service-a", "name": "Catering", "description": "Events and offices."}],
             "section_enabled": {"products": False, "services": True},
-            "microsite_appearance": {"products": {"heading_color": "#123456"}, "services": {"border_width": 2}},
+            "microsite_appearance": {"products": {"heading_color": "#123456", "link_color": "#AABBCC", "link_hover_color": "#DDEEFF"}, "services": {"border_width": 2}},
         })
         self.assertEqual(draft["products"], [{"id": "product-a", "name": "Coffee", "description": "Roasted locally."}])
         self.assertEqual(draft["microsite_services"], [{"id": "service-a", "name": "Catering", "description": "Events and offices."}])
         self.assertEqual(draft["section_enabled"], {"products": False, "services": True})
         self.assertEqual(draft["microsite_appearance"]["products"]["heading_color"], "#123456")
+        self.assertEqual(draft["microsite_appearance"]["products"]["link_color"], "#AABBCC")
+        self.assertEqual(draft["microsite_appearance"]["products"]["link_hover_color"], "#DDEEFF")
+
+    def test_invalid_link_colors_are_stored_as_safe_body_color_defaults(self):
+        draft = normalize_claimed_draft(business_stub(), {
+            "microsite_appearance": {"services": {"link_color": "javascript:alert(1)", "link_hover_color": "not-a-color"}},
+        })
+        self.assertEqual(draft["microsite_appearance"]["services"]["link_color"], "#FFFFFF")
+        self.assertEqual(draft["microsite_appearance"]["services"]["link_hover_color"], "#FFFFFF")
 
     def test_draft_save_does_not_replace_the_published_snapshot(self):
         published = {"name": "Published Fixture", "products": [{"id": "published-1", "name": "Published item"}]}
@@ -97,4 +106,20 @@ class MicrositeCatalogPageTests(SimpleTestCase):
             "address_line1": "1 Example Street", "city_name": "Amsterdam",
         })
         self.assertTrue(with_public_address["microsite_contact_map_enabled"])
+
+    def test_business_timezone_is_validated_and_stays_with_the_private_draft_until_publish(self):
+        published = {"microsite_timezone": "Europe/Paris", "opening_hours": [{"day": "Monday", "hours": "09:00–17:00"}]}
+        business = business_stub({"_claimed_listing": {"status": "published", "published": published, "draft": {}}})
+        draft = normalize_claimed_draft(business, {
+            "microsite_timezone": "Europe/Brussels",
+            "opening_hours": [{"day": "Monday", "hours": "22:00–02:00"}],
+        })
+        saved = save_claimed_draft(business, draft)
+        self.assertEqual(saved["draft"]["microsite_timezone"], "Europe/Brussels")
+        self.assertEqual(saved["draft"]["opening_hours"], [{"day": "Monday", "hours": "22:00–02:00"}])
+        self.assertEqual(saved["published"], published)
+
+    def test_invalid_business_timezone_is_not_saved(self):
+        draft = normalize_claimed_draft(business_stub(), {"microsite_timezone": "../../etc/passwd"})
+        self.assertEqual(draft["microsite_timezone"], "")
 

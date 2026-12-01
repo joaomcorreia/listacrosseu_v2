@@ -10,7 +10,7 @@ import { resolvePublishedMicrositeAppearance } from '@/lib/micrositeAppearance';
 import { MICROSITE_PAGE_REGISTRY, MICROSITE_SYSTEM_PAGE_ORDER, normalizeMicrositePageOrder, resolvePublicMicrositePageIds, type RegisteredMicrositePageId } from '@/lib/microsite-page-order';
 import MicroSiteLanguageSelector from './MicroSiteLanguageSelector';
 import { grantGoogleMapsEmbedConsent, hasGoogleMapsEmbedConsent } from '@/lib/microsite-map-consent';
-import { localizeMicroSiteHours, localizeMicroSiteWeekday } from '@/lib/micrositeOpeningHours';
+import { getOpeningHoursCopy, localizeMicroSiteHours, localizeMicroSiteWeekday, resolveMicroSiteOpeningStatus } from '@/lib/micrositeOpeningHours';
 
 type Key = RegisteredMicrositePageId;
 type Service = { name?: string; description?: string };
@@ -29,6 +29,13 @@ const shortText = (value: string, limit = 190) => {
 };
 const phoneDigits = (value?: string) => trim(value).replace(/\D/g, '');
 const telHref = (value?: string) => { const raw = trim(value); return raw ? (raw.startsWith('+') ? `+${phoneDigits(raw)}` : phoneDigits(raw)) : ''; };
+
+function subsectionAppearanceStyle(appearance: MicroSiteAppearance): CSSProperties {
+  const image = appearance.background_mode !== 'color' && appearance.background_image ? `url(${JSON.stringify(appearance.background_image)})` : undefined;
+  const backgroundImage = appearance.background_mode === 'gradient' ? `linear-gradient(${appearance.gradient_direction || 'to bottom'}, ${appearance.gradient_color_1 || '#0F172A'}, ${appearance.gradient_color_2 || '#2563EB'})` : image;
+  const bodyColor = appearance.body_text_color || appearance.text_color || '#FFFFFF';
+  return { backgroundColor: appearance.background_color || '#0F172A', backgroundImage, backgroundPosition: 'center', backgroundSize: 'cover', borderColor: appearance.border_color || '#2563EB', borderWidth: appearance.border_width ?? 1, color: bodyColor, '--microsite-body-color': bodyColor, '--microsite-heading-color': appearance.heading_color || appearance.text_color || '#FFFFFF', '--microsite-link-color': appearance.link_color || bodyColor, '--microsite-link-hover-color': appearance.link_hover_color || appearance.link_color || bodyColor } as CSSProperties;
+}
 
 export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en', editorSection, editorPreview = false, initialSection, onPageChange, onEditorSectionChange, onMicroSiteLanguageChange }: { listing: Listing; lang?: string; categoryLinkLang?: string; editorSection?: Key; editorPreview?: boolean; initialSection?: Key; onPageChange?: (section: Key) => void; onEditorSectionChange?: (section: Key) => void; onMicroSiteLanguageChange?: (language: string) => void }) {
   const listing = { ...source, website: trim(source.website) };
@@ -51,6 +58,8 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
   const hours = (listing.opening_hours || []).filter((item) => trim(item.day) && trim(item.hours));
   const faqs = (listing.faq_items || []).filter((item) => trim(item.question) && trim(item.answer)).slice(0, 4);
   const galleryImages = (listing.gallery_images || []).map(trim).filter(Boolean).slice(0, 4);
+  const publicContactAddress = listing.visibility?.address !== false && listing.visibility?.city !== false && Boolean(trim(listing.address_line1 || listing.address) && trim(listing.city?.localized_name || listing.city?.name));
+  const validCanonicalPath = /^\/(?:en|pt|nl|fr|de|es)\/[a-zA-Z0-9/_-]{1,500}$/.test(trim(listing.canonical_path)) && !trim(listing.canonical_path).includes('//') && !trim(listing.canonical_path).includes('..');
   const pageOrder = useMemo(() => normalizeMicrositePageOrder(listing.microsite_page_order || listing.microsite_page_order_default || MICROSITE_SYSTEM_PAGE_ORDER), [listing.microsite_page_order, listing.microsite_page_order_default]);
   const ordered = useCallback((keys: Key[]) => [...keys].sort((a, b) => pageOrder.indexOf(a) - pageOrder.indexOf(b)), [pageOrder]);
   const publicKeys = useMemo(() => resolvePublicMicrositePageIds({
@@ -58,24 +67,24 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
     globalAvailability: Object.fromEntries(MICROSITE_PAGE_REGISTRY.map(({ id }) => [id, listing.microsite_defaults?.[id]?.available_to_businesses])),
     sectionEnabled: listing.section_enabled,
     contentAvailable: {
-      about: Boolean(trim(listing.description)),
+      about: Boolean(trim(listing.description) || trim(listing.about_rich) || (trim(listing.about_image) && listing.about_image_disabled === false)),
       what_we_do: Boolean(structuredServices.length),
-      why_choose: Boolean(trim(listing.description_3) || listing.why_choose_items?.length),
+      why_choose: Boolean(trim(listing.description_3) || listing.why_choose_items?.some((item) => trim(item.title) || trim(item.description))),
       products: Boolean(listing.products?.some(item => trim(item.name))),
       services: Boolean(listing.microsite_services?.some(item => trim(item.name))),
       videos: Boolean(listing.microsite_videos?.some(v => /^[A-Za-z0-9_-]{11}$/.test(v.youtube_id))),
       photos: Boolean(galleryImages.length),
       hours: Boolean(hours.length),
       faq: Boolean(faqs.length),
-      contact: Boolean(trim(listing.phone) || trim(listing.contact_email) || trim(listing.website) || trim(listing.address_line1 || listing.address)),
+      contact: Boolean(trim(listing.phone) || trim(listing.contact_email) || trim(listing.whatsapp_number) || publicContactAddress || (listing.microsite_contact_map_enabled !== false && publicContactAddress) || (listing.microsite_contact_qr_enabled !== false && validCanonicalPath)),
     },
-  }), [listing.microsite_page_order, listing.microsite_page_order_default, listing.microsite_defaults, listing.products, listing.microsite_services, listing.microsite_videos, listing.why_choose_items, listing.description, listing.description_3, galleryImages.length, listing.address, listing.address_line1, listing.contact_email, listing.phone, listing.section_enabled, listing.website, structuredServices.length, hours.length, faqs.length]);
+  }), [listing.microsite_page_order, listing.microsite_page_order_default, listing.microsite_defaults, listing.products, listing.microsite_services, listing.microsite_videos, listing.why_choose_items, listing.description, listing.about_rich, listing.about_image, listing.about_image_disabled, listing.description_3, galleryImages.length, listing.contact_email, listing.whatsapp_number, listing.phone, listing.microsite_contact_map_enabled, listing.microsite_contact_qr_enabled, publicContactAddress, validCanonicalPath, listing.section_enabled, structuredServices.length, hours.length, faqs.length]);
   const publicNavigationKeys = publicKeys.filter((key) => key !== 'products' && key !== 'services' && !UTILITY_NAVIGATION_ORDER.includes(key));
-  const keys = editorSection ? ordered(MICROSITE_PAGE_REGISTRY.map(page => page.id)) : publicNavigationKeys;
+  const keys = editorSection || editorPreview ? ordered(MICROSITE_PAGE_REGISTRY.map(page => page.id)) : publicNavigationKeys;
   const nestedWhatWeDoSections = ordered(publicKeys.filter((key): key is 'products' | 'services' => key === 'products' || key === 'services'));
   if (!editorSection && nestedWhatWeDoSections.length && !publicNavigationKeys.includes('what_we_do') && listing.section_enabled?.what_we_do !== false && listing.microsite_defaults?.what_we_do?.available_to_businesses !== false) publicNavigationKeys.push('what_we_do');
-  const utilityNavigationKeys = UTILITY_NAVIGATION_ORDER.filter((key) => listing.section_enabled?.[key] !== false && listing.microsite_defaults?.[key]?.available_to_businesses !== false);
-  if (!editorSection) keys.push(...utilityNavigationKeys);
+  const utilityNavigationKeys = UTILITY_NAVIGATION_ORDER.filter((key) => publicKeys.includes(key));
+  if (!editorSection && !editorPreview) keys.push(...utilityNavigationKeys);
   const active = editorSection || (editorPreview && initialSection ? initialSection : keys.includes(requested) ? requested : keys[0] || 'business');
   const renderedKeys = editorSection || editorPreview ? [active] : keys;
   useEffect(() => { if (!initialSection || editorSection) return; setActive(initialSection); }, [initialSection, editorSection]);
@@ -100,31 +109,27 @@ export default function SinglePageClaimedMicroSite({ listing: source, lang = 'en
     // An optional About image is opt-in.  Keep an explicitly enabled owner
     // choice, but never turn an absent setting into a visible image/default.
     if (key === 'about') return <About editable={Boolean(editorSection)} title={trim(listing.section_1_title) || labels.about} rich={listing.about_rich} value={listing.description} image={listing.about_image && listing.about_image_disabled === false ? listing.about_image : ''} />;
-    if ((key === 'products' || key === 'services') && editorPreview) {
+    if ((key === 'products' || key === 'services') && (editorPreview || editorSection)) {
       const items = (key === 'products' ? listing.products : listing.microsite_services) || [];
-      return <section data-microsite-content-section={key} className="mx-auto w-full max-w-4xl"><h2 className="text-3xl font-black">{labels[key]}</h2><div className="mt-4 grid gap-4 text-left sm:grid-cols-2">{items.filter(item => trim(item.name)).map((item, index) => <article key={item.id || `${key}-${index}`} className="rounded-xl border border-current/20 bg-white/10 p-4"><h3 className="text-xl font-bold">{trim(item.name)}</h3>{trim(item.description) && <p className="mt-2 whitespace-pre-line leading-7">{trim(item.description)}</p>}</article>)}</div></section>;
+      return <section data-microsite-content-section={key} data-microsite-subsection={key} className="relative isolate mx-auto w-full max-w-4xl overflow-hidden rounded-xl border p-4 text-left sm:p-6" style={subsectionAppearanceStyle(appearance(key))}><div className="relative z-10"><h2 className="text-3xl font-black">{labels[key]}</h2><div className="mt-4 grid gap-4 text-left sm:grid-cols-2">{items.filter(item => trim(item.name)).map((item, index) => <article key={item.id || `${key}-${index}`} className="rounded-xl border border-current/20 p-4"><h3 className="text-xl font-bold">{trim(item.name)}</h3>{trim(item.description) && <p className="mt-2 whitespace-pre-line leading-7">{trim(item.description)}</p>}</article>)}</div></div></section>;
     }
     if (key === 'what_we_do') return <div className="mx-auto w-full max-w-4xl space-y-5 text-left">
       {(editorPreview || publicKeys.includes('what_we_do')) && <section data-microsite-base-services><h2 data-microsite-text-key={editorSection ? 'section_2_title' : undefined} tabIndex={editorSection ? 0 : undefined} className="text-center text-3xl font-black">{trim(listing.section_2_title) || labels.what_we_do}</h2><ServiceItems items={structuredServices} /></section>}
       {nestedWhatWeDoSections.map((sectionKey) => {
         const sectionAppearance = appearance(sectionKey);
         const items = (sectionKey === 'products' ? listing.products : listing.microsite_services) || [];
-        const backgroundImage = sectionAppearance.background_mode !== 'color' && sectionAppearance.background_image ? `url(${JSON.stringify(sectionAppearance.background_image)})` : undefined;
-        const background = sectionAppearance.background_mode === 'gradient'
-          ? `linear-gradient(${sectionAppearance.gradient_direction || 'to bottom'}, ${sectionAppearance.gradient_color_1 || '#0F172A'}, ${sectionAppearance.gradient_color_2 || '#2563EB'})`
-          : backgroundImage;
-        return <section key={sectionKey} data-microsite-subsection={sectionKey} className="relative isolate overflow-hidden rounded-xl border p-4 sm:p-6" style={{ backgroundColor: sectionAppearance.background_color || '#0F172A', backgroundImage: background, backgroundPosition: 'center', backgroundSize: 'cover', borderColor: sectionAppearance.border_color || '#2563EB', borderWidth: sectionAppearance.border_width || 1, color: sectionAppearance.body_text_color || sectionAppearance.text_color || '#FFFFFF', '--microsite-body-color': sectionAppearance.body_text_color || sectionAppearance.text_color || '#FFFFFF', '--microsite-heading-color': sectionAppearance.heading_color || sectionAppearance.text_color || '#FFFFFF' } as CSSProperties}>
+        return <section key={sectionKey} data-microsite-subsection={sectionKey} className="relative isolate overflow-hidden rounded-xl border p-4 sm:p-6" style={subsectionAppearanceStyle(sectionAppearance)}>
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0" style={{ backgroundColor: sectionAppearance.overlay_color || '#0F172A', opacity: Math.max(0, Math.min(1, sectionAppearance.overlay_opacity ?? 0.72)) }} />
           <div className="relative z-10"><h2 className="text-center text-2xl font-black">{labels[sectionKey]}</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2">{items.filter(item => trim(item.name)).map((item, index) => <article key={item.id || `${sectionKey}-${index}`} className="rounded-xl border border-current/20 bg-white/10 p-4"><h3 className="text-xl font-bold">{trim(item.name)}</h3>{trim(item.description) && <p className="mt-2 whitespace-pre-line leading-7">{trim(item.description)}</p>}</article>)}</div></div>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">{items.filter(item => trim(item.name)).map((item, index) => <article key={item.id || `${sectionKey}-${index}`} className="rounded-xl border border-current/20 p-4"><h3 className="text-xl font-bold">{trim(item.name)}</h3>{trim(item.description) && <p className="mt-2 whitespace-pre-line leading-7">{trim(item.description)}</p>}</article>)}</div></div>
         </section>;
       })}
     </div>;
     if (key === 'why_choose') return <><Text title={trim(listing.section_3_title) || labels.why_choose} value={listing.description_3} />{listing.why_choose_items?.map(item => <article key={item.id} className="my-2"><h3 className="font-bold">{item.title}</h3><p>{item.description}</p></article>)}</>;
     if (key === 'videos') return <PublicVideos listing={listing} title={labels.videos} seeMoreLabel={ui.seeMoreVideos} showLessLabel={ui.showLess} previousLabel={ui.previous} nextLabel={ui.next} playVideoLabel={ui.playVideo} businessVideoLabel={ui.businessVideo} />;
     if (key === 'photos') return <>{active !== key && <h2 className="text-3xl font-black">{labels[key]}</h2>}<div className="w-full max-w-4xl"><div className="grid grid-cols-2 gap-4 sm:grid-cols-4">{galleryImages.map((image, index) => <img key={`${image}-${index}`} src={image} alt={`${listing.name} ${index + 1}`} className="aspect-square w-full rounded-2xl object-cover" />)}</div></div></>;
-    if (key === 'hours') return <><h2 className="w-full min-w-0 text-3xl font-black">{ui.hours}</h2><div className="mt-8 grid w-full min-w-0 max-w-xl grid-cols-2 gap-3 text-left">{hours.map((item, index) => <div key={`${item.day}-${index}`} className="contents"><strong className="min-w-0 [overflow-wrap:anywhere]">{localizeMicroSiteWeekday(item.day || '', lang)}</strong><span className="min-w-0 [overflow-wrap:anywhere]">{localizeMicroSiteHours(item.hours || '', lang)}</span></div>)}</div></>;
-    if (key === 'faq') return <>{active !== key && <h2 className="text-3xl font-black">{labels[key]}</h2>}<div className="w-full max-w-3xl space-y-3 text-left">{faqs.map((item, index) => <div key={`${item.question}-${index}`} className="rounded-2xl bg-white/15 p-4"><p className="font-bold">{item.question}</p><p className="mt-2 text-sm">{item.answer}</p></div>)}</div></>;
+    if (key === 'hours') return <OpeningHoursPublicSection rows={hours} timeZone={listing.microsite_timezone || ''} lang={lang} title={ui.hours} />;
+    if (key === 'faq') return <>{active !== key && <h2 className="text-3xl font-black">{labels[key]}</h2>}<div className="w-full max-w-3xl space-y-3 text-left">{faqs.map((item, index) => <div key={`${item.question}-${index}`} className="rounded-2xl border border-current/20 p-4"><p className="font-bold">{item.question}</p><p className="mt-2 text-sm">{item.answer}</p></div>)}</div></>;
     const columns = contactColumns(listing);
     return <div className="w-full space-y-8">
       <div data-contact-grid="contact" className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-6 text-base sm:grid-cols-2 sm:gap-x-10 sm:gap-y-3"><div data-contact-column="left" className="space-y-4">{columns.left}</div><div data-contact-column="right" className="space-y-4">{columns.right}</div></div>
@@ -223,7 +228,24 @@ function contactColumns(listing: Listing): { left: ReactNode[]; right: ReactNode
 
 function ContactRow({ icon, value, href, external }: { icon: ReactNode; value: string; href?: string; external?: boolean }) {
   const content = <>{icon}<span className="break-words">{value}</span></>;
-  return href ? <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} className="flex items-start gap-3 underline decoration-white/40 underline-offset-4 hover:decoration-white">{content}</a> : <div className="flex items-start gap-3">{content}</div>;
+  return href ? <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noopener noreferrer' : undefined} className="flex items-start gap-3 underline decoration-current/50 underline-offset-4 hover:decoration-current">{content}</a> : <div className="flex items-start gap-3">{content}</div>;
+}
+
+function OpeningHoursPublicSection({ rows, timeZone, lang, title }: { rows: Hours[]; timeZone: string; lang: string; title: string }) {
+  const [now, setNow] = useState<Date | null>(null);
+  const copy = getOpeningHoursCopy(lang);
+  useEffect(() => {
+    setNow(new Date());
+    const timer = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const status = now && timeZone ? resolveMicroSiteOpeningStatus(rows, timeZone, now) : 'unknown';
+  const statusLabel = status === 'open' ? copy.openNow : status === 'closed' ? copy.closedNow : status === 'missing' ? copy.hoursMissing : '';
+  return <>
+    <h2 className="w-full min-w-0 text-3xl font-black">{title}</h2>
+    {statusLabel && <p data-opening-hours-status={status} aria-live="polite" className={`mt-3 inline-flex rounded-full px-3 py-1 text-sm font-bold ${status === 'open' ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-800'}`}>{statusLabel}</p>}
+    <div className="mt-8 grid w-full min-w-0 max-w-xl grid-cols-2 gap-3 text-left">{rows.map((item, index) => <div key={`${item.day}-${index}`} className="contents"><strong className="min-w-0 [overflow-wrap:anywhere]">{localizeMicroSiteWeekday(item.day || '', lang)}</strong><span className="min-w-0 [overflow-wrap:anywhere]">{localizeMicroSiteHours(item.hours || '', lang)}</span></div>)}</div>
+  </>;
 }
 
 function Text({ title, value }: { title: string; value?: string }) { return <div className="max-w-3xl"><h2 className="text-3xl font-black">{title}</h2><p className="mt-6 text-lg leading-8">{trim(value).slice(0, 350)}</p></div>; }

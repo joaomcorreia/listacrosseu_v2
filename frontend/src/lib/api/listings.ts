@@ -138,6 +138,8 @@ export interface Business {
     background_color?: string;
     overlay_color?: string;
     overlay_opacity?: number;
+    link_color?: string;
+    link_hover_color?: string;
   }>;
   is_micro: boolean;
   employee_count: number | null;

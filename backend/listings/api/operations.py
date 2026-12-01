@@ -592,15 +592,17 @@ class OperationsMicrositeDefaultsView(APIView):
             return Response({"detail": "Choose a valid microsite section."}, status=400)
         base = platform_defaults()[key]
         present_columns = microsite_default_columns()
-        missing_color_columns = [field for field in ("heading_color", "body_text_color") if field in request.data and MicrositeSectionDefault._meta.get_field(field).column not in present_columns]
+        missing_color_columns = [field for field in ("heading_color", "body_text_color", "link_color", "link_hover_color") if field in request.data and MicrositeSectionDefault._meta.get_field(field).column not in present_columns]
         if missing_color_columns:
+            if any(field in missing_color_columns for field in ("link_color", "link_hover_color")):
+                return Response({"detail": "Apply listings migration 0077_microsite_link_colors before saving link colours."}, status=503)
             return Response({"detail": "Apply listings migration 0065_microsite_heading_body_colors before saving separate heading and body colours."}, status=503)
         values = {}
-        for field in ("background_color", "overlay_color", "border_color", "gradient_color_1", "gradient_color_2", "text_color", "heading_color", "body_text_color"):
+        for field in ("background_color", "overlay_color", "border_color", "gradient_color_1", "gradient_color_2", "text_color", "heading_color", "body_text_color", "link_color", "link_hover_color"):
             if field not in request.data:
                 continue
             value = request.data[field]
-            if value in (None, "") and field in ("gradient_color_1", "gradient_color_2", "text_color", "heading_color", "body_text_color"):
+            if value in (None, "") and field in ("gradient_color_1", "gradient_color_2", "text_color", "heading_color", "body_text_color", "link_color", "link_hover_color"):
                 values[field] = None
             elif isinstance(value, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", value):
                 values[field] = value.upper()

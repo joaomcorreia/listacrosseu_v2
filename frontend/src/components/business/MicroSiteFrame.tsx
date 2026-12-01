@@ -48,7 +48,9 @@ export default function MicroSiteFrame({ active, sections, appearance, direction
     color: appearance.body_text_color || appearance.text_color,
     backgroundColor: 'transparent',
     borderColor: appearance.border_color || '#2563EB',
-  };
+    '--microsite-link-color': appearance.link_color || appearance.body_text_color || appearance.text_color || '#FFFFFF',
+    '--microsite-link-hover-color': appearance.link_hover_color || appearance.link_color || appearance.body_text_color || appearance.text_color || '#FFFFFF',
+  } as CSSProperties;
   // Public MicroSites use explicit homepage and inner-page header variants.
   const compactPublicHeader = Boolean(identity && !editorMode);
   const headerVariant = homepageLayout ? 'homepage' : 'inner';
@@ -78,12 +80,12 @@ export default function MicroSiteFrame({ active, sections, appearance, direction
       {editorAction && <div className="shrink-0 px-6 pt-2 text-center">{editorAction}</div>}
       {identity && !compactPublicHeader && !homepageLayout && <div className={`shrink-0 px-6 pt-3 text-center ${identityClassName || ''}`}>{identity}</div>}
       {pageTitle && <div className="shrink-0 px-6 pt-4 text-center">{pageTitle}</div>}
-      <div key={active} data-microsite-text-content className={`micro-site-section-transition flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto text-center motion-reduce:animate-none ${compact ? 'items-start justify-center px-6 py-4 sm:px-10' : 'items-center justify-center px-6 py-3'}`} style={{ animationName: direction === 'next' ? 'micro-site-enter-next' : 'micro-site-enter-previous', animationDuration: '420ms', animationTimingFunction: 'ease-out', '--microsite-body-color': appearance.body_text_color || appearance.text_color || '#FFFFFF', '--microsite-heading-color': appearance.heading_color || appearance.text_color || '#FFFFFF' } as CSSProperties}>
+      <div key={active} data-microsite-text-content className={`micro-site-section-transition flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto text-center motion-reduce:animate-none ${compact ? 'items-start justify-center px-6 py-4 sm:px-10' : 'items-center justify-center px-6 py-3'}`} style={{ animationName: direction === 'next' ? 'micro-site-enter-next' : 'micro-site-enter-previous', animationDuration: '420ms', animationTimingFunction: 'ease-out', '--microsite-body-color': appearance.body_text_color || appearance.text_color || '#FFFFFF', '--microsite-heading-color': appearance.heading_color || appearance.text_color || '#FFFFFF', '--microsite-link-color': appearance.link_color || appearance.body_text_color || appearance.text_color || '#FFFFFF', '--microsite-link-hover-color': appearance.link_hover_color || appearance.link_color || appearance.body_text_color || appearance.text_color || '#FFFFFF' } as CSSProperties}>
         {children}
       </div>
       {website && <div className="mt-auto shrink-0 border-t border-white/20 px-7 pb-7 pt-3 text-center text-sm"><UserSuppliedLink href={website} className="inline-block max-w-full cursor-pointer truncate underline">{website}</UserSuppliedLink></div>}
       </div>
     </div>
-    <style jsx global>{`[data-microsite-text-content] { color: var(--microsite-body-color); } [data-microsite-text-content] :where(:not(svg):not(svg *):not([data-microsite-preserve-color])) { color: var(--microsite-body-color) !important; } [data-microsite-text-content] h1, [data-microsite-text-content] h2, [data-microsite-text-content] h3, [data-microsite-text-content] h4 { color: var(--microsite-heading-color) !important; } @keyframes micro-site-enter-next { from { opacity: 0; transform: translateX(1.25rem); } to { opacity: 1; transform: translateX(0); } } @keyframes micro-site-enter-previous { from { opacity: 0; transform: translateX(-1.25rem); } to { opacity: 1; transform: translateX(0); } } @media (prefers-reduced-motion: reduce) { .micro-site-section-transition { animation: none !important; } }`}</style>
+    <style jsx global>{`[data-microsite-text-content] { color: var(--microsite-body-color); } [data-microsite-text-content] :where(:not(svg):not(svg *):not([data-microsite-preserve-color])) { color: var(--microsite-body-color) !important; } [data-microsite-text-content] h1, [data-microsite-text-content] h2, [data-microsite-text-content] h3, [data-microsite-text-content] h4 { color: var(--microsite-heading-color) !important; } [data-microsite-card] a { color: var(--microsite-link-color) !important; } [data-microsite-card] a:hover, [data-microsite-card] a:focus-visible { color: var(--microsite-link-hover-color) !important; } @keyframes micro-site-enter-next { from { opacity: 0; transform: translateX(1.25rem); } to { opacity: 1; transform: translateX(0); } } @keyframes micro-site-enter-previous { from { opacity: 0; transform: translateX(-1.25rem); } to { opacity: 1; transform: translateX(0); } } @media (prefers-reduced-motion: reduce) { .micro-site-section-transition { animation: none !important; } }`}</style>
   </section>;
 }

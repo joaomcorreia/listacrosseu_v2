@@ -1,6 +1,7 @@
 from transactional_emails.service import email_content
 from copy import deepcopy
 import re
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
 from listings.email_delivery import email_url, send_mail
@@ -100,7 +101,7 @@ CLAIMED_LISTING_FIELDS = {
     "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title",
     "name", "business_type", "description", "address", "address_line1", "postal_code",
     "phone", "email", "contact_email", "whatsapp_number", "website", "owner_name", "languages", "logo_url", "image_url",
-    "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "region", "category_id", "additional_category_ids", "city_id", "city_name", "category_suggestion", "visibility", "services", "opening_hours", "faq_items", "section_enabled",
+    "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "region", "category_id", "additional_category_ids", "city_id", "city_name", "category_suggestion", "visibility", "services", "opening_hours", "microsite_timezone", "faq_items", "section_enabled",
     "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "country_id",
     "products", "microsite_services",
     "source_content_language",
@@ -111,6 +112,19 @@ def claimed_listing_container(business):
     sidebar = business.premium_sidebar if isinstance(business.premium_sidebar, dict) else {}
     value = sidebar.get("_claimed_listing")
     return value if isinstance(value, dict) else {}
+
+
+def _safe_microsite_timezone(value):
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    if len(value) > 64 or ".." in value or not re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", value):
+        return ""
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ""
+    return value
 
 
 def normalize_claimed_draft(business, payload, *, existing_draft=None):
@@ -167,7 +181,7 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
                 override["border_width"] = value["border_width"]
             if value.get("text_color"):
                 override["text_color"] = _safe_hex(value["text_color"], "#FFFFFF")
-            for color_field in ("heading_color", "body_text_color"):
+            for color_field in ("heading_color", "body_text_color", "link_color", "link_hover_color"):
                 if value.get(color_field):
                     override[color_field] = _safe_hex(value[color_field], "#FFFFFF")
             if value.get("background_mode") in ("image", "color", "gradient"):
@@ -239,6 +253,7 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
         "microsite_contact_map_enabled": map_enabled,
         "microsite_contact_qr_enabled": qr_enabled,
         "opening_hours": [{"day": str(item.get("day") or "").strip()[:30], "hours": str(item.get("hours") or "").strip()[:100]} for item in payload.get("opening_hours", existing_draft.get("opening_hours", dashboard.get("opening_hours", []))) if isinstance(item, dict) and str(item.get("day") or "").strip() and str(item.get("hours") or "").strip()][:7] if isinstance(payload.get("opening_hours", existing_draft.get("opening_hours", dashboard.get("opening_hours", []))), list) else [],
+        "microsite_timezone": _safe_microsite_timezone(payload.get("microsite_timezone", existing_draft.get("microsite_timezone", ""))),
         "faq_items": [{"question": str(item.get("question") or "").strip()[:160], "answer": str(item.get("answer") or "").strip()[:350]} for item in payload.get("faq_items", existing_draft.get("faq_items", [])) if isinstance(item, dict) and str(item.get("question") or "").strip() and str(item.get("answer") or "").strip()] if isinstance(payload.get("faq_items", existing_draft.get("faq_items", [])), list) else [],
         # Internal marker: factual starter FAQs are offered once, but an owner
         # who removes every item must not have them reintroduced on the next

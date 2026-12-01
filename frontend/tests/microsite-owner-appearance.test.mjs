@@ -17,6 +17,7 @@ const copy = {
   backgroundColour: 'Colour', gradientStart: 'Gradient start', gradientEnd: 'Gradient end', gradientDirection: 'Direction',
   topToBottom: 'Top to bottom', leftToRight: 'Left to right', diagonal: 'Diagonal', overlay: 'Overlay', overlayColour: 'Colour', overlayOpacity: 'Opacity',
   typography: 'Typography', headingColour: 'Heading text colour', bodyTextColour: 'Body text colour', visibilityAndBorder: 'Visibility and border',
+  linkColour: 'Link colour', linkHoverColour: 'Link hover colour',
   borderColour: 'Border colour', borderWidth: 'Border width', appearanceHelp: 'Preview updates immediately.', expandAll: 'Expand all', collapseAll: 'Collapse all',
   restoreDefaultOrder: 'Restore default order', moveUp: 'Move section up', moveDown: 'Move section down', unsavedAppearance: 'Unsaved appearance changes.', savePublishHint: 'Save and publish.',
 };
@@ -38,12 +39,13 @@ function load(filename) {
 }
 
 const AppearancePanel = load(resolve('src/components/dashboard/MicroSiteAppearancePanel.tsx')).default;
+const resolveAppearance = load(resolve('src/lib/micrositeAppearance.ts')).resolvePublishedMicrositeAppearance;
 const dashboardClient = readFileSync(resolve('src/components/dashboard/DashboardPageClient.tsx'), 'utf8');
 const baseProps = {
   section: 'about', label: 'About Us', lang: 'en', appearance: {
     background_mode: 'gradient', background_image: '/media/section-banner.webp', background_color: '#123456', overlay_color: '#001122',
     overlay_opacity: 0.4, gradient_color_1: '#123456', gradient_color_2: '#ABCDEF', gradient_direction: 'to right',
-    heading_color: '#FFFFFF', body_text_color: '#EEEEEE', border_color: '#2563EB', border_width: 3,
+    heading_color: '#FFFFFF', body_text_color: '#EEEEEE', link_color: '#AABBCC', link_hover_color: '#DDEEFF', border_color: '#2563EB', border_width: 3,
   }, visible: true, available: true, uploading: false,
   onAppearanceChange() {}, onVisibilityChange() {}, onRestoreDefaults() {}, onUploadBackground() {}, onRemoveBackground() {},
 };
@@ -53,14 +55,14 @@ test('appearance panel groups controls responsively and can open directly inside
   assert.match(html, /<details[^>]*data-microsite-appearance-panel="about"/);
   assert.doesNotMatch(html, /<details[^>]*\bopen(?:="")?/);
   assert.match(html, /md:grid-cols-2 lg:grid-cols-4/);
-  for (const label of ['Background', 'Overlay', 'Typography', 'Visibility and border', 'Heading text colour', 'Body text colour', 'Border width']) {
+  for (const label of ['Background', 'Overlay', 'Typography', 'Visibility and border', 'Heading text colour', 'Body text colour', 'Link colour', 'Link hover colour', 'Border width']) {
     assert.ok(html.includes(label), `${label} control group renders`);
   }
-  for (const input of ['about Mode', 'about Gradient start', 'about Gradient end', 'about Direction', 'about Opacity', 'about Heading text colour', 'about Body text colour', 'Show section', 'about Border width']) {
+  for (const input of ['about Mode', 'about Gradient start', 'about Gradient end', 'about Direction', 'about Opacity', 'about Heading text colour', 'about Body text colour', 'about Link colour', 'about Link hover colour', 'Show section', 'about Border width']) {
     assert.ok(html.includes(`aria-label="${input}"`), `${input} control renders`);
   }
   const colourPickers = [...html.matchAll(/<input[^>]*type="color"[^>]*class="([^"]+)"/g)];
-  assert.equal(colourPickers.length, 6, 'all six colour pickers remain available');
+  assert.equal(colourPickers.length, 8, 'all eight colour pickers remain available');
   assert.ok(colourPickers.every(([, className]) => className.includes('w-full')), 'each colour picker fills its available column');
   assert.match(html, /type="range"[^>]*class="mt-3 block w-full"/);
   assert.match(html, /type="range"[^>]*class="mt-2 block w-full"/);
@@ -87,7 +89,30 @@ test('visibility remains disabled for unavailable sections and the business home
   assert.match(business, /aria-label="Show section"[^>]*disabled=""/);
 });
 
-test('successful background uploads activate the image in the preview', () => {
+test('links inherit body colour by default and individual published overrides win over platform defaults', () => {
+  const inherited = resolveAppearance({ microsite_defaults: { products: { body_text_color: '#F1F5F9' } } }, 'products');
+  assert.equal(inherited.link_color, '#F1F5F9');
+  assert.equal(inherited.link_hover_color, '#F1F5F9');
+  const custom = resolveAppearance({
+    microsite_defaults: { products: { link_color: '#AABBCC', link_hover_color: '#DDEEFF' } },
+    microsite_appearance: { products: { link_color: '#123456', link_hover_color: '#654321' } },
+  }, 'products');
+  assert.equal(custom.link_color, '#123456');
+  assert.equal(custom.link_hover_color, '#654321');
+});
+
+test('operations defaults expose both link controls and catalogue cards do not impose a background fill', () => {
+  const defaultsPage = readFileSync(resolve('src/components/MicrositeDefaultsManager.tsx'), 'utf8');
+  const microsite = readFileSync(resolve('src/components/business/SinglePageClaimedMicroSite.tsx'), 'utf8');
+  assert.match(defaultsPage, /color\("link_color", "Link colour"/);
+  assert.match(defaultsPage, /color\("link_hover_color", "Link hover colour"/);
+  assert.doesNotMatch(microsite, /article[^>]*bg-white\/10/);
+  assert.doesNotMatch(microsite, /<div[^>]*bg-white\/15/);
+  assert.match(microsite, /data-microsite-subsection=\{key\}/);
+});
+
+test('background uploads retain the server validation reason and activate the uploaded image in the preview', () => {
+  assert.match(dashboardClient, /typeof data\.detail === 'string' \? data\.detail\.trim\(\)\.slice\(0, 240\)/);
   assert.match(dashboardClient, /background_mode: 'image'/);
   assert.match(dashboardClient, /resolveBackgroundUploadUrl\(data, section\)/);
 });

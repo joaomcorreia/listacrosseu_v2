@@ -18,6 +18,8 @@ type Appearance = {
   text_color?: string;
   heading_color?: string;
   body_text_color?: string;
+  link_color?: string;
+  link_hover_color?: string;
   background_image: string;
   background_color: string;
   overlay_color: string;
@@ -98,9 +100,9 @@ export default function MicrositeDefaultsManager({ lang }: { lang: string }) {
         if (!value) return { id: key, title, content: <p role="status">Unable to load this section's platform defaults.</p> };
         const mode = value.background_mode || (value.background_image ? "image" : "color");
         const input = "mt-1 block min-h-10 w-full rounded border border-slate-300 px-2";
-        const color = (field: "background_color" | "overlay_color" | "border_color" | "gradient_color_1" | "gradient_color_2" | "heading_color" | "body_text_color", label: string, fallback: string) =>
+        const color = (field: "background_color" | "overlay_color" | "border_color" | "gradient_color_1" | "gradient_color_2" | "heading_color" | "body_text_color" | "link_color" | "link_hover_color", label: string, fallback: string) =>
           <label key={field}>{label}<input type="color" className={input} value={value[field] || fallback} onChange={(event) => update(key, field, event.target.value.toUpperCase())} /></label>;
-        const preview = { ...value, background_mode: value.background_mode || undefined, heading_color: value.heading_color || value.text_color, body_text_color: value.body_text_color || value.text_color };
+        const preview = { ...value, background_mode: value.background_mode || undefined, heading_color: value.heading_color || value.text_color, body_text_color: value.body_text_color || value.text_color, link_color: value.link_color || value.body_text_color || value.text_color, link_hover_color: value.link_hover_color || value.link_color || value.body_text_color || value.text_color };
         return { id: key, title, draggable: key !== "business", onDragStart: () => setDraggedPage(key), onDragOver: (event: DragEvent<HTMLElement>) => event.preventDefault(), onDrop: () => { if (!draggedPage || key === "business") return; const next = [...pageOrder]; const from = next.indexOf(draggedPage); const to = next.indexOf(key); if (from < 0 || to < 0) return; next.splice(from, 1); next.splice(to, 0, draggedPage); setPageOrder(normalizeMicrositePageOrder(next)); setDraggedPage(null); }, actions: <>
           <span aria-hidden="true" title="Drag to reorder" className="cursor-grab px-1 text-slate-500">⠿</span>
           <button type="button" disabled={key === "business" || index < 2 || Boolean(uploading)} onClick={() => setPageOrder(moveMicrositePage(pageOrder, key, -1))} aria-label={`Move ${title} up`} className="min-h-10 rounded border px-3 disabled:opacity-40">↑</button>
@@ -120,6 +122,7 @@ export default function MicrositeDefaultsManager({ lang }: { lang: string }) {
               <label>Gradient direction<select className={input} value={value.gradient_direction || "to bottom"} onChange={(event) => update(key, "gradient_direction", event.target.value as Appearance["gradient_direction"])}><option value="to bottom">Down</option><option value="to right">Right</option><option value="to bottom right">Diagonal</option></select></label></>}
             {color("overlay_color", "Overlay colour", "#0F172A")}{color("border_color", "Border colour", "#2563EB")}
             {color("heading_color", "Heading Colour", value.text_color || "#FFFFFF")}{color("body_text_color", "Body Text Colour", value.text_color || "#FFFFFF")}
+            {color("link_color", "Link colour", value.link_color || value.body_text_color || value.text_color || "#FFFFFF")}{color("link_hover_color", "Link hover colour", value.link_hover_color || value.link_color || value.body_text_color || value.text_color || "#FFFFFF")}
             <label>Border width<input type="number" min="0" max="8" className={input} value={value.border_width ?? ""} placeholder="4 (default)" onChange={(event) => update(key, "border_width", event.target.value === "" ? null : Number(event.target.value))} /></label>
             <label>Overlay opacity ({Math.round(value.overlay_opacity * 100)}%)<input type="range" min="0" max="1" step="0.01" className="mt-2 block w-full" value={value.overlay_opacity} onChange={(event) => update(key, "overlay_opacity", Number(event.target.value))} /></label>
           </div>

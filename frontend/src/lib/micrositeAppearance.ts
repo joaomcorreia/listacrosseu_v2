@@ -2,6 +2,8 @@ export type PublishedMicrositeAppearance = {
   available_to_businesses?: boolean;
   heading_color?: string;
   body_text_color?: string;
+  link_color?: string;
+  link_hover_color?: string;
   /** Legacy single color retained for older settings and owner overrides. */
   text_color?: string;
   border_width?: number;
@@ -75,6 +77,10 @@ export function resolvePublishedMicrositeAppearance(
     || platform.background_mode
     || (platform.background_image ? 'image' : platformHasColor ? 'color' : undefined)
     || (legacyPublishedImage ? 'image' : section === 'business' ? 'image' : undefined);
+  const headingColor = validColor(selected.heading_color, validColor(selected.text_color, validColor(platform.heading_color, validColor(platform.text_color, '#FFFFFF'))));
+  const bodyTextColor = validColor(selected.body_text_color, validColor(selected.text_color, validColor(platform.body_text_color, validColor(platform.text_color, '#FFFFFF'))));
+  const linkColor = validColor(selected.link_color, validColor(platform.link_color, bodyTextColor));
+  const linkHoverColor = validColor(selected.link_hover_color, validColor(platform.link_hover_color, bodyTextColor));
   return {
     background_mode: backgroundMode,
     gradient_color_1: selected.gradient_color_1 || platform.gradient_color_1,
@@ -82,8 +88,10 @@ export function resolvePublishedMicrositeAppearance(
     gradient_direction: selected.gradient_direction || platform.gradient_direction,
     border_width: selected.border_width ?? platform.border_width,
     text_color: selected.text_color || platform.text_color,
-    heading_color: validColor(selected.heading_color, validColor(selected.text_color, validColor(platform.heading_color, validColor(platform.text_color, '#FFFFFF')))),
-    body_text_color: validColor(selected.body_text_color, validColor(selected.text_color, validColor(platform.body_text_color, validColor(platform.text_color, '#FFFFFF')))),
+    heading_color: headingColor,
+    body_text_color: bodyTextColor,
+    link_color: linkColor,
+    link_hover_color: linkHoverColor,
     background_image: resolvedImage,
     background_color: validColor(selected.background_color, validColor(platform.background_color, DEFAULT_CLAIMED_CONTACT_BACKGROUND_COLOR)),
     overlay_color: validColor(selected.overlay_color, validColor(platform.overlay_color, validColor(source.overlay_color, '#0F172A'))),

@@ -48,6 +48,7 @@ export type ClaimedListingViewData = import('@/lib/micrositeVideos').MicroSiteEx
   products?: Array<{ id?: string; name?: string; description?: string }>;
   microsite_services?: Array<{ id?: string; name?: string; description?: string }>;
   opening_hours?: Array<{ day?: string; hours?: string }>;
+  microsite_timezone?: string;
   faq_items?: Array<{ question?: string; answer?: string }>;
   section_enabled?: Record<string, boolean>;
   microsite_backgrounds?: Record<string, string>;

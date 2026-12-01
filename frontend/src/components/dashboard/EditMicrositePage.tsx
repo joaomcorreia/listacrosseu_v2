@@ -21,7 +21,7 @@ type Business = DashboardBusiness;
 type SectionEditorSnapshot = { section: string; content: Partial<Business>; sourceTextDirty: boolean };
 type VideoSectionDraft = Pick<Business, 'microsite_videos' | 'microsite_featured_video_id' | 'youtube_channel_url' | 'videos_section_title'>;
 type FaqSectionDraft = Pick<Business, 'faq_items'>;
-type OpeningHoursSectionDraft = Pick<Business, 'opening_hours'>;
+type OpeningHoursSectionDraft = Pick<Business, 'opening_hours' | 'microsite_timezone'>;
 type Layer = 'border' | 'overlay' | 'background' | 'text';
 type Selection = { layer: Layer; section: string; elementKey?: string; textRole?: 'heading' | 'body' };
 const LAYERS: Layer[] = ['background','border','overlay','text'];
@@ -164,7 +164,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     if (original) setBusiness((current) => ({ ...current, ...original, microsite_videos: (original.microsite_videos || []).map((video) => ({ ...video })) }));
   };
   const faqSectionDraft = useCallback((value: Business): FaqSectionDraft => ({ faq_items: (value.faq_items || []).map((item) => ({ ...item })) }), []);
-  const openingHoursSectionDraft = useCallback((value: Business): OpeningHoursSectionDraft => ({ opening_hours: (value.opening_hours || []).map((item) => ({ ...item })) }), []);
+  const openingHoursSectionDraft = useCallback((value: Business): OpeningHoursSectionDraft => ({ opening_hours: (value.opening_hours || []).map((item) => ({ ...item })), microsite_timezone: value.microsite_timezone || '' }), []);
   const openFaqEditor = useCallback(() => {
     setFaqAtOpen(faqSectionDraft(business));
     setFaqSectionDirty(false);
@@ -216,7 +216,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
   };
   const discardOpeningHoursEdits = () => {
     const original = openingHoursAtOpen;
-    if (original) setBusiness((current) => ({ ...current, opening_hours: (original.opening_hours || []).map((item) => ({ ...item })) }));
+    if (original) setBusiness((current) => ({ ...current, opening_hours: (original.opening_hours || []).map((item) => ({ ...item })), microsite_timezone: original.microsite_timezone || '' }));
     setOpeningHoursSectionDirty(false);
   };
   const rememberAnchor = (event: { clientX: number; clientY: number; currentTarget: HTMLDivElement }) => {
@@ -454,7 +454,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
       </div>
     </SectionEditorDialog>
     <SectionEditorDialog open={openingHoursDialogOpen} title="Edit Opening Hours" sectionName="Opening Hours" dirty={openingHoursSectionDirty} saving={saving} saveDisabled={uploading || !openingHoursValid} statusMessage={modalSaveError} statusKind="error" onClose={() => setOpeningHoursDialogOpen(false)} onDiscard={discardOpeningHoursEdits} onSave={saveOpeningHoursDraft}>
-      <OpeningHoursEditor value={business.opening_hours || []} lang={lang} disabled={saving} onValidityChange={setOpeningHoursValid} onChange={(opening_hours) => { setBusiness((current) => ({ ...current, opening_hours })); setOpeningHoursSectionDirty(true); }} />
+      <OpeningHoursEditor value={business.opening_hours || []} timezone={business.microsite_timezone || ''} lang={lang} disabled={saving} onValidityChange={setOpeningHoursValid} onTimezoneChange={(microsite_timezone) => { setContentBusiness((current) => ({ ...current, microsite_timezone })); setOpeningHoursSectionDirty(true); }} onChange={(opening_hours) => { setBusiness((current) => ({ ...current, opening_hours })); setOpeningHoursSectionDirty(true); }} />
     </SectionEditorDialog>
     <a className="inline-flex min-h-11 items-center font-bold text-blue-800 underline" href={`/${lang}/dashboard?business=${business.id}&section=languages`}>Manage translations</a>
     <style jsx global>{`

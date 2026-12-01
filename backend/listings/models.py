@@ -257,6 +257,8 @@ class MicrositeSectionDefault(models.Model):
     text_color = models.CharField(max_length=7, blank=True, null=True)
     heading_color = models.CharField(max_length=7, blank=True, null=True)
     body_text_color = models.CharField(max_length=7, blank=True, null=True)
+    link_color = models.CharField(max_length=7, blank=True, null=True)
+    link_hover_color = models.CharField(max_length=7, blank=True, null=True)
     available_to_businesses = models.BooleanField(default=True)
     section_key = models.CharField(max_length=40, unique=True)
     background_image = models.CharField(max_length=500, blank=True)
