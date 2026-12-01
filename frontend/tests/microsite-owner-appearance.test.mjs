@@ -38,6 +38,7 @@ function load(filename) {
 }
 
 const AppearancePanel = load(resolve('src/components/dashboard/MicroSiteAppearancePanel.tsx')).default;
+const dashboardClient = readFileSync(resolve('src/components/dashboard/DashboardPageClient.tsx'), 'utf8');
 const baseProps = {
   section: 'about', label: 'About Us', lang: 'en', appearance: {
     background_mode: 'gradient', background_image: '/media/section-banner.webp', background_color: '#123456', overlay_color: '#001122',
@@ -47,7 +48,7 @@ const baseProps = {
   onAppearanceChange() {}, onVisibilityChange() {}, onRestoreDefaults() {}, onUploadBackground() {}, onRemoveBackground() {},
 };
 
-test('appearance panel starts collapsed and groups appearance controls into four responsive columns', () => {
+test('appearance panel groups controls responsively and can open directly inside the editor popup', () => {
   const html = renderToStaticMarkup(React.createElement(AppearancePanel, baseProps));
   assert.match(html, /<details[^>]*data-microsite-appearance-panel="about"/);
   assert.doesNotMatch(html, /<details[^>]*\bopen(?:="")?/);
@@ -64,6 +65,11 @@ test('appearance panel starts collapsed and groups appearance controls into four
   assert.match(html, /type="range"[^>]*class="mt-3 block w-full"/);
   assert.match(html, /type="range"[^>]*class="mt-2 block w-full"/);
   assert.match(html, /Restore defaults/);
+  const expanded = renderToStaticMarkup(React.createElement(AppearancePanel, { ...baseProps, expanded: true }));
+  assert.match(expanded, /<details[^>]*\bopen=""[^>]*data-microsite-appearance-panel="about"/);
+  const editor = readFileSync(resolve('src/components/dashboard/EditMicrositePage.tsx'), 'utf8');
+  assert.match(editor, /selected\?\.section === id && panelOpen[\s\S]*?<MicroSiteAppearancePanel[^>]*expanded/);
+  assert.doesNotMatch(editor, /Use this section’s appearance controls above/);
 });
 
 test('image mode shows the existing filename and keeps replace and remove actions available', () => {
@@ -79,4 +85,9 @@ test('visibility remains disabled for unavailable sections and the business home
   assert.match(unavailable, /aria-label="Show section"[^>]*disabled=""/);
   const business = renderToStaticMarkup(React.createElement(AppearancePanel, { ...baseProps, section: 'business', label: 'Business' }));
   assert.match(business, /aria-label="Show section"[^>]*disabled=""/);
+});
+
+test('successful background uploads activate the image in the preview', () => {
+  assert.match(dashboardClient, /background_mode: 'image'/);
+  assert.match(dashboardClient, /resolveBackgroundUploadUrl\(data, section\)/);
 });

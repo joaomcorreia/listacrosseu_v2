@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const customerView = readFileSync('src/components/dashboard/CustomerDashboardAnnouncement.tsx', 'utf8');
 const dashboardRoute = readFileSync('src/app/[lang]/dashboard/page.tsx', 'utf8');
+const dashboardClient = readFileSync('src/components/dashboard/DashboardPageClient.tsx', 'utf8');
 const operationsView = readFileSync('src/components/OperationsDashboardAnnouncementClient.tsx', 'utf8');
 const operationsNav = readFileSync('src/components/OperationsAreaClient.tsx', 'utf8');
 const api = readFileSync('../backend/listings/api/dashboard_announcement.py', 'utf8');
@@ -14,7 +15,8 @@ const translationControls = readFileSync('src/components/dashboard/ContentTransl
 test('announcement is authenticated, localized, dismissible, responsive, and dashboard-only', () => {
   assert.match(api, /class CustomerDashboardAnnouncementView[\s\S]*permission_classes\s*=\s*\[IsAuthenticated\]/);
   assert.match(api, /class OperationsDashboardAnnouncementView[\s\S]*permission_classes\s*=\s*\[IsAdminUser\]/);
-  assert.match(dashboardRoute, /CustomerDashboardAnnouncement/);
+  assert.doesNotMatch(dashboardRoute, /CustomerDashboardAnnouncement/);
+  assert.match(dashboardClient, /<main[^>]*><CustomerDashboardAnnouncement lang=\{lang\} \/>/);
   assert.match(customerView, /mailto:\$\{announcement\.support_email\}/);
   assert.match(customerView, /localStorage\.setItem\(dismissalKey/);
   assert.match(customerView, /value\.id\}:\$\{value\.revision/);

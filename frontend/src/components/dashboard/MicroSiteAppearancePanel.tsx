@@ -17,9 +17,10 @@ type Props = {
   onRestoreDefaults: () => void;
   onUploadBackground: (file: File) => void | Promise<void>;
   onRemoveBackground: () => void | Promise<void>;
+  expanded?: boolean;
 };
 
-export default function MicroSiteAppearancePanel({ section, label, lang, appearance, visible, available, uploading, onAppearanceChange, onVisibilityChange, onRestoreDefaults, onUploadBackground, onRemoveBackground }: Props) {
+export default function MicroSiteAppearancePanel({ section, label, lang, appearance, visible, available, uploading, onAppearanceChange, onVisibilityChange, onRestoreDefaults, onUploadBackground, onRemoveBackground, expanded = false }: Props) {
   const copy = getMicroSiteEditorCopy(lang);
   const mode = appearance.background_mode || (appearance.background_image ? 'image' : 'color');
   const inputClass = 'mt-1 block h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm';
@@ -31,7 +32,7 @@ export default function MicroSiteAppearancePanel({ section, label, lang, appeara
     if (file) void onUploadBackground(file);
   };
 
-  return <details data-microsite-appearance-panel={section} aria-label={`${label} ${copy.appearanceSettings}`} className="rounded-lg border border-slate-200 bg-white">
+  return <details open={expanded} data-microsite-appearance-panel={section} aria-label={`${label} ${copy.appearanceSettings}`} className="rounded-lg border border-slate-200 bg-white">
     <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-bold text-slate-900 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
       <span>{copy.appearanceSettings}</span><span aria-hidden="true" className="text-blue-700">+</span>
     </summary>

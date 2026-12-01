@@ -1749,9 +1749,16 @@ class ClaimedListingFlowTests(TestCase):
         self.assertEqual(self.client.get(f"/api/account/verify/?token={token.token}").status_code, 200)
         owner = get_user_model().objects.get(email="publish-when-websites-disabled@example.test")
         self.client.force_authenticate(owner)
+        background_url = f"/api/dashboard/businesses/{self.business.id}/claimed-listing/background/"
+        first_upload = self.client.post(background_url, {"section": "about", "background": valid_image_upload("about-first.png")}, format="multipart")
+        self.assertEqual(first_upload.status_code, 200)
+        replaced_upload = self.client.post(background_url, {"section": "about", "background": valid_image_upload("about-replacement.png")}, format="multipart")
+        self.assertEqual(replaced_upload.status_code, 200)
+        about_background = replaced_upload.data["claimed_listing_draft"]["microsite_appearance"]["about"]["background_image"]
+        self.assertNotEqual(about_background, first_upload.data["claimed_listing_draft"]["microsite_appearance"]["about"]["background_image"])
         saved = self.client.put(
             f"/api/dashboard/businesses/{self.business.id}/claimed-listing/draft/",
-            {"microsite_backgrounds": {"about": "/media/about.jpg", "faq": "/media/faq.jpg"}, "microsite_appearance": {"about": {"background_image": "/media/about.jpg"}, "faq": {"background_image": "/media/faq.jpg"}}},
+            {"microsite_backgrounds": {"about": about_background, "faq": "/media/faq.jpg"}, "microsite_appearance": {"about": {"background_image": about_background, "background_mode": "image"}, "faq": {"background_image": "/media/faq.jpg"}}},
             format="json",
         )
         self.assertEqual(saved.status_code, 200)
@@ -1761,8 +1768,11 @@ class ClaimedListingFlowTests(TestCase):
         self.assertTrue(self.business.is_published)
         self.assertEqual(self.business.premium_sidebar["_claimed_listing"]["status"], "published")
         published = self.business.premium_sidebar["_claimed_listing"]["published"]
-        self.assertEqual(published["microsite_appearance"]["about"]["background_image"], "/media/about.jpg")
+        self.assertEqual(published["microsite_appearance"]["about"]["background_image"], about_background)
         self.assertEqual(published["microsite_appearance"]["faq"]["background_image"], "/media/faq.jpg")
+        public = self.client.get(f"/api/listings/businesses/{self.business.slug}/")
+        self.assertEqual(public.status_code, 200)
+        self.assertEqual(public.data["microsite_appearance"]["about"]["background_image"], about_background)
 
     def test_selecting_existing_category_supersedes_pending_suggestion_and_allows_publish(self):
         owner = get_user_model().objects.create_user(username="category-resolution-owner@example.test", email="category-resolution-owner@example.test", password="safe-password-123")
