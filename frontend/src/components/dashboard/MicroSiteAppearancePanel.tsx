@@ -69,6 +69,8 @@ export default function MicroSiteAppearancePanel({ section, label, lang, appeara
         <legend className="px-1 text-sm font-bold text-slate-900">{copy.typography}</legend>
         <label className="block text-xs font-semibold text-slate-700">{copy.headingColour}<input aria-label={`${section} ${copy.headingColour}`} type="color" className={colorClass} value={appearance.heading_color || appearance.text_color || '#FFFFFF'} onChange={(event) => onAppearanceChange({ heading_color: event.target.value.toUpperCase() })} /></label>
         <label className="mt-3 block text-xs font-semibold text-slate-700">{copy.bodyTextColour}<input aria-label={`${section} ${copy.bodyTextColour}`} type="color" className={colorClass} value={appearance.body_text_color || appearance.text_color || '#FFFFFF'} onChange={(event) => onAppearanceChange({ body_text_color: event.target.value.toUpperCase() })} /></label>
+        <label className="mt-3 block text-xs font-semibold text-slate-700">{copy.linkColour}<input aria-label={`${section} ${copy.linkColour}`} type="color" className={colorClass} value={appearance.link_color || appearance.body_text_color || appearance.text_color || '#FFFFFF'} onChange={(event) => onAppearanceChange({ link_color: event.target.value.toUpperCase() })} /></label>
+        <label className="mt-3 block text-xs font-semibold text-slate-700">{copy.linkHoverColour}<input aria-label={`${section} ${copy.linkHoverColour}`} type="color" className={colorClass} value={appearance.link_hover_color || appearance.link_color || appearance.body_text_color || appearance.text_color || '#FFFFFF'} onChange={(event) => onAppearanceChange({ link_hover_color: event.target.value.toUpperCase() })} /></label>
       </fieldset>
 
       <fieldset className="min-w-0 rounded-md border border-slate-200 p-3">
@@ -85,3 +87,4 @@ export default function MicroSiteAppearancePanel({ section, label, lang, appeara
     </div>
   </details>;
 }
+
