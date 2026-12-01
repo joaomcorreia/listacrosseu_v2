@@ -10,7 +10,7 @@ from datetime import timedelta
 from rest_framework.settings import api_settings
 from rest_framework.throttling import BaseThrottle
 
-from django.db import transaction
+from django.db import connections, transaction
 from django.db.models import F
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -40,6 +40,12 @@ class SharedDatabaseThrottle(BaseThrottle):
         now = timezone.now()
         cutoff = now - timedelta(seconds=self.window_seconds)
         with transaction.atomic():
+            if connections["default"].vendor == "sqlite":
+                # Acquire SQLite's writer reservation before any read. Deferred
+                # read-to-write upgrades can fail when independent workers race.
+                RegistrationGuard.objects.filter(email_key=key).update(
+                    resend_requested_at=F("resend_requested_at"),
+                )
             if self.scope in {"claim_create_ip", "generated_contact_client"}:
                 RegistrationGuard.objects.filter(
                     rate_window_started_at__lt=now - timedelta(days=1),
