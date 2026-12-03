@@ -9,6 +9,7 @@ from .homepage_category_groups import HomepageCategoryGroupsView, OperationsHome
 from .business_translations import BusinessTranslationsView, BusinessTranslationCreditsView
 from .staff_mfa import StaffMFAEnrollmentView, StaffMFAChallengeView, StaffMFARecoveryVerificationView
 from .dashboard_announcement import CustomerDashboardAnnouncementView, OperationsDashboardAnnouncementView
+from .country_activation import ActivateCountryView, CountryActivationOptionsView
 
 from .views import (
     BusinessDetail,
@@ -81,6 +82,8 @@ from .operations_approvals import OperationsBusinessApprovalQueueView, Operation
 
 
 urlpatterns = [
+    path("countries/available-for-activation/", CountryActivationOptionsView.as_view(), name="country-activation-options"),
+    path("countries/activate/", ActivateCountryView.as_view(), name="activate-country"),
     path("microsite/qr-code/", microsite_qr_code, name="microsite-qr-code"),
     path("security/mfa/enroll/", StaffMFAEnrollmentView.as_view(), name="staff-mfa-enroll"),
     path("security/mfa/challenge/", StaffMFAChallengeView.as_view(), name="staff-mfa-challenge"),

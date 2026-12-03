@@ -1603,10 +1603,19 @@ class BusinessDuplicateCheckView(APIView):
     def get(self, request):
         name = _normalized_business_name(request.query_params.get("name"))
         city_id = request.query_params.get("city_id")
+        city_name = _normalized_city_name(request.query_params.get("city_name"))
         country_id = request.query_params.get("country_id")
-        if not name or not city_id or not country_id:
+        if not name or (not city_id and not city_name) or not country_id:
             return Response({"duplicates": []})
-        candidates = Business.objects.filter(city_id=city_id, country_id=country_id).only("id", "name", "slug", "website")
+        if city_id:
+            candidates = Business.objects.filter(city_id=city_id, country_id=country_id)
+        else:
+            matching_city_ids = [
+                city.pk for city in City.objects.filter(country_id=country_id).only("id", "name")
+                if _normalized_city_name(city.name) == city_name
+            ]
+            candidates = Business.objects.filter(city_id__in=matching_city_ids, country_id=country_id)
+        candidates = candidates.only("id", "name", "slug", "website")
         domain = _website_domain(request.query_params.get("website"))
         duplicates = [
             item for item in candidates
@@ -2353,8 +2362,15 @@ class DashboardClaimedListingDraftView(APIView):
         city = City.objects.filter(pk=draft.get("city_id")).first() if draft.get("city_id") else None
         if not country:
             return Response({"detail": "Choose a valid country."}, status=status.HTTP_400_BAD_REQUEST)
+        if city is None and draft.get("city_name"):
+            if len(draft["city_name"]) > 120:
+                return Response({"detail": "City names must be 120 characters or fewer."}, status=status.HTTP_400_BAD_REQUEST)
+            city = _resolve_or_create_city(country=country, name=draft["city_name"])
         if city and city.country_id != country.id:
             return Response({"detail": "Choose a city within the selected country."}, status=status.HTTP_400_BAD_REQUEST)
+        if city:
+            draft["city_id"] = city.id
+            draft["city_name"] = city.name
         selected_category = Category.objects.filter(
             pk=draft.get("category_id"), is_public=True,
         ).exclude(slug="uncategorized").first() if draft.get("category_id") else None

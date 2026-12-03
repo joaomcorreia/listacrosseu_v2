@@ -28,6 +28,7 @@ qrcode==8.2
 psycopg2==2.9.13
 pydantic==2.14.4
 pydantic_core==2.50.5
+pycountry==26.2.16
 python-dateutil==4.0.0
 python-decouple==3.8
 requests==2.34.2

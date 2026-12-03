@@ -271,6 +271,7 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
         "region": str(payload.get("region") or dashboard.get("region") or "").strip(),
         "category_id": payload["category_id"] if "category_id" in payload else business.category_id,
         "additional_category_ids": [int(item) for item in payload.get("additional_category_ids", list(business.additional_categories.values_list("id", flat=True))) if str(item).isdigit()],
+        "city_name": text_field("city_name", business.city.name if business.city_id else dashboard.get("city_name", ""))[:120],
         "city_id": payload["city_id"] if "city_id" in payload else business.city_id,
         "country_id": payload["country_id"] if "country_id" in payload else business.country_id,
         "category_suggestion": str(payload.get("category_suggestion") or "").strip(),
