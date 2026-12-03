@@ -79,10 +79,16 @@ def site_language_config(business, source_language, *, channel='draft', review=N
         review = translation_review(business, channel)
 
     def required_fields(fields):
-        return [field for field in fields if not is_optional_translation_field(field.get('key'))]
+        return [
+            field for field in fields
+            if not is_optional_translation_field(field.get('key'))
+            and isinstance(field.get('source'), str)
+            and field['source'].strip()
+        ]
 
     def fields_ready(fields):
-        return all(field['status'] in ('generated', 'owner-edited', 'original-preserved') and bool(field['value'])
+        return all(field.get('status') in ('generated', 'owner-edited', 'original-preserved')
+                   and isinstance(field.get('value'), str) and bool(field['value'].strip())
                    for field in required_fields(fields))
 
     ready = [primary] if primary else []
@@ -224,6 +230,16 @@ def review_payload(business, registered_at=None):
         ]
         if not any(value in ('missing', 'stale', 'failed') for value in relevant):
             displayed_status = 'done'
+    elif matches and displayed_status == 'done':
+        # A completed provider batch only covers active_field_scope. Do not
+        # report the whole language as done when required fields outside that
+        # batch still prevent the selected target from being publish-ready.
+        active_languages = [
+            language for language in active_targets
+            if language in config['enabled'] and language != config['primary']
+        ]
+        if any(language not in config['ready'] for language in active_languages):
+            displayed_status = 'needs_update'
     payload = {
         'revision': digest({'source': source, 'state': state, 'site_languages': config,
                             'source_language_conflict': language_conflict}),
@@ -683,7 +699,9 @@ class BusinessTranslationsView(APIView):
                 current_fields = {field['key']: field for field in by_language.get(language, [])}
                 if requested_fields is None:
                     missing_fields = [field['key'] for field in by_language.get(language, [])
-                                      if field['status'] == 'missing']
+                                      if field['status'] in ('missing', 'stale')
+                                      and isinstance(field.get('source'), str)
+                                      and field['source'].strip()]
                 else:
                     if (not isinstance(requested_fields, list) or not requested_fields
                             or len(requested_fields) > 100

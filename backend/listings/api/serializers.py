@@ -439,18 +439,21 @@ class BusinessSerializer(serializers.ModelSerializer):
                 for language in config.get("ready", ())
             }
             language = requested_language(self.context)
-            # Render safe partial translations on direct locale URLs: apply_overlay
-            # falls back field-by-field when a cell is missing or source-stale.
-            # Only the public switcher is restricted to fully ready languages.
-            if language in config["enabled"] and snapshot is not None:
+            ready_languages = set(config.get("ready", ()))
+            # Do not present an enabled-but-incomplete target as translated.
+            # Until required published fields are current, serve the source language.
+            if language in ready_languages and snapshot is not None:
                 job = translation_job_for_business(instance)
                 translated = apply_overlay(snapshot, job.state if job else {}, language, channel="published")
                 for field in (*SCALARS, *COLLECTIONS):
                     if field in translated and field in data:
                         data[field] = translated[field]
             data["content_translation"] = {
-                "source_language": review["source_language"], "language": language,
-                "status": review["status"],
+                "source_language": review["source_language"],
+                "language": language if language in ready_languages else (config.get("primary") or review["source_language"]),
+                "status": ("needs_update" if language in config.get("enabled", ())
+                           and language != config.get("primary")
+                           and language not in ready_languages else review["status"]),
             }
 
         if visibility.get("description", True) is False:

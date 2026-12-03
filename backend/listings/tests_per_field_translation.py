@@ -20,6 +20,7 @@ from listings.models import (
     BusinessTranslationCreditReservation,
     BusinessTranslationRefresh,
     Country,
+    Category,
 )
 from listings.services.business_translation import (
     PUBLIC_TARGETS, apply_overlay, digest, enqueue, extract_source, process_one,
@@ -132,6 +133,161 @@ class PerFieldTranslationGenerationTests(TestCase):
         ):
             self.assertTrue(process_one(self.business.pk, v1_only=True))
         return mocked
+
+    def _run_worker_until_complete(self, provider):
+        with (
+            patch(
+                "listings.services.translation_provider_budget.platform_budget",
+                side_effect=lambda: nullcontext(),
+            ),
+            patch(
+                "listings.services.business_translation.generate_website_translation",
+                side_effect=provider,
+            ) as mocked,
+        ):
+            for _ in range(120):
+                job = BusinessTranslation.objects.get(business=self.business)
+                row = job.state.get('channels', {}).get('draft', {})
+                if job.status == 'done' and row.get('status') == 'done':
+                    break
+                self.assertTrue(process_one(self.business.pk, v1_only=True))
+            else:
+                self.fail('The selected-language translation did not finish within the worker batch limit.')
+        return mocked
+
+    def test_completed_partial_batch_is_incomplete_until_required_fields_are_ready(self):
+        about_key = '["about","body"]'
+        video_body_key = '["videos","items","optional-clip","body"]'
+        blank_source_key = '["faq","items","blank-source","answer"]'
+        snapshot = deepcopy(self.source)
+        snapshot['faq_items'] = [{'id': 'blank-source', 'question': 'Empty answer?', 'answer': '   '}]
+        snapshot['microsite_videos'] = [{
+            'id': 'optional-clip', 'title': 'A video title', 'description': 'Optional video details.',
+        }]
+        self.business.premium_sidebar['_claimed_listing'].update({
+            'draft': deepcopy(snapshot), 'published': deepcopy(snapshot),
+            'site_languages': {'primary': 'en', 'enabled': ['en', 'pt'], 'locked': True},
+        })
+        self.business.save(update_fields=['premium_sidebar'])
+        source = extract_source(snapshot, 'en')
+        self.assertNotIn(blank_source_key, source['fields'])
+        cells = {
+            key: {
+                'value': f'Tradução portuguesa {index}',
+                'source': digest(value), 'source_language': 'en', 'status': 'generated',
+            }
+            for index, (key, value) in enumerate(source['fields'].items(), start=1)
+        }
+        cells[about_key].update(value='', status='missing')
+        cells[video_body_key].update(value='', status='missing')
+        BusinessTranslation.objects.create(
+            business=self.business, status='done', state={'channels': {
+                channel: {
+                    **source, 'status': 'done', 'active_targets': ['pt'],
+                    # The batch completed without covering remaining fields.
+                    'active_field_scope': [], 'targets': {'pt': deepcopy(cells)},
+                }
+                for channel in ('draft', 'published')
+            }},
+        )
+
+        owner_review = self._review()
+        self.assertEqual(owner_review['status'], 'needs_update')
+        self.assertNotIn('pt', owner_review['site_languages']['ready'])
+        owner_fields = self._fields(owner_review, 'pt')
+        self.assertEqual(owner_fields[about_key]['status'], 'missing')
+        self.assertEqual(owner_fields[video_body_key]['status'], 'missing')
+
+        public_url = f'/api/listings/businesses/{self.business.slug}/?lang=pt&include_localized_paths=1'
+        public_response = self.client.get(public_url)
+        self.assertEqual(public_response.status_code, 200)
+        self.assertNotIn('pt', public_response.data['site_languages']['ready'])
+        self.assertNotIn('pt', public_response.data['localized_paths'])
+        self.assertEqual(public_response.data['content_translation']['language'], 'en')
+        self.assertEqual(public_response.data['content_translation']['status'], 'needs_update')
+
+        # Once the required source field is complete, the remaining optional
+        # video description does not block the draft or published language.
+        job = BusinessTranslation.objects.get(business=self.business)
+        state = deepcopy(job.state)
+        for channel in ('draft', 'published'):
+            state['channels'][channel]['targets']['pt'][about_key].update(
+                value='Uma equipa de mudanças cuidadosa.', status='generated',
+            )
+        job.state = state
+        job.save(update_fields=['state', 'updated_at'])
+        owner_review = self._review()
+        self.assertIn('pt', owner_review['site_languages']['ready'])
+        public_response = self.client.get(public_url)
+        self.assertIn('pt', public_response.data['site_languages']['ready'])
+        self.assertIn('pt', public_response.data['localized_paths'])
+        self.assertEqual(public_response.data['content_translation']['language'], 'pt')
+
+    def test_generate_publish_and_public_language_switch_use_the_same_readiness(self):
+        category = Category.objects.create(name='Synthetic Services', is_public=True)
+        snapshot = deepcopy(self.source)
+        snapshot['category_id'] = category.pk
+        snapshot['faq_items'] = [
+            {'id': f'bulk-{index}', 'question': f'Question {index}: describe the service details.',
+             'answer': f'Answer {index}: our synthetic team provides detailed support across Europe.'}
+            for index in range(60)
+        ]
+        self.business.category = category
+        self.business.premium_sidebar['_claimed_listing'].update({
+            'draft': deepcopy(snapshot), 'published': deepcopy(snapshot),
+            'site_languages': {'primary': 'en', 'enabled': ['en', 'pt'], 'locked': True},
+        })
+        self.business.save(update_fields=['category', 'premium_sidebar'])
+        source_fields = extract_source(snapshot, 'en')['fields']
+        self.assertGreater(len(source_fields), 100)
+        manually_edited_key = next(
+            key for key in source_fields
+            if 'bulk-0' in key and key.endswith(',"body"]')
+        )
+        enqueue(
+            self.business, channel='draft', targets=('pt',), target_scope=('pt',),
+            owner_targets={'pt': {manually_edited_key: 'Resposta editada pelo proprietário.'}},
+            charge_credits=False, queue_work=False,
+        )
+        review = self._review()
+        generation = self.client.post(self.url, {
+            'action': 'generate_missing', 'language': 'pt',
+            'operation_id': str(uuid4()), 'revision': review['revision'],
+        }, format='json')
+        self.assertEqual(generation.status_code, 200, generation.data)
+        worker = self._run_worker_until_complete(lambda payload: {
+            key: f'PT: {value}' for key, value in payload['fields'].items()
+        })
+        attempted_keys = {
+            key for call in worker.call_args_list for key in call.args[0]['fields']
+        }
+        self.assertEqual(attempted_keys, set(source_fields) - {manually_edited_key})
+        self.assertGreater(worker.call_count, 1)
+        generated = self._review()
+        self.assertEqual(generated['status'], 'done')
+        self.assertIn('pt', generated['site_languages']['ready'])
+        self.assertEqual(self._fields(generated, 'pt')[manually_edited_key]['value'],
+                         'Resposta editada pelo proprietário.')
+
+        publish = self.client.post(
+            f'/api/dashboard/businesses/{self.business.pk}/claimed-listing/publish/'
+        )
+        self.assertEqual(publish.status_code, 200, publish.data)
+        portuguese = self.client.get(
+            f'/api/listings/businesses/{self.business.slug}/?lang=pt&include_localized_paths=1'
+        )
+        self.assertEqual(portuguese.status_code, 200)
+        self.assertIn('pt', portuguese.data['site_languages']['ready'])
+        self.assertIn('pt', portuguese.data['localized_paths'])
+        self.assertEqual(portuguese.data['content_translation']['language'], 'pt')
+        self.assertTrue(portuguese.data['business_type'].startswith('PT:'))
+
+        english = self.client.get(
+            f'/api/listings/businesses/{self.business.slug}/?lang=en&include_localized_paths=1'
+        )
+        self.assertEqual(english.status_code, 200)
+        self.assertEqual(english.data['content_translation']['language'], 'en')
+        self.assertEqual(english.data['business_type'], self.source['business_type'])
 
     def test_bulk_generation_covers_supported_fields_and_keeps_results_private(self):
         review = self._review()

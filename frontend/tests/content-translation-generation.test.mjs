@@ -207,3 +207,15 @@ test('generation remains feature-gated and draft scoped', () => {
   assert.match(api, /business, channel='draft'/);
   assert.match(service, /Draft translation work is private/);
 });
+
+test('selected-language generation covers every incomplete field across batches', () => {
+  const fields = Array.from({ length: 140 }, (_, index) => field(
+    `field-${index}`, index % 2 ? 'missing' : 'stale', index % 2 ? '' : 'old translation',
+  ));
+  const state = translationActionState(fields, [], true, 2);
+  assert.equal(state.incompleteKeys.length, 140);
+  assert.equal(state.batchKeys.length, 100);
+  assert.match(component, /const scopedRetryKeys = selectedFailures\.length \? batchKeys : undefined;[\s\S]*?pendingGenerationFields\.current = scopedRetryKeys \|\| incompleteKeys;[\s\S]*?mutate\(batchAction, language, undefined, scopedRetryKeys\)/);
+  assert.doesNotMatch(component, /batchTotal > 100/);
+  assert.match(api, /requested_fields is None:[\s\S]*?field\['status'\] in \('missing', 'stale'\)/);
+});
