@@ -1,5 +1,3 @@
-import { resolveBackendUrl } from "@/lib/backend-url";
-
 const isDevelopment = process.env.NODE_ENV !== "production";
 
 function normalizeBaseUrl(value: string): string {
@@ -29,7 +27,7 @@ export const PUBLIC_SITE_URL = requirePublicEnv(
 const CONFIGURED_API_BASE_URL = requirePublicEnv(
   process.env.NEXT_PUBLIC_API_BASE_URL,
   "NEXT_PUBLIC_API_BASE_URL",
-  resolveBackendUrl(),
+  "",
 );
 
 // Cross-origin public applications, such as Generated Website subdomains,
@@ -39,7 +37,9 @@ export const PUBLIC_CONFIGURED_API_BASE_URL = CONFIGURED_API_BASE_URL;
 // Browser requests use the same-origin Next.js API path. Server-side callers
 // retain the configured absolute backend URL.
 export const PUBLIC_API_BASE_URL =
-  typeof window === "undefined" ? CONFIGURED_API_BASE_URL : "";
+  typeof window === "undefined"
+    ? normalizeBaseUrl(process.env.BACKEND_URL?.trim() || CONFIGURED_API_BASE_URL)
+    : "";
 
 export const GENERATED_SITE_BASE_DOMAIN =
   process.env.NEXT_PUBLIC_GENERATED_SITE_BASE_DOMAIN?.trim() || "listacross.local";
