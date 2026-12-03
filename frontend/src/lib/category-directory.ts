@@ -12,3 +12,13 @@ export async function fetchPopularCategories(lang: string, options: { country?: 
   }
   return response.json() as Promise<Category[]>;
 }
+
+export async function fetchHomepagePopularCategories(lang: string) {
+  const params = new URLSearchParams({ lang });
+  const response = await fetch(`${INTERNAL_BACKEND_URL}/api/listings/homepage-popular-categories/?${params.toString()}`, { next: { revalidate: 900 } });
+  if (!response.ok) {
+    await discardFetchResponseBody(response);
+    throw new Error(`Homepage categories request failed: ${response.status}`);
+  }
+  return response.json() as Promise<Category[]>;
+}

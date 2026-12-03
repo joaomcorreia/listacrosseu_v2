@@ -21,7 +21,7 @@ interface MarketColumnsSectionProps {
   lang?: string;
 }
 
-export function MarketColumnsSection({ section }: MarketColumnsSectionProps) {
+export function MarketColumnsSection({ section, lang = 'en' }: MarketColumnsSectionProps) {
   return (
     <section className="py-24 bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -34,7 +34,7 @@ export function MarketColumnsSection({ section }: MarketColumnsSectionProps) {
           </p>
         </div>
         
-        <TopCities settings={section.settings} />
+        <TopCities lang={lang} group="top-five" />
       </div>
     </section>
   );

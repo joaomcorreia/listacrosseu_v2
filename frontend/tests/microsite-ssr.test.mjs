@@ -190,14 +190,13 @@ test('QR image and download URLs remain relative and use the canonical localized
   assert.doesNotMatch(html, /9052|localhost|staging\.listacross/);
 });
 
-test('public language selector offers only the primary and backend-ready translations', () => {
+test('public language selector appears only when a published translation is ready', () => {
   const completed = renderToStaticMarkup(React.createElement(LanguageSelector, { lang: 'en', primary: 'en', ready: ['en', 'pt', 'es'], onChange: () => {} }));
   assert.match(completed, /<option value="en"/);
   assert.match(completed, /<option value="pt"/);
   assert.match(completed, /<option value="es"/);
   const incomplete = renderToStaticMarkup(React.createElement(LanguageSelector, { lang: 'en', primary: 'en', ready: ['en'], onChange: () => {} }));
-  assert.match(incomplete, /<option value="en"/);
-  assert.doesNotMatch(incomplete, /<option value="pt"|<option value="es"/);
+  assert.equal(incomplete, '');
 });
 
 test('map is hidden for missing or private address; QR remains when the address is missing', () => {

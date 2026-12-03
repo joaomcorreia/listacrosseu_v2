@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { Business } from '@/lib/api/listings';
 import DirectoryBusinessSections from '@/components/DirectoryBusinessSections';
 import { ScopedPopularCategoriesSection } from '@/components/ScopedDiscoverySections';
-import AdPlaceholder from '@/components/ads/AdPlaceholder';
 import BlogPostsSlider from '@/components/blog/BlogPostsSlider';
 import { MapPin, Building2 } from 'lucide-react';
 import { useTranslations } from '@/i18n/translations';
@@ -207,13 +206,6 @@ export default function CityPageClient({ lang, slug, countrySlug = '', cityName 
           </section>
         )}
         <ScopedPopularCategoriesSection lang={lang} countrySlug={countrySlug} citySlug={slug} />
-
-        {/* Inline Ad */}
-        <div className="py-8">
-          <div className="w-full">
-            <AdPlaceholder variant="inline" />
-          </div>
-        </div>
 
         {/* Main Content */}
         <div className="py-8">

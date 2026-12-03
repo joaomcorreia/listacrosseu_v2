@@ -681,6 +681,7 @@ class BusinessSearchView(APIView):
         exclude_ids = [int(value) for value in request.query_params.getlist("exclude_ids") if value.isdigit()]
         is_micro = (request.query_params.get("is_micro") or "").strip()
         claimed_newest = (request.query_params.get("claimed_newest") or "").lower() in {"1", "true", "yes"}
+        claimable_only = (request.query_params.get("claimable_only") or "").lower() in {"1", "true", "yes"}
         try:
             limit = int(request.query_params.get("limit", 20))
         except ValueError:
@@ -863,7 +864,12 @@ class BusinessSearchView(APIView):
                     | Q(additional_categories__id__in=[item.id for item in category_objects])
                 ).distinct()
 
-        if tier_filter in {"free", "claimed", "premium"}:
+        if claimable_only:
+            active_claims = BusinessClaimRequest.objects.filter(
+                listing_id=OuterRef("pk"), status__in=("pending", "verified")
+            )
+            qs = qs.filter(tier="free").annotate(_has_active_claim=Exists(active_claims)).filter(_has_active_claim=False)
+        elif tier_filter in {"free", "claimed", "premium"}:
             qs = qs.filter(tier=tier_filter)
 
         if exclude_ids:

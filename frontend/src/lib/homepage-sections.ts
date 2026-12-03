@@ -19,6 +19,7 @@ const TYPE_LABELS: Record<string, string> = {
   trust_gdpr: "Trust and privacy", who_its_for: "Who it is for", future_features: "Future features",
   final_cta: "Final call to action", homepage_explore_country: "Explore by Country",
   homepage_popular_categories: "Popular Categories", homepage_claimed_businesses: "Claimed Businesses",
+  homepage_category_groups: "Explore by category",
 };
 
 export function isHomepageCmsSectionSupported(section: HomepageCmsSection) {

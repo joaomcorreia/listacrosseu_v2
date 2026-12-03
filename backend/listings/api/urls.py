@@ -3,6 +3,9 @@ from django.urls import path
 from .business_media import DashboardBusinessMediaLibraryView
 from listings.card_media import card_media
 from .homepage import HomepageCardsView, HomepageDiscoveryView
+from .homepage_popular_categories import HomepagePopularCategoriesView, OperationsHomepagePopularCategoriesView, OperationsCategoryIconView, OperationsCategoryCardAppearanceView, DirectoryCardLayoutsView
+from .homepage_popular_cities import HomepagePopularCitiesView, OperationsHomepagePopularCitiesView, OperationsCityDetailView, OperationsCityImageView
+from .homepage_category_groups import HomepageCategoryGroupsView, OperationsHomepageCategoryGroupsView
 from .business_translations import BusinessTranslationsView, BusinessTranslationCreditsView
 from .staff_mfa import StaffMFAEnrollmentView, StaffMFAChallengeView, StaffMFARecoveryVerificationView
 from .dashboard_announcement import CustomerDashboardAnnouncementView, OperationsDashboardAnnouncementView
@@ -95,6 +98,19 @@ urlpatterns = [
     path("dashboard/businesses/<int:business_id>/website/draft-v2/suggest/", GeneratedEngineSuggestionView.as_view(), name="generated-engine-suggest"),
     path("dashboard/businesses/<int:business_id>/website/draft-v2/translate/", GeneratedEngineTranslationView.as_view(), name="generated-engine-translate"),
     path("operations/overview/", OperationsOverviewView.as_view(), name="operations-overview"),
+    path("operations/homepage-popular-categories/", OperationsHomepagePopularCategoriesView.as_view(), name="operations-homepage-popular-categories"),
+    path("operations/categories/<int:category_id>/icon/", OperationsCategoryIconView.as_view(), name="operations-category-icon"),
+    path("operations/category-card-appearance/", OperationsCategoryCardAppearanceView.as_view(), name="operations-category-card-appearance-defaults"),
+    path("listings/directory-card-layouts/", DirectoryCardLayoutsView.as_view(), name="directory-card-layouts"),
+    path("operations/directory-card-layouts/", DirectoryCardLayoutsView.as_view(), name="operations-directory-card-layouts"),
+    path("operations/categories/<int:category_id>/card-appearance/", OperationsCategoryCardAppearanceView.as_view(), name="operations-category-card-appearance"),
+    path("operations/homepage-popular-cities/", OperationsHomepagePopularCitiesView.as_view(), name="operations-homepage-popular-cities"),
+    path("operations/homepage-category-groups/", OperationsHomepageCategoryGroupsView.as_view(), name="operations-homepage-category-groups"),
+    path("operations/cities/<int:city_id>/", OperationsCityDetailView.as_view(), name="operations-city-detail"),
+    path("operations/cities/<int:city_id>/media/", OperationsCityImageView.as_view(), name="operations-city-image"),
+    path("listings/homepage-popular-cities/", HomepagePopularCitiesView.as_view(), name="homepage-popular-cities"),
+    path("listings/homepage-category-groups/", HomepageCategoryGroupsView.as_view(), name="homepage-category-groups"),
+    path("listings/homepage-popular-categories/", HomepagePopularCategoriesView.as_view(), name="homepage-popular-categories"),
     path("operations/uncategorized/", OperationsUncategorizedView.as_view(), name="operations-uncategorized"),
     path("operations/social-networks/", SocialNetworksView.as_view(), name="operations-social-networks"),
     path("site/social-networks/", SocialNetworksView.as_view(), name="site-social-networks"),

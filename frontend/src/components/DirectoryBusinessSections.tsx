@@ -17,7 +17,7 @@ const labels: Record<string, { claimed: string; other: string }> = {
 
 function BusinessResults({ businesses, view, lang, onClaim, spotlight = false, alignClaimedStart = false }: { businesses: Business[]; view: DirectoryView; lang: string; onClaim?: (business: Business) => void; spotlight?: boolean; alignClaimedStart?: boolean }) {
   if (view === "list") return <DirectoryBusinessList businesses={businesses} lang={lang} />;
-  return spotlight ? <div className={`claimed-business-grid${alignClaimedStart ? " claimed-business-grid--start" : ""}`}>{businesses.map((business) => <ClaimedBusinessCard key={business.id} business={business as any} lang={lang} />)}</div> : <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">{businesses.map((business) => <BusinessCard key={business.id} business={business as any} onClaim={onClaim ? () => onClaim(business) : undefined} lang={lang} />)}</div>;
+  return spotlight ? <div className={`claimed-business-grid${alignClaimedStart ? " claimed-business-grid--start" : ""}`}>{businesses.map((business) => <ClaimedBusinessCard key={business.id} business={business as any} lang={lang} />)}</div> : <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">{businesses.map((business) => <BusinessCard key={business.id} business={business as any} onClaim={onClaim ? () => onClaim(business) : undefined} lang={lang} />)}</div>;
 }
 
 export default function DirectoryBusinessSections({ businesses, view, lang, onClaim, claimedOnly = false, excludeIds = [], claimedTitle, alignClaimedStart = false }: { businesses: Business[]; view: DirectoryView; lang: string; onClaim?: (business: Business) => void; claimedOnly?: boolean; excludeIds?: number[]; claimedTitle?: string; alignClaimedStart?: boolean }) {

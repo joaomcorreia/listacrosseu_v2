@@ -2,7 +2,6 @@ import { HomepageCountries } from '@/components/HomepageCountries';
 import { fetchPublicCountries } from '@/lib/geographic-index';
 import Layout from "@/components/Layout";
 import SectionRenderer from "@/components/sections/SectionRenderer";
-import AdPlaceholder from "@/components/ads/AdPlaceholder";
 import { fetchPage, type PageData } from "@/lib/api";
 import { isSupportedLanguage } from "@/lib/lang";
 import { notFound } from "next/navigation";
@@ -69,7 +68,7 @@ export default async function HomeLangPage({ params, searchParams }: HomeLangPag
               // Do not render the compact legacy category-grid replacement.
               section.type !== "category_grid",
           )
-          .map((section, index) => (
+          .map((section) => (
           <div key={section.id}>
             <SectionRenderer
               section={section.type === "listings_mixed"
@@ -77,20 +76,8 @@ export default async function HomeLangPage({ params, searchParams }: HomeLangPag
                 : section}
               lang={lang}
             />
-            {(index === 0 || (index + 1) % 3 === 0) && (
-              <div className="py-8">
-                <div className="mx-auto max-w-4xl px-4">
-                  <AdPlaceholder variant="banner" />
-                </div>
-              </div>
-            )}
           </div>
         ))}
-        <div className="py-8">
-          <div className="mx-auto max-w-4xl px-4">
-            <AdPlaceholder variant="banner" />
-          </div>
-        </div>
       </Layout>
     </HomepageCountries>
   );

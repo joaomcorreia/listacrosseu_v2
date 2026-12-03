@@ -175,10 +175,22 @@ class CategorySerializer(serializers.ModelSerializer):
     parent_slug = serializers.SerializerMethodField()
     parent_localized_slug = serializers.SerializerMethodField()
     aliases = serializers.SerializerMethodField()
+    card_image_url = serializers.SerializerMethodField()
+    card_appearance = serializers.SerializerMethodField()
     
     class Meta:
         model = Category
-        fields = ["id", "name", "default_name", "localized_name", "slug", "localized_slug", "is_public", "visibility_mode", "business_count", "directory_link_eligible", "recommended_template_family", "parent_id", "parent_slug", "parent_localized_slug", "aliases"]
+        fields = ["id", "name", "default_name", "localized_name", "slug", "localized_slug", "is_public", "visibility_mode", "business_count", "directory_link_eligible", "recommended_template_family", "parent_id", "parent_slug", "parent_localized_slug", "aliases", "card_image_url", "card_appearance"]
+
+    def get_card_image_url(self, obj):
+        if not obj.card_image:
+            return None
+        from listings.media_urls import browser_media_url
+        return browser_media_url(obj.card_image.url)
+
+    def get_card_appearance(self, obj):
+        from listings.category_card_appearance import effective_category_card_appearance
+        return effective_category_card_appearance(obj)
 
     def get_localized_name(self, obj):
         language = requested_language(self.context)

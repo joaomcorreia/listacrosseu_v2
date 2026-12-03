@@ -1,6 +1,7 @@
 import CountryThumbnail from "@/components/CountryThumbnail";
 import Link from "@/components/NavigationLink";
 import { localizedCityPath, localizedCountryPath } from "@/lib/localized-routes";
+import type { DirectoryCardLayout } from "@/lib/directory-card-layout";
 
 export type CountryCardCity = { id: number; name: string; localized_name?: string; slug: string; localized_slug?: string; population?: number | null };
 export type CountryCardIndustry = { label: string; categorySlug?: string; parentCategorySlug?: string };
@@ -15,11 +16,11 @@ function flag(code?: string) {
   return String.fromCodePoint(...code.toUpperCase().split("").map((letter) => 127397 + letter.charCodeAt(0)));
 }
 
-export default function CountryCard({ country, lang }: { country: CountryCardCountry; lang: string; eager?: boolean }) {
+export default function CountryCard({ country, lang, className = "", layout }: { country: CountryCardCountry; lang: string; eager?: boolean; className?: string; layout?: DirectoryCardLayout }) {
   const countrySlug = country.localized_slug || country.slug;
   const countryHref = localizedCountryPath(lang, countrySlug);
   return (
-    <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+    <article style={layout ? { minHeight: layout.min_height } : undefined} className={`flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${className}`}>
       <Link prefetch={false} href={countryHref} className="block">
         <div className="relative aspect-[15/8] w-full items-center justify-center bg-gradient-to-br from-blue-100 via-slate-100 to-emerald-100">
           {country.image_url ? (
@@ -27,7 +28,7 @@ export default function CountryCard({ country, lang }: { country: CountryCardCou
           ) : <span className="text-7xl" aria-hidden="true">{flag(country.code)}</span>}
         </div>
       </Link>
-      <div className="p-5">
+      <div style={layout ? { padding: layout.padding } : undefined} className="min-w-0 flex-1 p-5">
         <Link prefetch={false} href={countryHref} className="text-xl font-bold text-slate-950 hover:text-blue-700">{country.localized_name || country.name}</Link>
         <dl className="mt-4 text-sm">
           <div><dt className="text-slate-500">Businesses listed</dt><dd className="font-semibold text-slate-900"><Link prefetch={false} href={countryHref} className="hover:text-blue-700">{country.business_count.toLocaleString()}</Link></dd></div>

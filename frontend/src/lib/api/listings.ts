@@ -62,6 +62,18 @@ export interface Category {
   parent_slug?: string | null;
   parent_localized_slug?: string | null;
   aliases?: string[];
+  icon_url?: string | null;
+  card_image_url?: string | null;
+  card_appearance?: {
+    mode?: "solid" | "gradient" | "image";
+    background_color?: string;
+    gradient_color?: string;
+    overlay_color?: string;
+    overlay_opacity?: number;
+    text_color?: string;
+    border_color?: string;
+    border_width?: number;
+  };
 }
 
 export interface CountryDiscoveryResult {
@@ -184,10 +196,12 @@ export interface SearchFilters {
   city?: string;
   town?: string;
   category?: string;
+  category_any?: string[];
   include_children?: boolean;
   claimed_newest?: boolean;
   is_micro?: boolean;
   tier?: string;
+  claimable_only?: boolean;
   exclude_ids?: number[];
   limit?: number;
   offset?: number;
@@ -204,9 +218,11 @@ export async function fetchBusinesses(filters: SearchFilters = {}): Promise<Busi
   if (filters.city) params.append('city', filters.city);
   if (filters.town) params.append('town', filters.town);
   if (filters.category) params.append('category', filters.category);
+  if (filters.category_any?.length) params.append('category_any', filters.category_any.slice(0, 12).join(','));
   if (filters.include_children) params.append('include_children', '1');
   if (filters.claimed_newest) params.append('claimed_newest', '1');
   if (filters.tier) params.append('tier', filters.tier);
+  if (filters.claimable_only) params.append('claimable_only', '1');
   filters.exclude_ids?.forEach((id) => params.append('exclude_ids', String(id)));
   if (filters.is_micro !== undefined) params.append('is_micro', filters.is_micro.toString());
   if (filters.limit) params.append('limit', filters.limit.toString());

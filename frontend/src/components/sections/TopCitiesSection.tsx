@@ -1,6 +1,5 @@
 import Container from '@/components/Container';
-import TopCities from '@/components/home/TopCities';
-import AdPlaceholder from '@/components/ads/AdPlaceholder';
+import TopCities from '@/components/TopCities';
 
 interface Section {
   id: number;
@@ -25,16 +24,10 @@ interface TopCitiesSectionProps {
 
 export function TopCitiesSection({ section, lang = 'en' }: TopCitiesSectionProps) {
   return (
-    <section className="py-16 bg-slate-50">
+    <section data-section-id={section.id} className="py-16 bg-slate-50">
       <Container>
-        <TopCities lang={lang} maxCities={section.settings?.max_cities || 8} />
+        <TopCities lang={lang} group="popular" />
         
-        {/* Inline Ad Placement */}
-        <div className="mt-16">
-          <div className="mx-auto max-w-4xl px-4">
-            <AdPlaceholder variant="banner" />
-          </div>
-        </div>
       </Container>
     </section>
   );

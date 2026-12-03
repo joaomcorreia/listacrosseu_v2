@@ -30,6 +30,8 @@ class City(models.Model):
     country = models.ForeignKey(Country, on_delete=models.CASCADE, related_name="cities")
     name = models.CharField(max_length=120)
     slug = models.SlugField(max_length=150, blank=True)
+    image = models.ImageField(upload_to="city_media/%Y/%m/", blank=True, null=True, help_text="Optional canonical image for public city cards")
+    homepage_popular_order = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True, help_text="Explicit homepage Popular Cities position; blank means not selected.")
     localized_names = models.JSONField(default=dict, blank=True)
     localized_slugs = models.JSONField(default=dict, blank=True)
     # Optional GeoNames reference metadata. Existing curated City identities
@@ -90,6 +92,10 @@ class Category(models.Model):
     labels can be added later without changing IDs, slugs, or assignments.
     """
     name = models.CharField(max_length=200)
+    card_image = models.ImageField(upload_to="category_cards/%Y/%m/", blank=True, null=True)
+    card_appearance = models.JSONField(default=dict, blank=True, help_text="Optional directory card appearance overrides.")
+    icon_image = models.ImageField(upload_to="category_icons/%Y/%m/", blank=True, null=True, help_text="Optional optimized transparent icon for the homepage Popular Categories carousel.")
+    homepage_popular_order = models.PositiveSmallIntegerField(null=True, blank=True, db_index=True, help_text="Explicit homepage Popular Categories position; blank means not selected.")
     description = models.TextField(blank=True, default="")
     slug = models.SlugField(max_length=200, unique=True, blank=True)
     VISIBILITY_MODE_CHOICES = [
@@ -141,6 +147,17 @@ class Category(models.Model):
         return self.name
 
 
+class CategoryCardDefaults(models.Model):
+    """Singleton defaults inherited by public directory category cards."""
+
+    key = models.CharField(max_length=32, default="default", unique=True)
+    appearance = models.JSONField(default=dict, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return "Category card appearance defaults"
+
+
 class ListAcrossEUSocialSettings(models.Model):
     """Singleton configuration for ListAcrossEU's own social profiles."""
 
@@ -149,6 +166,46 @@ class ListAcrossEUSocialSettings(models.Model):
 
     def __str__(self):
         return "ListAcrossEU social networks"
+
+
+class HomepageCategoryGroup(models.Model):
+    """Curated homepage group pointing at an existing canonical category."""
+
+    parent_category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="homepage_category_groups")
+    position = models.PositiveSmallIntegerField(default=0, db_index=True)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [models.UniqueConstraint(fields=("parent_category",), name="unique_homepage_category_group_parent")]
+
+    def __str__(self):
+        return f"Homepage category group: {self.parent_category.name}"
+
+
+class HomepageCategoryGroupItem(models.Model):
+    """An ordered canonical descendant selected for one homepage group."""
+
+    group = models.ForeignKey(HomepageCategoryGroup, on_delete=models.CASCADE, related_name="items")
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name="homepage_category_group_items")
+    position = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        constraints = [models.UniqueConstraint(fields=("group", "category"), name="unique_homepage_category_group_item")]
+
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        from listings.category_hierarchy import category_tree_ids
+
+        if self.group_id and self.category_id:
+            parent_id = self.group.parent_category_id if "group" in self._state.fields_cache else HomepageCategoryGroup.objects.values_list("parent_category_id", flat=True).get(pk=self.group_id)
+            parent = Category.objects.only("id").get(pk=parent_id)
+            if self.category_id not in category_tree_ids(parent):
+                raise ValidationError({"category": "Choose a category within the selected parent category."})
+
+    def __str__(self):
+        return f"{self.group.parent_category.name} · {self.category.name}"
 
 
 class BusinessPublicationSettings(models.Model):

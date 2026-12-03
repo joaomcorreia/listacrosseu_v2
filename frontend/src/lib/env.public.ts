@@ -52,8 +52,19 @@ export function generatedWebsiteHostUrl(slug: string, path = "") {
   return `${window.location.protocol}//${slug}.${GENERATED_SITE_BASE_DOMAIN}${window.location.port ? `:${window.location.port}` : ""}${path}`;
 }
 
+const configuredPublicHost = (() => {
+  try {
+    return new URL(process.env.NEXT_PUBLIC_SITE_URL || "").hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+})();
+
+// Keep preview indexing controls out of the production domain even if a
+// staging-only variable is accidentally present in the production build.
 export const GLOBAL_NOINDEX_ENABLED =
-  process.env.NEXT_PUBLIC_STAGING_NOINDEX === "1";
+  process.env.NEXT_PUBLIC_STAGING_NOINDEX === "1" &&
+  (process.env.NODE_ENV !== "production" || configuredPublicHost === "staging.listacross.eu");
 
 export const PUBLIC_CLAIM_CTA_ENABLED =
   process.env.NEXT_PUBLIC_ENABLE_PUBLIC_CLAIM_CTA !== undefined

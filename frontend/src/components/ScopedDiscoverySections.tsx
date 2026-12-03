@@ -5,6 +5,8 @@ import Link from "@/components/NavigationLink";
 import CategoryCard from "@/components/CategoryCard";
 import { fetchCategoriesByLocation, fetchCities, type Category, type City } from "@/lib/api/listings";
 import { localizedCityCategoryPath, localizedCityPath, localizedCountryCategoryPath, localizedPath } from "@/lib/localized-routes";
+import { useDirectoryCardLayouts } from "@/lib/use-directory-card-layouts";
+import { responsiveCardGridStyle } from "@/lib/directory-card-layout";
 
 const COPY: Record<string, { categories: string; cities: string; viewAll: string; businesses: string }> = {
   en: { categories: "Popular categories", cities: "Cities in this country", viewAll: "View all categories", businesses: "businesses" },
@@ -56,7 +58,7 @@ export function ScopedPopularCategoriesSection({
         <h2 id="scoped-popular-categories-heading" className="text-2xl font-bold text-slate-900">{labels.categories}</h2>
         <Link href={localizedPath(lang, "categories")} className="text-sm font-semibold text-blue-700 hover:underline">{labels.viewAll}</Link>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <div className="grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">
         {categories.map((category) => <CategoryCard key={category.id} category={category} lang={lang} href={categoryHref(lang, category, scope)} />)}
       </div>
     </section>
@@ -65,6 +67,7 @@ export function ScopedPopularCategoriesSection({
 
 export function CountryCityDiscoverySection({ lang, countrySlug }: { lang: string; countrySlug: string }) {
   const [cities, setCities] = useState<(City & { business_count?: number })[] | null>(null);
+  const layout = useDirectoryCardLayouts().country_cities;
   const labels = copy(lang);
 
   useEffect(() => {
@@ -82,8 +85,8 @@ export function CountryCityDiscoverySection({ lang, countrySlug }: { lang: strin
   return (
     <section className="pt-8" aria-labelledby="country-city-discovery-heading">
       <h2 id="country-city-discovery-heading" className="mb-5 text-2xl font-bold text-slate-900">{labels.cities}</h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {cities.map((city) => <Link key={city.id} href={localizedCityPath(lang, countrySlug, city.localized_slug || city.slug)} className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-300 hover:shadow-md">
+      <div className="grid" style={responsiveCardGridStyle(layout)}>
+        {cities.map((city) => <Link key={city.id} href={localizedCityPath(lang, countrySlug, city.localized_slug || city.slug)} style={{ minHeight: layout.min_height, padding: layout.padding }} className="min-w-0 rounded-lg border border-slate-200 bg-white shadow-sm transition hover:border-blue-300 hover:shadow-md">
           <span className="block font-semibold text-slate-900">{city.localized_name || city.name}</span>
           <span className="mt-1 block text-sm text-slate-500">{Number(city.business_count || 0).toLocaleString()} {labels.businesses}</span>
         </Link>)}

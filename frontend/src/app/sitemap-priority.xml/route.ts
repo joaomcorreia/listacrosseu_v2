@@ -3,6 +3,8 @@ import { INTERNAL_BACKEND_URL } from "@/lib/env.server";
 import { PUBLIC_SITE_URL } from "@/lib/env.public";
 import { GENERATED_WEBSITES_ENABLED } from "@/lib/env.public";
 import { GENERATED_WEBSITE_MARKETING_SLUGS } from "@/lib/generated-website-marketing";
+import { SUPPORTED_LANGS } from "@/lib/lang";
+import { localizedPath } from "@/lib/localized-routes";
 import { discardFetchResponseBody } from "@/lib/discard-fetch-response-body";
 
 const STATIC_PATHS = [
@@ -22,6 +24,11 @@ const STATIC_PATHS = [
   "/en/belgium/antwerp",
   "/en/belgium/anderlecht",
 ];
+
+const SEARCH_LANDING_PATHS = SUPPORTED_LANGS.flatMap((lang) => [
+  localizedPath(lang, "search"),
+  `/${lang}/search-for-your-business`,
+]);
 
 const PREFERRED_BLOG_SLUGS = [
   "how-to-list-your-business-online-for-free-in-europe",
@@ -72,6 +79,7 @@ export async function GET() {
     : STATIC_PATHS.filter((path) => !GENERATED_WEBSITE_MARKETING_SLUGS.some((slug) => path === `/en/${slug}`) && path !== "/en/pricing");
   const paths = [
     ...publicStaticPaths,
+    ...SEARCH_LANDING_PATHS,
     ...posts.map((post) => `/en/blog/${post.slug}`),
   ];
   const uniquePaths = [...new Set(paths)];
@@ -86,4 +94,3 @@ export async function GET() {
     },
   });
 }
-

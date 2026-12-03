@@ -83,6 +83,8 @@ interface Business {
 interface BusinessCardProps {
   business: Business;
   onClaim?: () => void;
+  claimHref?: string;
+  claimLabel?: string;
   onViewDetails?: () => void;
   lang?: string;
 }
@@ -150,7 +152,7 @@ function CategoryBadge({ label }: { label: string }) {
 }
 
 // Main BusinessCard Router - Single source of truth for tier-based rendering
-export default function BusinessCard({ business, onClaim, lang }: BusinessCardProps) {
+export default function BusinessCard({ business, onClaim, claimHref, claimLabel, lang }: BusinessCardProps) {
   const router = useRouter();
   const params = useParams();
   const claimModal = useModal();
@@ -220,6 +222,8 @@ export default function BusinessCard({ business, onClaim, lang }: BusinessCardPr
           <FreeBusinessCard
             business={business}
             onClaim={handleClaimClick}
+            claimHref={claimHref}
+            claimLabel={claimLabel}
             t={t}
             lang={effectiveLang}
           />
@@ -251,6 +255,8 @@ export default function BusinessCard({ business, onClaim, lang }: BusinessCardPr
 function FreeBusinessCard({
   business,
   onClaim,
+  claimHref,
+  claimLabel,
   t,
   lang,
 }: BusinessCardProps & {
@@ -279,12 +285,12 @@ function FreeBusinessCard({
         </div>
         {getLocationContextLabel(business, lang) && <p className="text-xs font-semibold text-amber-700">{getLocationContextLabel(business, lang)}</p>}
 
-        <button
+        {claimHref ? <Link href={claimHref} className="mt-auto pt-2 text-sm font-bold text-emerald-700 hover:text-emerald-800 hover:underline focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2">{claimLabel || "Claim for free"}</Link> : <button
           onClick={onClaim}
           className="mt-auto pt-2 text-sm font-semibold text-emerald-700 hover:text-emerald-800 hover:underline focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2"
         >
           Claim for free
-        </button>
+        </button>}
         </div>
       </div>
     </div>

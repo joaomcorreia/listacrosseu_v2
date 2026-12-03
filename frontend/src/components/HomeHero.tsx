@@ -3,15 +3,15 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useHomepageCountries } from '@/components/HomepageCountries';
 import Link from "@/components/NavigationLink";
+import Image from "next/image";
 import { useParams } from "next/navigation";
 import { normalizeLang } from "@/lib/lang";
 import { useTranslations } from "@/i18n/translations";
 import { fetchCountriesWithStats, type CountryWithStats } from "@/lib/api/listings";
-import { localizedCountryPath } from "@/lib/localized-routes";
+import { localizedCountryPath, localizedPath } from "@/lib/localized-routes";
 import { publicActionHref } from "@/lib/public-actions";
 import DirectorySearchForm from "@/components/DirectorySearchForm";
 import { PUBLIC_API_BASE_URL } from "@/lib/env.public";
-import { getFlagAssetUrl } from "@/lib/flag-assets";
 
 import { DEFAULT_SCENE, STAR_COUNTS, heroTime, resolveScene, timeLabel, type SceneSettings } from "@/lib/hero-scene";
 
@@ -169,7 +169,7 @@ export default function HomeHero() {
         <div className="hero-night-overlay" aria-hidden="true" />
       </div>
       <div className="hero-stars" aria-hidden="true">{activeMinutes !== null && !isDay && scene.starsEnabled && stars.slice(0, STAR_COUNTS[scene.starDensity]).map((star, index) => <span key={index} style={{ left: `${star.x}%`, top: `${star.y}%`, width: `${Math.min(scene.starSize * 3, 7) * star.size}px`, height: `${Math.min(scene.starSize * 3, 7) * star.size}px`, opacity: scene.starOpacity, animationDuration: `${star.duration}s`, animationDelay: `${star.delay}s`, animationName: scene.twinkleEnabled ? undefined : "none" }} />)}</div>
-      <div className="hero-flag-layer" ref={mapRef} data-rendered-flag-count={flags.length} aria-label={heroCopy.countryFlagsLabel}>
+      <div className="hero-flag-layer" ref={mapRef} data-rendered-flag-count={flags.length} data-hero-editor={editorAllowed ? "true" : undefined} aria-label={heroCopy.countryFlagsLabel}>
         {flags.map(({ country, position }) => {
           const code = countryKey(country);
           const name = country.localized_name || country.name;
@@ -189,7 +189,7 @@ export default function HomeHero() {
                 opacity: 1,
                 visibility: "visible",
                 pointerEvents: "auto",
-                transform: "translate(-50%, -50%)",
+                transform: "translate(-50%, -100%)",
                 touchAction: editorAllowed ? "none" : undefined,
                 outline: editorAllowed && selected === code ? "3px solid #fbbf24" : undefined,
                 outlineOffset: editorAllowed && selected === code ? "3px" : undefined,
@@ -204,13 +204,24 @@ export default function HomeHero() {
               aria-label={`${name}: ${country.business_count.toLocaleString(lang)} published businesses`}
             >
               <span className="hero-map-flag-float" style={{ animationDuration: `${position.duration}s`, animationDelay: `${position.delay}s` }}>
-                {getFlagAssetUrl('hero-icon-flags', code) || getFlagAssetUrl('rectangle-flags', code) ? <img src={getFlagAssetUrl('hero-icon-flags', code) || getFlagAssetUrl('rectangle-flags', code)} alt="" width={30} height={30} /> : <span aria-hidden="true">{code.toUpperCase()}</span>}
+                <picture>
+                  <source media="(max-width: 640px)" srcSet="/images/flags/hero-icon-flags/eu.webp" />
+                  <Image src={`/images/flags/hero-icon-flags/${code}.webp`} alt="" aria-hidden="true" width={60} height={60} decoding="async" unoptimized />
+                </picture>
                 <span className="hero-map-flag-tooltip" role="tooltip">{name} · {country.business_count.toLocaleString(lang)}</span>
               </span>
               <span className="hero-map-flag-tooltip" role="tooltip">{name} · {country.business_count.toLocaleString(lang)}</span>
             </Link>
           );
         })}
+        <Link
+          prefetch={false}
+          className="hero-mobile-eu-link"
+          href={localizedPath(lang, "countries")}
+          aria-label={heroCopy.countryFlagsLabel}
+        >
+          <Image src="/images/flags/hero-icon-flags/eu.webp" alt="" aria-hidden="true" width={60} height={60} decoding="async" unoptimized />
+        </Link>
       </div>
       {editorAllowed && <aside className="hero-editor" role="dialog" aria-label="Homepage hero editor"><p role="status">{saveStatus}</p><p>Reset changes the preview. Click Save to keep it.</p><div className="hero-editor-tabs"><button type="button" className={tab === "flags" ? "active" : ""} onClick={() => setTab("flags")}>Flags</button><button type="button" className={tab === "scene" ? "active" : ""} onClick={() => setTab("scene")}>Scene</button></div>{tab === "flags" ? <div className="hero-editor-body"><label>Country<select value={selected || ""} onChange={(e) => setSelected(e.target.value || null)}><option value="">Select</option>{flags.map(({ country }) => <option key={country.id} value={countryKey(country)}>{country.code} — {country.name}</option>)}</select></label>{selected && <p>{selected.toUpperCase()} · X {resolvedPositions[selected]?.x.toFixed(1)}% · Y {resolvedPositions[selected]?.y.toFixed(1)}%</p>}<button type="button" onClick={() => save({ flag_positions: positions })}>Save</button><button type="button" onClick={() => selected && setPositions((p) => ({ ...p, [selected]: MAP_POSITIONS[selected] }))}>Reset selected</button><button type="button" onClick={() => setPositions({})}>Reset all</button></div> : <div className="hero-editor-body">
         <label>Night overlay color<input type="color" value={scene.nightOverlayColor} onChange={(e) => setScene({ ...scene, nightOverlayColor: e.target.value })} /></label>
@@ -270,7 +281,10 @@ export default function HomeHero() {
         @keyframes hero-star-twinkle { from { transform: scale(calc(1 - var(--hero-twinkle-intensity))); } to { transform: scale(calc(1 + var(--hero-twinkle-intensity))); } }
         @media (max-width: 640px) { :global(.hero-map-flag-optional) { display: none; } :global(.hero-map-flag) { width: 34px; height: 34px; } :global(.hero-map-flag) img { width: 23px; height: 23px; } }
         @media (min-width: 1024px) { .hero-map-image { background-position: calc(50% + 5vw) center; } .hero-flag-layer { transform: translateX(5vw); } }
-        @media (prefers-reduced-motion: reduce) { .hero-map-flag-float, .hero-ambient, .hero-stars span { animation: none; } .hero-stars { transition: none; } :global(.hero-map-flag), .hero-map-flag-float, .hero-celestial { transition: none; } }
+        .hero-mobile-eu-link { position: absolute; z-index: 22; left: 82%; top: 25%; display: none; width: 60px; height: 60px; align-items: center; justify-content: center; transform: translate(-50%, -50%); pointer-events: auto; }
+        .hero-mobile-eu-link img { width: 100%; height: 100%; object-fit: contain; }
+        @media (max-width: 640px) { .hero-mobile-eu-link { display: flex; } }
+        @media (prefers-reduced-motion: reduce) { .hero-map-flag-float, .hero-mobile-eu-link img, .hero-ambient, .hero-stars span { animation: none; } .hero-stars { transition: none; } :global(.hero-map-flag), .hero-map-flag-float, .hero-celestial { transition: none; } }
       `}</style>
     </section>
   );

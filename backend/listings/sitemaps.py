@@ -164,17 +164,20 @@ class StaticPageSitemap(Sitemap):
     protocol = "https"
 
     def items(self):
-        return [(item, language) for item in ('home', 'search', 'countries', 'cities', 'locations', 'categories', 'data-sources', 'list-your-business-free', 'about', 'how-it-works', 'blog', 'privacy', 'terms', 'cookies') for language in SUPPORTED_SITEMAP_LANGUAGES]
+        return [(item, language) for item in ('home', 'search', 'search-for-your-business', 'countries', 'cities', 'locations', 'categories', 'data-sources', 'list-your-business-free', 'about', 'how-it-works', 'blog', 'privacy', 'terms', 'cookies') for language in SUPPORTED_SITEMAP_LANGUAGES]
 
     def location(self, item):
         item, language = item
-        segment_map = {'search': 'search', 'countries': 'countries', 'cities': 'cities', 'locations': 'locations', 'categories': 'categories', 'data-sources': 'data-sources', 'list-your-business-free': 'list-your-business-free', 'about': 'about', 'how-it-works': 'how-it-works', 'blog': 'blog', 'privacy': 'privacy', 'terms': 'terms', 'cookies': 'cookies'}
+        segment_map = {'search': 'search', 'search-for-your-business': 'search-for-your-business', 'countries': 'countries', 'cities': 'cities', 'locations': 'locations', 'categories': 'categories', 'data-sources': 'data-sources', 'list-your-business-free': 'list-your-business-free', 'about': 'about', 'how-it-works': 'how-it-works', 'blog': 'blog', 'privacy': 'privacy', 'terms': 'terms', 'cookies': 'cookies'}
         source_segments = {'en': 'data-sources', 'pt': 'fontes-de-dados', 'nl': 'databronnen', 'fr': 'sources-de-donnees', 'de': 'datenquellen', 'es': 'fuentes-de-datos'}
         if item == 'home':
             return f'/{language}/'
         localized = STRUCTURAL_SEGMENTS.get(language, STRUCTURAL_SEGMENTS['en'])
         segment = segment_map[item]
         segment = source_segments.get(language, segment) if item == 'data-sources' else localized.get(segment, segment)
+        # Public Next.js routes use canonical no-trailing-slash paths. Keep
+        # localized homepages as the sole exception, matching the sitemap
+        # generator's canonical URL validator.
         return f'/{language}/{segment}'
         # Legacy route map retained below for reference; unfinished landing pages are excluded.
         routes = {

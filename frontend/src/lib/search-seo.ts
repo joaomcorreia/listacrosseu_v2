@@ -12,3 +12,7 @@ const searchSeoCopy = {
 export function getSearchSeoCopy(lang: string) {
   return searchSeoCopy[normalizeLang(lang)];
 }
+
+export function hasSearchQueryParams(params: Record<string, string | string[] | undefined>): boolean {
+  return Object.keys(params).some((key) => params[key] !== undefined);
+}

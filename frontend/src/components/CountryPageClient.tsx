@@ -7,12 +7,13 @@ import { getCountryLandingUiCopy, useTranslations } from "@/i18n/translations";
 import {
   fetchBusinessesByLocation,
   fetchCountries,
+  fetchCategoriesByLocation,
+  type Category,
   type Country,
   type BusinessSearchResult,
 } from "@/lib/api/listings";
 import DirectoryBusinessSections from "@/components/DirectoryBusinessSections";
 import Breadcrumbs from "@/components/Breadcrumbs";
-import AdPlaceholder from "@/components/ads/AdPlaceholder";
 import BlogPostsSlider from "@/components/blog/BlogPostsSlider";
 import DirectorySidebarLayout from "@/components/DirectorySidebarLayout";
 import { useDirectoryPageEditor } from "@/components/DirectoryPageEditor";
@@ -20,12 +21,15 @@ import Link from "@/components/NavigationLink";
 import { localizedCountryCategoryPath, localizedPath } from "@/lib/localized-routes";
 import { CountryCityDiscoverySection, ScopedPopularCategoriesSection } from "@/components/ScopedDiscoverySections";
 import UserSuppliedLink from "@/components/UserSuppliedLink";
+import { useDirectoryCardLayouts } from "@/lib/use-directory-card-layouts";
+import { responsiveCardGridStyle } from "@/lib/directory-card-layout";
 
 interface CountryPageClientProps {
   countrySlug: string;
 }
 
 export default function CountryPageClient({ countrySlug }: CountryPageClientProps) {
+  const popularTypeLayout = useDirectoryCardLayouts().popular_business_types;
   const params = useParams();
   const lang = normalizeLang(String(params?.lang || "en"));
   const t = useTranslations(lang);
@@ -35,6 +39,7 @@ export default function CountryPageClient({ countrySlug }: CountryPageClientProp
   const searchParams = useSearchParams();
   
   const [country, setCountry] = useState<Country | null>(null);
+  const [countryCategories, setCountryCategories] = useState<Category[]>([]);
   const [businesses, setBusinesses] = useState<BusinessSearchResult | null>(null);
   const [verifiedBusinesses, setVerifiedBusinesses] = useState<BusinessSearchResult['results']>([]);
   const [loading, setLoading] = useState(true);
@@ -78,7 +83,7 @@ export default function CountryPageClient({ countrySlug }: CountryPageClientProp
         // First load countries to find the current one
         const [countriesData, businessesData] = await Promise.all([
           fetchCountries(lang),
-          fetchBusinessesByLocation(countrySlug, undefined, { limit: 50, offset: currentPage * limit, claimed_newest: true }),
+          fetchBusinessesByLocation(countrySlug, undefined, { limit, offset: currentPage * limit, claimed_newest: true }),
         ]);
 
         if (cancelled) return;
@@ -115,6 +120,14 @@ export default function CountryPageClient({ countrySlug }: CountryPageClientProp
   }, [countrySlug, currentPage, errorMessage]);
 
   useEffect(() => {
+    let cancelled = false;
+    fetchCategoriesByLocation(countrySlug, undefined, lang)
+      .then((result) => { if (!cancelled) setCountryCategories(result); })
+      .catch(() => { if (!cancelled) setCountryCategories([]); });
+    return () => { cancelled = true; };
+  }, [countrySlug, lang]);
+
+  useEffect(() => {
     const param = searchParams.get("cat") || "";
     setSelectedCategory((prev) => (prev !== param ? param : prev));
   }, [searchParams]);
@@ -142,29 +155,15 @@ export default function CountryPageClient({ countrySlug }: CountryPageClientProp
     : [];
 
   const categoryCounts = useMemo(() => {
-    const results = businesses?.results || [];
-    const map = new Map<
-      string,
-      { key: string; label: string; count: number }
-    >();
-
-    results.forEach((business: any) => {
-      const categories = [business.category, ...(business.additional_categories || [])].filter(Boolean);
-      (categories.length ? categories : [{ name: business.business_type || business.type || "Uncategorized", slug: "uncategorized" }]).forEach((category: any) => {
-        const label = category.localized_name || category.name;
-        const key = (category.localized_slug || category.slug || label).toString().trim();
-        const normalizedKey = key.toLowerCase();
-        const existing = map.get(normalizedKey);
-        if (existing) {
-          existing.count += 1;
-        } else {
-          map.set(normalizedKey, { key, label, count: 1 });
-        }
-      });
-    });
-
-    return Array.from(map.values()).sort((a, b) => b.count - a.count);
-  }, [businesses, verifiedBusinesses]);
+    return countryCategories
+      .filter((category) => (category.business_count || 0) > 0)
+      .map((category) => ({
+        key: category.localized_slug || category.slug,
+        label: category.localized_name || category.name,
+        count: category.business_count || 0,
+      }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  }, [countryCategories]);
 
   const filteredBusinesses = useMemo(() => {
     if (!selectedCategory) {
@@ -476,13 +475,14 @@ export default function CountryPageClient({ countrySlug }: CountryPageClientProp
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div className="grid" style={responsiveCardGridStyle(popularTypeLayout)}>
               {(showAllTypes ? categoryCounts : categoryCounts.slice(0, 12)).map((category) => (
                 <button
                   key={category.key}
                   type="button"
                   onClick={() => handleCategorySelect(category.key)}
-                  className={`group text-left rounded-lg bg-white border p-3 transition-all duration-200 hover:border-blue-300 hover:shadow-sm ${
+                  style={{ minHeight: popularTypeLayout.min_height, padding: popularTypeLayout.padding }}
+                  className={`group min-w-0 text-left rounded-lg bg-white border transition-all duration-200 hover:border-blue-300 hover:shadow-sm ${
                     selectedCategory.toLowerCase() === category.key.toLowerCase()
                       ? "border-blue-400 bg-blue-50"
                       : "border-gray-200"
@@ -515,17 +515,10 @@ export default function CountryPageClient({ countrySlug }: CountryPageClientProp
           </section>
         )}
 
-        {/* Inline Ad */}
-        <div className="py-8">
-          <div className="w-full">
-            <AdPlaceholder variant="inline" />
-          </div>
-        </div>
-
         {/* Main Content */}
         <section className="py-8" ref={listingsRef}>
           <div className="w-full">
-          {businesses && directoryBusinesses.length > 0 ? (
+          {businesses && (directoryBusinesses.length > 0 || spotlightBusinesses.length > 0) ? (
             <>
               <div className="mb-6 text-sm text-slate-600">
                 {format(t.directory.country.resultsSummary, {

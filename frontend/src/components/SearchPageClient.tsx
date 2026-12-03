@@ -34,9 +34,10 @@ import DirectoryViewToggle, { type DirectoryView } from "@/components/DirectoryV
 import DirectoryBusinessSections from "@/components/DirectoryBusinessSections";
 import { detectVisitorCountry } from "@/lib/visitor-country";
 import { sanitizeSearchValue } from "@/lib/searchValues";
-import { getBusinessCanonicalPath } from "@/lib/businessUrls";
 import { getRecommendationCategoryCandidates } from "@/lib/related-categories";
 import { localizedCityPath, localizedCountryCategoryPath, localizedPath } from "@/lib/localized-routes";
+import { isPublicCategory } from "@/lib/public-categories";
+import { getSearchCategorySuggestions } from "@/lib/search-category-suggestions";
 import BusinessAutocompleteInput from "@/components/BusinessAutocompleteInput";
 
 type Option = { label: string; value: string };
@@ -57,32 +58,16 @@ const defaultUiText: UiTextResponse = {
   updated_at: "",
 };
 
-type RecommendationGroup = { key: 'city' | 'country' | 'europe'; title: string; businesses: Business[] };
+type RecommendationGroup = { key: 'related'; title: string; businesses: Business[]; viewAllHref?: string; viewAllLabel?: string };
 
-const recommendationCopy: Record<string, { business: string; verified: string; view: string; similarCity: (city: string) => string; moreCountry: (category: string, country: string) => string; europe: string; heading: string }> = {
-  en: { business: "Business", verified: "Verified", view: "View listing →", similarCity: (city) => `Similar businesses in ${city}`, moreCountry: (category, country) => `More ${category} businesses in ${country}`, europe: "Explore similar businesses across Europe", heading: "Similar businesses" },
-  pt: { business: "Empresa", verified: "Verificada", view: "Ver ficha →", similarCity: (city) => `Empresas semelhantes em ${city}`, moreCountry: (category, country) => `Mais empresas de ${category} em ${country}`, europe: "Explore empresas semelhantes em toda a Europa", heading: "Empresas semelhantes" },
-  nl: { business: "Bedrijf", verified: "Geverifieerd", view: "Vermelding bekijken →", similarCity: (city) => `Vergelijkbare bedrijven in ${city}`, moreCountry: (category, country) => `Meer ${category}-bedrijven in ${country}`, europe: "Ontdek vergelijkbare bedrijven in Europa", heading: "Vergelijkbare bedrijven" },
-  fr: { business: "Entreprise", verified: "Vérifiée", view: "Voir la fiche →", similarCity: (city) => `Entreprises similaires à ${city}`, moreCountry: (category, country) => `Autres entreprises ${category} en ${country}`, europe: "Découvrez des entreprises similaires en Europe", heading: "Entreprises similaires" },
-  de: { business: "Unternehmen", verified: "Verifiziert", view: "Eintrag ansehen →", similarCity: (city) => `Ähnliche Unternehmen in ${city}`, moreCountry: (category, country) => `Weitere ${category}-Unternehmen in ${country}`, europe: "Ähnliche Unternehmen in Europa entdecken", heading: "Ähnliche Unternehmen" },
-  es: { business: "Empresa", verified: "Verificada", view: "Ver ficha →", similarCity: (city) => `Empresas similares en ${city}`, moreCountry: (category, country) => `Más empresas de ${category} en ${country}`, europe: "Explore empresas similares en Europa", heading: "Empresas similares" },
+const searchPageCopy: Record<string, { directHeading: string; relatedHeading: string; loadingRelated: string; viewAll: (category: string, country: string) => string; categorySuggestions: string; browseCategories: string; browseCountries: string }> = {
+  en: { directHeading: "Search results", relatedHeading: "Related published businesses", loadingRelated: "Finding related businesses…", viewAll: (category, country) => `Browse all ${category} businesses in ${country} →`, categorySuggestions: "Related categories", browseCategories: "Browse all categories", browseCountries: "Browse countries" },
+  pt: { directHeading: "Resultados da pesquisa", relatedHeading: "Empresas publicadas relacionadas", loadingRelated: "A procurar empresas relacionadas…", viewAll: (category, country) => `Ver todas as empresas de ${category} em ${country} →`, categorySuggestions: "Categorias relacionadas", browseCategories: "Explorar todas as categorias", browseCountries: "Explorar países" },
+  nl: { directHeading: "Zoekresultaten", relatedHeading: "Gerelateerde gepubliceerde bedrijven", loadingRelated: "Gerelateerde bedrijven zoeken…", viewAll: (category, country) => `Alle ${category}-bedrijven in ${country} bekijken →`, categorySuggestions: "Verwante categorieën", browseCategories: "Alle categorieën bekijken", browseCountries: "Landen bekijken" },
+  fr: { directHeading: "Résultats de recherche", relatedHeading: "Entreprises publiées similaires", loadingRelated: "Recherche d’entreprises associées…", viewAll: (category, country) => `Voir toutes les entreprises ${category} en ${country} →`, categorySuggestions: "Catégories associées", browseCategories: "Parcourir toutes les catégories", browseCountries: "Parcourir les pays" },
+  de: { directHeading: "Suchergebnisse", relatedHeading: "Ähnliche veröffentlichte Unternehmen", loadingRelated: "Ähnliche Unternehmen werden gesucht…", viewAll: (category, country) => `Alle ${category}-Unternehmen in ${country} ansehen →`, categorySuggestions: "Ähnliche Kategorien", browseCategories: "Alle Kategorien ansehen", browseCountries: "Länder ansehen" },
+  es: { directHeading: "Resultados de búsqueda", relatedHeading: "Empresas publicadas relacionadas", loadingRelated: "Buscando empresas relacionadas…", viewAll: (category, country) => `Ver todas las empresas de ${category} en ${country} →`, categorySuggestions: "Categorías relacionadas", browseCategories: "Explorar todas las categorías", browseCountries: "Explorar países" },
 };
-
-const recommendationLoadingCopy: Record<string, string> = {
-  en: "Finding similar businesses...",
-  pt: "A procurar empresas semelhantes...",
-  nl: "Vergelijkbare bedrijven zoeken...",
-  fr: "Recherche d'entreprises similaires...",
-  de: "Ähnliche Unternehmen werden gesucht...",
-  es: "Buscando empresas similares...",
-};
-
-function SearchRecommendationCard({ business, lang }: { business: Business; lang: string }) {
-  const copy = recommendationCopy[lang] || recommendationCopy.en;
-  const category = business.category?.localized_name || business.category?.name || copy.business;
-  const location = [business.city?.localized_name || business.city?.name, business.country?.localized_name || business.country?.name].filter(Boolean).join(', ');
-  return <Link href={getBusinessCanonicalPath(business, lang)} className="group flex h-full flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-md"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><h3 className="line-clamp-2 text-lg font-bold text-slate-900 group-hover:text-blue-700">{business.name}</h3><p className="mt-1 text-sm font-semibold text-slate-600">{category}</p></div>{business.tier === 'claimed' && <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-xs font-bold text-emerald-800">{copy.verified}</span>}</div><p className="mt-2 text-sm text-slate-500">{location}</p>{business.description && <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">{business.description}</p>}<span className="mt-auto pt-4 text-sm font-bold text-blue-700">{copy.view}</span></Link>;
-}
 
 const countryDiscoveryCopy: Record<string, { cities: string; categories: string; claimed: string; ordinary: string; explore: string; viewAll: string; businesses: string }> = {
   en: { cities: "Cities in {country}", categories: "Popular categories in {country}", claimed: "Top matches for your search", ordinary: "More businesses", explore: "Explore another country", viewAll: "View all", businesses: "businesses" },
@@ -108,7 +93,7 @@ function CountryDiscoveryHub({ data, lang, view }: { data: CountryDiscoveryResul
   const title = (template: string) => template.replace("{country}", countryName);
   const businessGrid = (businesses: Business[]) => view === "list"
     ? <DirectoryBusinessList businesses={businesses} lang={lang} />
-    : <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">{businesses.map((business) => <BusinessCard key={business.id} business={business as any} lang={lang} />)}</div>;
+    : <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">{businesses.map((business) => <BusinessCard key={business.id} business={business as any} lang={lang} />)}</div>;
   return <div className="space-y-10">
     <header>
       <h2 className="text-3xl font-bold text-slate-900">{countryName}</h2>
@@ -121,7 +106,16 @@ function CountryDiscoveryHub({ data, lang, view }: { data: CountryDiscoveryResul
   </div>;
 }
 
-export default function SearchPageClient({ initialLang }: { initialLang: string }) {
+const claimSearchCopy: Record<string, { title: string; subtitle: string; action: string; missing: string }> = {
+  en: { title: "Search for Your Business", subtitle: "Find your existing unclaimed listing and request ownership. Filter by name, country, city, and category.", action: "Claim this business", missing: "Can't find your business? List it for free" },
+  pt: { title: "Procure a sua empresa", subtitle: "Encontre a sua ficha existente e solicite a propriedade. Filtre por nome, país, cidade e categoria.", action: "Reivindicar esta empresa", missing: "Não encontra a sua empresa? Registe-a gratuitamente" },
+  nl: { title: "Zoek uw bedrijf", subtitle: "Vind uw bestaande bedrijfsvermelding en vraag het eigendom aan. Filter op naam, land, stad en categorie.", action: "Claim dit bedrijf", missing: "Kunt u uw bedrijf niet vinden? Vermeld het gratis" },
+  fr: { title: "Recherchez votre entreprise", subtitle: "Trouvez votre fiche existante et demandez-en la propriété. Filtrez par nom, pays, ville et catégorie.", action: "Revendiquer cette entreprise", missing: "Vous ne trouvez pas votre entreprise ? Inscrivez-la gratuitement" },
+  de: { title: "Finden Sie Ihr Unternehmen", subtitle: "Finden Sie Ihren bestehenden Eintrag und beantragen Sie die Inhaberschaft. Filtern Sie nach Name, Land, Stadt und Kategorie.", action: "Diesen Eintrag beanspruchen", missing: "Unternehmen nicht gefunden? Kostenlos eintragen" },
+  es: { title: "Busca tu negocio", subtitle: "Encuentra tu ficha existente y solicita la propiedad. Filtra por nombre, país, ciudad y categoría.", action: "Reclamar este negocio", missing: "¿No encuentras tu negocio? Publícalo gratis" },
+};
+
+export default function SearchPageClient({ initialLang, claimableOnly = false }: { initialLang: string; claimableOnly?: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParamsUrl = useSearchParams();
@@ -158,12 +152,13 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
   const [recommendationLoading, setRecommendationLoading] = useState(false);
   const [countryDiscovery, setCountryDiscovery] = useState<CountryDiscoveryResult | null>(null);
 
-  const hasActiveSearch = Boolean(q || location || country || city || category || isMicro);
+  const hasActiveSearch = claimableOnly || Boolean(q || location || country || city || category || isMicro);
+  const claimCopy = claimSearchCopy[lang] || claimSearchCopy.en;
 
   useEffect(() => {
     const saved = window.localStorage.getItem("listacrosseu-directory-view");
-    if (saved === "grid" || saved === "list") setView(saved);
-  }, []);
+    if (!claimableOnly && (saved === "grid" || saved === "list")) setView(saved);
+  }, [claimableOnly]);
 
   function changeView(nextView: DirectoryView) {
     setView(nextView);
@@ -278,15 +273,17 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
   }, [lang, hasActiveSearch]);
 
   useEffect(() => {
-    if (!hasActiveSearch || businesses.length === 0) {
+    if (claimableOnly || !hasActiveSearch || businesses.length === 0) {
       setRecommendationGroups([]);
       return;
     }
     const source = businesses[0];
-    const categoryCandidates = getRecommendationCategoryCandidates(source.category);
+    const sourceCategories = [source.category, ...(source.additional_categories || [])]
+      .filter((item): item is Category => Boolean(item && isPublicCategory(item)));
+    const categoryCandidates = Array.from(new Set(sourceCategories.flatMap(getRecommendationCategoryCandidates))).slice(0, 12);
     const countrySlug = source.country?.slug || source.country_slug;
     const citySlug = source.city?.slug || source.city_slug;
-    if (!categoryCandidates.length || !countrySlug || !citySlug) {
+    if (!categoryCandidates.length) {
       setRecommendationGroups([]);
       return;
     }
@@ -294,35 +291,53 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
     setRecommendationLoading(true);
     const primaryIds = businesses.map((business) => business.id);
 
-    async function loadLevel(filters: { country?: string; city?: string }, exclusions: number[]) {
-      const responses = await Promise.all(categoryCandidates.map((category) => fetchBusinesses({ ...filters, category, limit: 8, exclude_ids: exclusions })));
-      const seen = new Set<number>();
-      return responses.flatMap((response) => response.results).filter((business) => {
-        if (seen.has(business.id)) return false;
-        seen.add(business.id);
-        return true;
-      }).slice(0, 8);
-    }
-
     async function loadRecommendations() {
       try {
-        const cityResults = await loadLevel({ country: countrySlug, city: citySlug }, primaryIds);
-        const cityIds = cityResults.map((business) => business.id);
-        const countryResults = await loadLevel({ country: countrySlug }, [...primaryIds, ...cityIds]);
-        const countryIds = countryResults.map((business) => business.id);
-        const europeResults = await loadLevel({}, [...primaryIds, ...cityIds, ...countryIds]);
         const seen = new Set(primaryIds);
-        const groups: RecommendationGroup[] = [];
-        const addGroup = (key: RecommendationGroup['key'], title: string, results: Business[]) => {
-          const unique = results.filter((business) => !seen.has(business.id));
-          unique.forEach((business) => seen.add(business.id));
-          if (unique.length) groups.push({ key, title, businesses: unique });
-        };
-        const copy = recommendationCopy[lang] || recommendationCopy.en;
-        addGroup('city', copy.similarCity(source.city?.localized_name || source.city?.name || citySlug), cityResults);
-        addGroup('country', copy.moreCountry(source.category?.localized_name || source.category?.name || copy.business, source.country?.localized_name || source.country?.name || countrySlug), countryResults);
-        addGroup('europe', copy.europe, europeResults);
-        if (!cancelled) setRecommendationGroups(groups);
+        const requestRelated = (filters: { country?: string; city?: string }) => fetchBusinesses({
+          ...filters,
+          lang,
+          category_any: categoryCandidates,
+          limit: 8,
+          offset: 0,
+          exclude_ids: primaryIds,
+        });
+        let results = (await requestRelated({ country: countrySlug, city: citySlug })).results;
+        if (results.length < 8 && countrySlug && citySlug) {
+          const cityIds = results.map((business) => business.id);
+          const countryResults = (await fetchBusinesses({
+            country: countrySlug,
+            lang,
+            category_any: categoryCandidates,
+            limit: 8 - results.length,
+            offset: 0,
+            exclude_ids: [...primaryIds, ...cityIds],
+          })).results;
+          results = [...results, ...countryResults];
+        }
+        const unique = results.filter((business) => {
+          if (seen.has(business.id)) return false;
+          seen.add(business.id);
+          return true;
+        }).slice(0, 8);
+        const category = sourceCategories[0];
+        const country = source.country;
+        const copy = searchPageCopy[lang] || searchPageCopy.en;
+        const group: RecommendationGroup[] = unique.length ? [{
+          key: "related",
+          title: copy.relatedHeading,
+          businesses: unique,
+          ...(category && country ? {
+            viewAllHref: localizedCountryCategoryPath(
+              lang,
+              country.localized_slug || country.slug,
+              category.parent_id ? (category.parent_localized_slug || category.parent_slug || category.localized_slug || category.slug) : (category.localized_slug || category.slug),
+              category.parent_id ? (category.localized_slug || category.slug) : undefined,
+            ),
+            viewAllLabel: copy.viewAll(category.localized_name || category.name, country.localized_name || country.name),
+          } : {}),
+        }] : [];
+        if (!cancelled) setRecommendationGroups(group);
       } catch (recommendationError) {
         console.error(recommendationError);
         if (!cancelled) setRecommendationGroups([]);
@@ -332,7 +347,7 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
     }
     loadRecommendations();
     return () => { cancelled = true; };
-  }, [businesses, hasActiveSearch, lang]);
+  }, [businesses, claimableOnly, hasActiveSearch, lang]);
 
   type SearchState = {
     q: string;
@@ -357,11 +372,12 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
         city: search.city || undefined,
         category: search.category || undefined,
         is_micro: search.isMicro ? true : undefined,
+        claimable_only: claimableOnly || undefined,
         limit,
         offset: newOffset,
       });
 
-      if (response.country_context && search.q && !search.location && !search.country && !search.city && !search.category) {
+      if (!claimableOnly && response.country_context && search.q && !search.location && !search.country && !search.city && !search.category) {
         const discovery = await fetchCountryDiscovery(response.country_context.slug, lang);
         setCountryDiscovery(discovery);
         setBusinesses([]);
@@ -371,7 +387,7 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
       }
       setCountryDiscovery(null);
 
-      if (response.canonical_location && search.q && !search.location && !search.country && !search.city && !search.category) {
+      if (!claimableOnly && response.canonical_location && search.q && !search.location && !search.country && !search.city && !search.category) {
         router.replace(response.canonical_location.path);
         return;
       }
@@ -405,9 +421,9 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
     setCity(next.city);
     setCategory(next.category);
     setIsMicro(next.isMicro);
-    if (Object.values(next).some(Boolean)) runSearch(0, next);
+    if (claimableOnly || Object.values(next).some(Boolean)) runSearch(0, next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lang, searchParamsUrl.toString()]);
+  }, [claimableOnly, lang, searchParamsUrl.toString()]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -461,18 +477,24 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
 
   const canPrev = offset > 0;
   const canNext = offset + limit < total;
+  const searchCopy = searchPageCopy[lang] || searchPageCopy.en;
+  const categorySuggestions = getSearchCategorySuggestions(categories, q);
 
   return (
     <div className="bg-slate-50">
       {/* Full-width hero band */}
       <section className="relative isolate -mt-16 pt-16 bg-gradient-to-r from-[#0a3cff] to-[#0041b8] text-white">
         <div className="mx-auto max-w-6xl px-4 py-10">
-          <h1 className="text-2xl font-semibold">
-            {uiText.data["search_title"] || t.forms.search.title}
+          <div className="flex flex-wrap items-end justify-between gap-4">
+          <div><h1 className="text-2xl font-semibold">
+            {claimableOnly ? claimCopy.title : (uiText.data["search_title"] || t.forms.search.title)}
           </h1>
           <p className="mt-1 text-sm text-blue-100">
-            {uiText.data["search_subtitle"] || t.forms.search.subtitle}
+            {claimableOnly ? claimCopy.subtitle : (uiText.data["search_subtitle"] || t.forms.search.subtitle)}
           </p>
+          </div>
+          {!claimableOnly && <Link href={`/${lang}/search-for-your-business`} className="inline-flex min-h-10 items-center rounded-lg border border-white/60 px-4 py-2 text-sm font-bold text-white hover:bg-white/10">{claimSearchCopy[lang]?.title || claimSearchCopy.en.title}</Link>}
+          </div>
         </div>
       </section>
 
@@ -619,6 +641,11 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
           </div>
         </form>
 
+        {claimableOnly && <div className="mb-8 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
+          <p className="text-sm font-medium text-slate-800">{claimCopy.subtitle}</p>
+          <Link href={localizedPath(lang, "list_business_free")} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-800">{claimCopy.missing}</Link>
+        </div>}
+
         {error && (
           <div className="mb-4 rounded-md bg-red-50 px-4 py-2 text-sm text-red-700">
             {error}
@@ -664,7 +691,7 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
                       ? discoveryHeading(t.nav.businessesIn, countryLabel(detectedCountry))
                       : t.nav.discoveryAllEurope}
                   </h2>
-                  <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  <div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
                     {discoveryBusinesses.map((business) => (
                       <BusinessCard key={business.id} business={business as any} lang={lang} />
                     ))}
@@ -696,14 +723,14 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
         {total > 0 && (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="text-sm text-slate-600">
-              {total.toLocaleString()} {t.forms.search.messages.businesses}
+            {total.toLocaleString()} {t.forms.search.messages.businesses}
               <span className="ml-2 text-xs text-slate-500">
                 ({t.forms.search.messages.resultsSummary
                   .replace("{shown}", String(businesses.length))
                   .replace("{total}", String(total))})
               </span>
             </div>
-            <DirectoryViewToggle value={view} onChange={changeView} />
+            {!claimableOnly && <DirectoryViewToggle value={view} onChange={changeView} />}
           </div>
 
         )}
@@ -728,7 +755,7 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
           </div>
         )}
 
-        {countryDiscovery ? <CountryDiscoveryHub data={countryDiscovery} lang={lang} view={view} /> : hasActiveSearch && <DirectoryBusinessSections businesses={businesses} view={view} lang={lang} />}
+        {countryDiscovery ? <CountryDiscoveryHub data={countryDiscovery} lang={lang} view={view} /> : hasActiveSearch && businesses.length > 0 && <section aria-labelledby="direct-search-results-heading" className="space-y-4"><h2 id="direct-search-results-heading" className="text-2xl font-bold text-slate-950">{searchCopy.directHeading}</h2>{claimableOnly ? <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">{businesses.map((business) => <BusinessCard key={business.id} business={business as any} lang={lang} claimHref={`/${lang}/claim?business=${business.id}&slug=${encodeURIComponent(business.slug)}`} claimLabel={claimCopy.action} />)}</div> : <DirectoryBusinessSections businesses={businesses} view={view} lang={lang} />}</section>}
 
         {hasActiveSearch && !countryDiscovery && <div className="space-y-4">
           {!loading && businesses.length === 0 && !error && (
@@ -740,6 +767,8 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
               <div className="text-xs text-slate-400 mt-1">
                 {t.forms.search.messages.noResultsHint}
               </div>
+              {categorySuggestions.length > 0 && <div className="mt-6"><h3 className="text-sm font-semibold text-slate-800">{searchCopy.categorySuggestions}</h3><div className="mt-3 flex flex-wrap justify-center gap-2">{categorySuggestions.map((item) => <Link key={item.value} href={`${pathname}?category=${encodeURIComponent(item.value)}`} className="rounded-full border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-100">{item.label}</Link>)}</div></div>}
+              <div className="mt-6 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-semibold text-blue-700"><Link href={localizedPath(lang, "categories")} className="hover:underline">{searchCopy.browseCategories}</Link><Link href={localizedPath(lang, "countries")} className="hover:underline">{searchCopy.browseCountries}</Link></div>
             </div>
           )}
         </div>}
@@ -776,10 +805,10 @@ export default function SearchPageClient({ initialLang }: { initialLang: string 
           </button>
         </div>}
 
-        {hasActiveSearch && (recommendationLoading || recommendationGroups.length > 0) && (
-          <section className="mt-12 space-y-10" aria-label={(recommendationCopy[lang] || recommendationCopy.en).heading}>
-            {recommendationLoading && recommendationGroups.length === 0 && <p className="text-sm text-slate-500">{recommendationLoadingCopy[lang] || recommendationLoadingCopy.en}</p>}
-            {recommendationGroups.map((group) => <div key={group.key}><h2 className="text-2xl font-semibold text-slate-900">{group.title}</h2><div className="mt-4 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">{group.businesses.map((business) => <SearchRecommendationCard key={business.id} business={business} lang={lang} />)}</div></div>)}
+        {!claimableOnly && hasActiveSearch && (recommendationLoading || recommendationGroups.length > 0) && (
+          <section className="mt-12 space-y-10" aria-label={searchCopy.relatedHeading}>
+            {recommendationLoading && recommendationGroups.length === 0 && <p className="text-sm text-slate-500">{searchCopy.loadingRelated}</p>}
+            {recommendationGroups.map((group) => <div key={group.key}><h2 className="text-2xl font-semibold text-slate-900">{group.title}</h2><div className="mt-4 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">{group.businesses.map((business) => <BusinessCard key={business.id} business={business as any} lang={lang} />)}</div>{group.viewAllHref && group.viewAllLabel && <Link href={group.viewAllHref} className="mt-5 inline-flex font-semibold text-blue-700 hover:underline">{group.viewAllLabel}</Link>}</div>)}
           </section>
         )}
         </div>

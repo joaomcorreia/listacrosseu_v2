@@ -66,7 +66,7 @@ export default function CategoriesPageClient() {
           <h2 className="text-2xl font-bold text-slate-900 mb-4">
             {t.messages.categoriesPage.browseTitle}
           </h2>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {[...Array(9)].map((_, i) => (
               <div
                 key={i}
@@ -170,7 +170,7 @@ export default function CategoriesPageClient() {
             {rootCategories.map((category) => <CategoryCard key={`root-${category.id}`} category={category} lang={lang} />)}
           </div>
           {childCategories.length > 0 && (
-            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid auto-rows-fr gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {childCategories.map((category) => <CategoryCard key={`child-${category.id}`} category={category} lang={lang} />)}
             </div>
           )}

@@ -357,7 +357,18 @@ export default function DashboardPageClient({ lang, initialBusinessId, initialPa
       const response = await fetch(`${PUBLIC_API_BASE_URL}/api/dashboard/businesses/${form.id}/claimed-listing/${unpublish ? 'unpublish' : 'publish'}/`, { method: 'POST', credentials: 'include', headers: { 'X-CSRFToken': csrfValue || csrfToken() } });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(d(lang, 'publishFailed'));
+        const detail = data && typeof data === 'object' && 'detail' in data ? data.detail : null;
+        const detailText = typeof detail === 'string'
+          ? detail.trim()
+          : Array.isArray(detail)
+            ? detail.map(String).join(' ')
+            : detail && typeof detail === 'object'
+              ? Object.entries(detail).flatMap(([field, messages]) => Array.isArray(messages)
+                ? messages.map((message) => String(field) + ': ' + String(message))
+                : typeof messages === 'string' ? [String(field) + ': ' + messages] : []).join(' ')
+              : '';
+        const categoryUnavailable = detailText.toLowerCase().includes('published canonical category');
+        setError(categoryUnavailable ? d(lang, 'publishCategoryUnavailable') : detailText || d(lang, 'publishFailed'));
         return;
       }
       const updated = canonicalDashboardBusiness(data);

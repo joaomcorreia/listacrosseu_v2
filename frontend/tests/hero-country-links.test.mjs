@@ -16,7 +16,7 @@ function load(path){const filename=/\.(tsx?|json)$/.test(path)?path:path+'.ts';i
  };vm.runInThisContext(`(function(require,module,exports){${src}\n})`)(require,compiledModule,compiledModule.exports);return compiledModule.exports;
 }
 const Hero=load(resolve('src/components/HomeHero.tsx')).default;
-for(const lang of ['en','nl','pt','fr'])test(`hero uses canonical country slugs and localized labels in ${lang}`,()=>{language=lang;const html=renderToStaticMarkup(React.createElement(Hero));for(const country of countries){assert.ok(html.includes(`href="/${lang}/${country.slug}"`),country.slug);assert.ok(html.includes('Localized '+country.slug));}assert.ok(html.includes('Discover 270 businesses across Europe'));assert.doesNotMatch(html,/href="[^"]*translated-/);});
+for(const lang of ['en','nl','pt','fr','de','es'])test(`hero uses canonical country slugs and localized labels in ${lang}`,()=>{language=lang;const html=renderToStaticMarkup(React.createElement(Hero));for(const country of countries){assert.ok(html.includes(`href="/${lang}/${country.slug}"`),country.slug);assert.ok(html.includes('Localized '+country.slug));}assert.ok(html.includes('Discover 270 businesses across Europe'));assert.doesNotMatch(html,/href="[^"]*translated-/);});
 
 
 test('country landing hands the resolved canonical slug to the client for every language',async()=>{
@@ -32,6 +32,5 @@ test('country landing hands the resolved canonical slug to the client for every 
   if(name.startsWith('@/components/'))return {__esModule:true,default:()=>null};
   if(name==='react/jsx-runtime')return native(name);return {};
  },compiledModule,compiledModule.exports);
- for(const lang of ['en','nl','pt','fr'])for(const row of countries){country=row;const tree=await compiledModule.exports.default({params:Promise.resolve({lang,slug:row.slug})});assert.equal(tree.props.children.props.countrySlug,row.slug);}
+ for(const lang of ['en','nl','pt','fr','de','es'])for(const row of countries){country=row;const tree=await compiledModule.exports.default({params:Promise.resolve({lang,slug:row.slug})});assert.equal(tree.props.children.props.countrySlug,row.slug);}
 });
-

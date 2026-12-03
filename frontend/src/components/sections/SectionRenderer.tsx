@@ -20,6 +20,7 @@ import ListingsTierSection from '@/components/sections/ListingsTierSection';
 import ExploreCountriesSection from '@/components/ExploreCountriesSection';
 import PopularCategoriesSection from '@/components/PopularCategoriesSection';
 import HomepageClaimedBusinesses from '@/components/HomepageClaimedBusinesses';
+import CategoryGroupsSection from '@/components/CategoryGroupsSection';
 import { useTranslations } from '@/i18n/translations';
 
 interface SectionItem {
@@ -142,6 +143,9 @@ export default function SectionRenderer({ section, lang, breadcrumbs }: SectionR
 
       case 'homepage_popular_categories':
         return <PopularCategoriesSection lang={lang || 'en'} />;
+
+      case 'homepage_category_groups':
+        return <CategoryGroupsSection lang={lang || 'en'} />;
 
       case 'homepage_claimed_businesses':
         return <HomepageClaimedBusinesses lang={lang || 'en'} />;

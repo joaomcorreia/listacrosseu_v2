@@ -1,6 +1,5 @@
 import Container from '@/components/Container';
 import CategoryMarquee from '@/components/home/CategoryMarquee';
-import AdPlaceholder from '@/components/ads/AdPlaceholder';
 import { useTranslations } from '@/i18n/translations';
 
 interface Section {
@@ -41,12 +40,6 @@ export function CategoryGridSection({ section, lang = 'en' }: CategoryGridSectio
         {/* Category Marquee Slider */}
         <CategoryMarquee lang={lang} />
         
-        {/* Inline Ad Placement */}
-        <div className="mt-12">
-          <div className="mx-auto max-w-4xl px-4">
-            <AdPlaceholder variant="banner" />
-          </div>
-        </div>
       </Container>
     </section>
   );
