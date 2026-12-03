@@ -2,11 +2,8 @@ import type { NextConfig } from "next";
 import { resolve } from "node:path";
 import { resolveBackendUrl } from "./src/lib/backend-url";
 
-const backendUrl = resolveBackendUrl();
-
 const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1"],
-  env: { BACKEND_URL: backendUrl },
   reactStrictMode: true,
   ...(process.platform === "win32"
     ? {
@@ -39,6 +36,7 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     if (process.env.NODE_ENV !== "development") return [];
+    const backendUrl = resolveBackendUrl();
     return {
       afterFiles: [
         { source: "/api/:path*/", destination: `${backendUrl}/api/:path*/` },

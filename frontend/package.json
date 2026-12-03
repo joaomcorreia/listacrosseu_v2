@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "set NEXT_DISABLE_TURBOPACK=1 && next dev",
-    "build": "next build",
+    "build": "next build && npm run validate:production-artifact",
+    "validate:production-artifact": "node scripts/validate-production-artifact.mjs",
     "build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build.ps1",
     "validate": "npm run lint && npx tsc --noEmit && npm run build",
     "validate:windows": "npm run lint && npx tsc --noEmit && npm run build:windows",
