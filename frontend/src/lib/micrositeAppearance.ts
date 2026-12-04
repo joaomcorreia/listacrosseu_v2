@@ -43,6 +43,35 @@ const validColor = (value: string | undefined, fallback: string) =>
 export const DEFAULT_CLAIMED_BUSINESS_BACKGROUND = '/images/eu-map-default-background.png';
 export const DEFAULT_CLAIMED_CONTACT_BACKGROUND_COLOR = '#0F172A';
 
+const MICROSITE_BACKGROUND_OVERRIDE_KEYS = [
+  'background_mode',
+  'background_image',
+  'background_color',
+  'gradient_color_1',
+  'gradient_color_2',
+  'gradient_direction',
+] as const;
+
+/** Remove only a section's background customization, preserving its other appearance overrides. */
+export function removeMicrositeBackgroundOverride(
+  source: Pick<AppearanceSource, 'microsite_backgrounds' | 'microsite_appearance'>,
+  section: string,
+): Pick<AppearanceSource, 'microsite_backgrounds' | 'microsite_appearance'> {
+  const backgrounds = { ...(source.microsite_backgrounds || {}) };
+  delete backgrounds[section];
+
+  const appearances = { ...(source.microsite_appearance || {}) };
+  if (appearances[section]) {
+    const appearance = { ...appearances[section] };
+    for (const key of MICROSITE_BACKGROUND_OVERRIDE_KEYS) delete appearance[key];
+    if (Object.keys(appearance).length) appearances[section] = appearance;
+    else delete appearances[section];
+  }
+
+  return { microsite_backgrounds: backgrounds, microsite_appearance: appearances };
+}
+
+
 /** Resolve the same published section appearance used by the microsite renderer. */
 export function resolvePublishedMicrositeAppearance(
   source: AppearanceSource,

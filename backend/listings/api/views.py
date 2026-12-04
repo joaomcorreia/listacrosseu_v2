@@ -2,6 +2,9 @@ from listings.email_delivery import notify_after_commit, EmailCooldown
 from listings.verification_funnel import ClaimCreationAccountThrottle, ClaimCreationIPThrottle, serialized_claim
 import logging
 import json
+from xml.sax.saxutils import escape as escape_xml
+from pathlib import Path
+import base64
 import re
 import uuid
 from io import BytesIO
@@ -128,7 +131,7 @@ def _natural_search_entities(value, *, include_search_only=False):
 
 @require_GET
 def microsite_qr_code(request):
-    """Generate a local QR image for a canonical public MicroSite path."""
+    """Generate a print-ready, branded QR asset for a canonical public MicroSite path."""
     path = str(request.GET.get("path") or "")
     image_format = str(request.GET.get("format") or "png").lower()
     if (image_format not in {"png", "svg"} or not re.fullmatch(r"/(?:en|pt|nl|fr|de|es)/[a-zA-Z0-9/_-]{1,500}", path)
@@ -138,17 +141,82 @@ def microsite_qr_code(request):
     try:
         import qrcode
         from qrcode.constants import ERROR_CORRECT_H
+        from PIL import Image, ImageDraw, ImageFont
+
         target = f"https://listacross.eu{path}"
-        qr = qrcode.QRCode(version=None, error_correction=ERROR_CORRECT_H, box_size=16 if image_format == "png" else 1, border=4)
+        qr = qrcode.QRCode(version=None, error_correction=ERROR_CORRECT_H, box_size=24, border=4)
         qr.add_data(target)
         qr.make(fit=True)
+        logo_path = Path(settings.BASE_DIR).parent / "frontend" / "public" / "images" / "listacrosseu-logo.png"
+        logo_bytes = logo_path.read_bytes()
+        logo = Image.open(BytesIO(logo_bytes)).convert("RGBA")
+        labels = {
+            "en": "Visit Us", "pt": "Visite-nos", "nl": "Bezoek ons",
+            "fr": "Visitez-nous", "de": "Besuchen Sie uns", "es": "Visítanos",
+        }
+        visit_label = labels[path.split("/", 2)[1]]
+
+        qr_image = qr.make_image(fill_color="black", back_color="white").convert("RGBA")
+        qr_width, qr_height = qr_image.size
+        logo_diameter = round(qr_width * 0.18)
+        backing_diameter = round(qr_width * 0.235)
+        logo.thumbnail((logo_diameter, logo_diameter), Image.Resampling.LANCZOS)
+        logo_x = (qr_width - logo.width) // 2
+        logo_y = (qr_height - logo.height) // 2
+        backing = Image.new("RGBA", (backing_diameter, backing_diameter), (255, 255, 255, 0))
+        ImageDraw.Draw(backing).ellipse((0, 0, backing_diameter - 1, backing_diameter - 1), fill="white")
+        qr_image.alpha_composite(backing, ((qr_width - backing_diameter) // 2, (qr_height - backing_diameter) // 2))
+        qr_image.alpha_composite(logo, (logo_x, logo_y))
+
+        header_height = max(120, round(qr_width * 0.24))
+        footer_height = max(96, round(qr_width * 0.18))
+        canvas_height = header_height + qr_height + footer_height
+        font_size = max(54, round(qr_width * 0.085))
+        try:
+            font = ImageFont.truetype("DejaVuSans-Bold.ttf", font_size)
+        except OSError:
+            font = ImageFont.load_default(size=font_size)
+
         buffer = BytesIO()
         if image_format == "svg":
-            from qrcode.image.svg import SvgPathImage
-            qr.make_image(image_factory=SvgPathImage, fill_color="black", back_color="white").save(buffer)
+            matrix = qr.get_matrix()
+            modules = len(matrix)
+            path_parts = []
+            for y, row in enumerate(matrix):
+                for x, dark in enumerate(row):
+                    if dark:
+                        path_parts.append(f"M{x} {y}h1v1h-1z")
+            scale = qr_width / modules
+            module_path = "".join(path_parts)
+            logo_data = base64.b64encode(logo_bytes).decode("ascii")
+            center_x = qr_width / 2
+            center_y = header_height + qr_height / 2
+            logo_display = qr_width * 0.18
+            backing_radius = qr_width * 0.1175
+            svg = (
+                f'<svg xmlns="http://www.w3.org/2000/svg" width="{qr_width}px" height="{canvas_height}px" '
+                f'viewBox="0 0 {qr_width} {canvas_height}" role="img" aria-labelledby="qr-title">'
+                f'<title id="qr-title">{escape_xml(visit_label)} — ListAcross EU</title>'
+                f'<rect width="100%" height="100%" fill="#fff"/>'
+                f'<text x="{center_x}" y="{header_height / 2}" text-anchor="middle" dominant-baseline="central" '
+                f'font-family="Arial, Helvetica, sans-serif" font-size="{font_size}" font-weight="700" fill="#111">{escape_xml(visit_label)}</text>'
+                f'<g transform="translate(0 {header_height}) scale({scale})"><path d="{module_path}" fill="#000"/></g>'
+                f'<circle cx="{center_x}" cy="{center_y}" r="{backing_radius}" fill="#fff"/>'
+                f'<image href="data:image/png;base64,{logo_data}" x="{center_x - logo_display / 2}" y="{center_y - logo_display / 2}" '
+                f'width="{logo_display}" height="{logo_display}" preserveAspectRatio="xMidYMid meet"/>'
+                f'<text x="{center_x}" y="{header_height + qr_height + footer_height / 2}" text-anchor="middle" dominant-baseline="central" '
+                f'font-family="Arial, Helvetica, sans-serif" font-size="{round(font_size * 0.82)}" font-weight="700" fill="#111">ListAcross EU</text>'
+                '</svg>'
+            )
+            buffer.write(svg.encode("utf-8"))
             content_type = "image/svg+xml"
         else:
-            qr.make_image(fill_color="black", back_color="white").save(buffer, format="PNG", optimize=True)
+            canvas = Image.new("RGB", (qr_width, canvas_height), "white")
+            canvas.paste(qr_image.convert("RGB"), (0, header_height))
+            draw = ImageDraw.Draw(canvas)
+            draw.text((qr_width / 2, header_height / 2), visit_label, fill="#111111", font=font, anchor="mm")
+            draw.text((qr_width / 2, header_height + qr_height + footer_height / 2), "ListAcross EU", fill="#111111", font=font, anchor="mm")
+            canvas.save(buffer, format="PNG", optimize=True, dpi=(300, 300))
             content_type = "image/png"
     except Exception:
         logger.exception("Local MicroSite QR generation failed")

@@ -22,6 +22,8 @@ export type ClaimedListingViewData = import('@/lib/micrositeVideos').MicroSiteEx
   section_2_title?: string;
   description_3?: string;
   section_3_title?: string;
+  microsite_section_titles?: Record<string, string>;
+  microsite_menu_labels?: Record<string, string>;
   logo_url?: string;
   image_url?: string;
   gallery_images?: string[];
@@ -32,6 +34,7 @@ export type ClaimedListingViewData = import('@/lib/micrositeVideos').MicroSiteEx
   website?: string;
   contact_email?: string;
   whatsapp_number?: string;
+  social_links?: Record<string, string>;
   address?: string;
   address_line1?: string;
   postal_code?: string;
@@ -67,7 +70,7 @@ export type ClaimedListingViewData = import('@/lib/micrositeVideos').MicroSiteEx
   microsite_contact_qr_enabled?: boolean;
 };
 
-export default function ClaimedListingRenderer({ listing, lang = 'en', categoryLinkLang = lang, preview = false, allowEditorSections = false, initialSection, onPageChange, onMicroSiteLanguageChange }: { listing: ClaimedListingViewData; lang?: string; categoryLinkLang?: string; preview?: boolean; allowEditorSections?: boolean; initialSection?: RegisteredMicrositePageId; onPageChange?: (section: RegisteredMicrositePageId) => void; onMicroSiteLanguageChange?: (language: string) => void }) {
+export default function ClaimedListingRenderer({ listing, lang = 'en', categoryLinkLang = lang, preview = false, allowEditorSections = false, initialSection, onPageChange, onMicroSiteLanguageChange,  }: { listing: ClaimedListingViewData; lang?: string; categoryLinkLang?: string; preview?: boolean; allowEditorSections?: boolean; initialSection?: RegisteredMicrositePageId; onPageChange?: (section: RegisteredMicrositePageId) => void; onMicroSiteLanguageChange?: (language: string) => void }) {
   // Preview and public output intentionally share the same read-only layout.
   // Keep the prop for existing callers, but do not create a second visual
   // representation for previews.

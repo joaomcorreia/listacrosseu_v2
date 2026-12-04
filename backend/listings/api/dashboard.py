@@ -2136,7 +2136,7 @@ def dashboard_payload(business, request):
     claimed = claimed_listing_container(business)
     draft = claimed.get("draft") if isinstance(claimed.get("draft"), dict) else None
     if draft:
-        for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "products", "microsite_services", "opening_hours", "microsite_timezone", "faq_items", "section_enabled", "microsite_page_order"):
+        for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "microsite_section_titles", "microsite_menu_labels", "why_choose_reasons", "source_content_language", "address", "address_line1", "postal_code", "phone", "contact_email", "whatsapp_number", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "languages", "visibility", "additional_category_ids", "city_name", "services", "products", "microsite_services", "opening_hours", "microsite_timezone", "faq_items", "section_enabled", "microsite_page_order"):
             if field in draft:
                 data[field] = draft[field]
         data["region"] = draft.get("region", "")
@@ -2329,6 +2329,31 @@ class DashboardClaimedListingDraftView(APIView):
 
     def get(self, request, business_id):
         business = _claimed_business_for_private_editing(request, business_id)
+        return Response(dashboard_payload(business, request))
+
+    @transaction.atomic
+    def patch(self, request, business_id):
+        """Reset one saved owner appearance override without touching other draft fields."""
+        business = _claimed_business_for_private_editing(request, business_id)
+        section = str(request.data.get("reset_appearance_section") or "")
+        if section not in self.APPEARANCE_SECTIONS:
+            return Response({"detail": "Choose a valid MicroSite section."}, status=status.HTTP_400_BAD_REQUEST)
+
+        sidebar = deepcopy(business.premium_sidebar) if isinstance(business.premium_sidebar, dict) else {}
+        claimed = sidebar.get("_claimed_listing") if isinstance(sidebar.get("_claimed_listing"), dict) else {}
+        draft = deepcopy(claimed.get("draft")) if isinstance(claimed.get("draft"), dict) else {}
+        appearances = draft.get("microsite_appearance") if isinstance(draft.get("microsite_appearance"), dict) else {}
+        backgrounds = draft.get("microsite_backgrounds") if isinstance(draft.get("microsite_backgrounds"), dict) else {}
+        appearances = dict(appearances)
+        backgrounds = dict(backgrounds)
+        appearances.pop(section, None)
+        backgrounds.pop(section, None)
+        draft["microsite_appearance"] = appearances
+        draft["microsite_backgrounds"] = backgrounds
+        claimed["draft"] = draft
+        sidebar["_claimed_listing"] = claimed
+        business.premium_sidebar = sidebar
+        business.save(update_fields=["premium_sidebar"])
         return Response(dashboard_payload(business, request))
 
     @transaction.atomic
@@ -2601,7 +2626,11 @@ class DashboardClaimedListingBackgroundView(APIView):
             backgrounds.pop(section, None)
             if section in appearances:
                 appearance = dict(appearances[section])
-                appearance.pop("background_image", None)
+                for key in (
+                    "background_mode", "background_image", "background_color",
+                    "gradient_color_1", "gradient_color_2", "gradient_direction",
+                ):
+                    appearance.pop(key, None)
                 # Keep an empty section marker so older dashboard payloads can
                 # distinguish an explicit reset from an unavailable section;
                 # the resolver treats it as no business override.

@@ -81,6 +81,10 @@ COLLECTIONS = {
     'faq_items': ('faq', {'question': 'title', 'answer': 'body'}),
     'microsite_videos': ('videos', {'title': 'title', 'description': 'body'}),
 }
+MICROSITE_LABEL_SECTION_IDS = frozenset({
+    'business', 'about', 'what_we_do', 'products', 'services', 'why_choose',
+    'photos', 'videos', 'hours', 'faq', 'contact',
+})
 
 
 def _approved_shared_term(key, value, target):
@@ -170,6 +174,18 @@ def _bindings(snapshot):
     for field, path in SCALARS.items():
         if isinstance(snapshot.get(field), str):
             yield _path(path), (field,), snapshot[field]
+    # Owner-authored MicroSite titles and navigation labels use stable section
+    # IDs, so translations remain attached when the owner reorders sections.
+    for field, canonical_field in (
+        ('microsite_section_titles', 'title'),
+        ('microsite_menu_labels', 'menu_label'),
+    ):
+        values = snapshot.get(field)
+        if not isinstance(values, dict):
+            continue
+        for section_id, value in values.items():
+            if section_id in MICROSITE_LABEL_SECTION_IDS and isinstance(value, str):
+                yield _path((section_id, canonical_field)), (field, section_id), value
     for field, (section, names) in COLLECTIONS.items():
         rows = snapshot.get(field, [])
         if not isinstance(rows, list):

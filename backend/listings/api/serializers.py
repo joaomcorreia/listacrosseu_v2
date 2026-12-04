@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.db.models import Q, Count
 from listings.models import Country, City, Town, Category, Business, BusinessClaimRequest
-from listings.claim_flow import is_public_claimed_listing, public_claimed_presentation
+from listings.claim_flow import is_public_claimed_listing, public_claimed_presentation, public_social_links
 from listings.microsite_defaults import platform_defaults, platform_page_order
 from listings.url_localization import public_business_slug
 from listings.media_urls import browser_media_url, normalize_browser_media
@@ -9,6 +9,8 @@ from listings.country_media import country_thumbnail_url
 from listings.public_querysets import public_business_count, public_businesses
 
 
+# Only these direct values are part of the public listing API. Owner/account
+# objects and unpublished editor state never cross this boundary.
 PUBLIC_PREMIUM_SIDEBAR_FIELDS = (
     "sidebar_highlight",
     "services",
@@ -338,8 +340,8 @@ class BusinessSerializer(serializers.ModelSerializer):
         if "microsite_page_order_default" not in self.context:
             self.context["microsite_page_order_default"] = platform_page_order()
         data["microsite_page_order_default"] = self.context["microsite_page_order_default"]
-        # Project public sidebar fields explicitly. Owner/account JSON, drafts,
-        # and editor metadata must never cross this serialization boundary.
+        # Do not serialize the internal JSON object and redact it afterward.
+        # Public fields are projected explicitly after visibility is resolved.
         sidebar = instance.premium_sidebar if isinstance(instance.premium_sidebar, dict) else {}
         # A claimed presentation overrides the normal Business fields when it
         # exists.  Claimed/public businesses without a snapshot still render
@@ -350,9 +352,10 @@ class BusinessSerializer(serializers.ModelSerializer):
         if claimed_published_at:
             data["claimed_published_at"] = claimed_published_at.isoformat()
         if published:
-            for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "address", "address_line1", "postal_code", "phone", "website", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "business_type", "region", "contact_email", "whatsapp_number", "languages", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "services", "products", "microsite_services", "opening_hours", "microsite_timezone", "faq_items", "section_enabled", "microsite_page_order"):
+            for field in ("name", "description", "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "section_1_title", "description_2", "section_2_title", "description_3", "section_3_title", "microsite_section_titles", "microsite_menu_labels", "address", "address_line1", "postal_code", "phone", "website", "social_links", "logo_url", "image_url", "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "business_type", "region", "contact_email", "whatsapp_number", "languages", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "services", "products", "microsite_services", "opening_hours", "microsite_timezone", "faq_items", "section_enabled", "microsite_page_order"):
                 if field in published:
                     data[field] = published[field]
+        data["social_links"] = public_social_links(published.get("social_links")) if published else {}
         if not data.get("languages") and isinstance(instance.spoken_languages, list):
             data["languages"] = instance.spoken_languages
         data["keywords"] = normalize_keywords(instance.keywords)
@@ -440,8 +443,9 @@ class BusinessSerializer(serializers.ModelSerializer):
             }
             language = requested_language(self.context)
             ready_languages = set(config.get("ready", ()))
-            # Do not present an enabled-but-incomplete target as translated.
-            # Until required published fields are current, serve the source language.
+            # Public MicroSites must not render an enabled-but-incomplete target
+            # as translated content. Until every required published field is
+            # current, serve only the source language snapshot.
             if language in ready_languages and snapshot is not None:
                 job = translation_job_for_business(instance)
                 translated = apply_overlay(snapshot, job.state if job else {}, language, channel="published")
@@ -451,6 +455,9 @@ class BusinessSerializer(serializers.ModelSerializer):
             data["content_translation"] = {
                 "source_language": review["source_language"],
                 "language": language if language in ready_languages else (config.get("primary") or review["source_language"]),
+                # The requested language may be enabled while its published
+                # snapshot is incomplete. Keep this status aligned with the
+                # same readiness gate used by the language selector.
                 "status": ("needs_update" if language in config.get("enabled", ())
                            and language != config.get("primary")
                            and language not in ready_languages else review["status"]),
@@ -472,7 +479,7 @@ class BusinessSerializer(serializers.ModelSerializer):
                 "address", "address_line1", "postal_code", "latitude", "longitude",
                 "website", "phone", "email", "contact_email", "whatsapp_number", "owner_name", "region", "logo_url",
                 "image_url", "premium_content", "premium_images",
-                "premium_sidebar", "employee_count",
+                "employee_count",
             ):
                 data[field] = None if field in {"latitude", "longitude"} else ""
             data["accent_color"] = ""

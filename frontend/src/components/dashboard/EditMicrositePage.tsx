@@ -26,13 +26,14 @@ type Layer = 'border' | 'overlay' | 'background' | 'text';
 type Selection = { layer: Layer; section: string; elementKey?: string; textRole?: 'heading' | 'body' };
 const LAYERS: Layer[] = ['background','border','overlay','text'];
 const LABELS: Record<Layer, string> = { border: 'border', overlay: 'overlay', background: 'background', text: 'text' };
-const SECTION_TITLE_FIELDS: Partial<Record<Section, keyof DashboardBusiness>> = { about: 'section_1_title', what_we_do: 'section_2_title', why_choose: 'section_3_title', videos: 'videos_section_title' };
+const LEGACY_SECTION_TITLE_FIELDS: Partial<Record<Section, keyof DashboardBusiness>> = { about: 'section_1_title', what_we_do: 'section_2_title', why_choose: 'section_3_title', videos: 'videos_section_title' };
 
 type Section = import('@/lib/owner-microsite-navigation').OwnerMicroSiteSection;
-export default function EditMicrositePage({ business, lang, saving, uploading, save, publish, unpublish, notice, setBusiness, uploadBackground, removeBackground, published, publicHref, publishError, activeSection, onSectionChange }: {
+export default function EditMicrositePage({ business, lang, saving, uploading, save, publish, unpublish, notice, setBusiness, uploadBackground, removeBackground, resetAppearance, published, publicHref, publishError, activeSection, onSectionChange }: {
   business: Business; lang: string; saving: boolean; uploading: boolean; save: () => Promise<void>; unpublish: () => Promise<void>; notice: string; publish: () => Promise<void>;
   setBusiness: (update: (current: Business) => Business) => void;
   uploadBackground: (file: File, section: string) => Promise<void>; removeBackground: (section: string) => Promise<void>;
+  resetAppearance: (section: string) => Promise<void>;
   published: boolean; publicHref: string; publishError: string; activeSection: Section; onSectionChange: (section: Section) => void;
 }) {
 
@@ -43,7 +44,8 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
   const [saveMessage, setSaveMessage] = useState('');
   const [modalSaveError, setModalSaveError] = useState('');
   const [sourceTextDirty, setSourceTextDirty] = useState(false);
-  const [appearanceDirty, setAppearanceDirty] = useState(false);
+  const [dirtyAppearanceSections, setDirtyAppearanceSections] = useState<Set<string>>(new Set());
+  const [resettingAppearanceSection, setResettingAppearanceSection] = useState<string | null>(null);
   const setContentBusiness = useCallback((update: (current: Business) => Business) => {
     setBusiness(update);
     setSourceTextDirty(true);
@@ -76,13 +78,20 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
   const editorCopy = getMicroSiteEditorCopy(lang);
   const whyChooseCopy = getWhyChooseEditorCopy(lang);
   const sectionTitle = microCopy[sectionTitleKey as keyof typeof microCopy];
-  const [editingTitle, setEditingTitle] = useState<{ section: Section; value: string } | null>(null);
+  const [editingTitle, setEditingTitle] = useState<{ section: Section; heading: string; menuLabel: string } | null>(null);
+  const defaultMenuLabel = (id: Section) => {
+    const key = OWNER_MICROSITE_SECTIONS.find((section) => section.id === id)?.uiKey;
+    if (id === 'contact') return microCopy.utilityContact;
+    return key ? String(microCopy[key as keyof typeof microCopy] || id) : id;
+  };
   const sectionLabel = (id: Section) => {
     const key = OWNER_MICROSITE_SECTIONS.find((section) => section.id === id)?.uiKey;
     const translated = key ? microCopy[key as keyof typeof microCopy] : '';
-    const field = SECTION_TITLE_FIELDS[id];
+    const customTitle = String(business.microsite_section_titles?.[id] || '').trim();
+    if (customTitle) return customTitle;
+    const field = LEGACY_SECTION_TITLE_FIELDS[id];
     const custom = field ? String(business[field] || '').trim() : '';
-    return custom || translated || id;
+    return custom || (id === 'business' ? business.name : translated) || id;
   };
   const inheritedPageOrder = normalizeMicrositePageOrder(business.microsite_page_order_default || MICROSITE_SYSTEM_PAGE_ORDER);
   const pageOrder = normalizeMicrositePageOrder(business.microsite_page_order || inheritedPageOrder);
@@ -91,7 +100,15 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     setSourceTextDirty(true);
     setSaveMessage('Unsaved page order changes. Save the draft and publish to update the live MicroSite.');
   };
-  const restoreSectionDefaults = (section: string) => {
+  const restoreSectionDefaults = async (section: string) => {
+    setResettingAppearanceSection(section);
+    try {
+      await resetAppearance(section);
+    } catch {
+      setSaveMessage('Could not reset this section. Please try again.');
+      setResettingAppearanceSection(null);
+      return;
+    }
     setBusiness(current => {
       const appearance = { ...(current.microsite_appearance || {}) };
       delete appearance[section];
@@ -99,26 +116,41 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
       delete backgrounds[section];
       return { ...current, microsite_appearance: appearance, microsite_backgrounds: backgrounds };
     });
-    setAppearanceDirty(true);
+    setDirtyAppearanceSections(current => { const next = new Set(current); next.delete(section); return next; });
     setSelected(current => current?.section === section ? null : current);
     setHovered(current => current?.section === section ? null : current);
     setPanelOpen(false);
-    setSaveMessage('Section defaults restored for this draft. Save and publish to update the live MicroSite.');
+    setSaveMessage('Section appearance reset to the current Operations defaults.');
+    setResettingAppearanceSection(null);
   };
   const accordionPanels = pageOrder.map((id) => OWNER_MICROSITE_SECTIONS.find((section) => section.id === id)).filter((section): section is typeof OWNER_MICROSITE_SECTIONS[number] => Boolean(section)).map(({ id }, index) => {
       const sectionId = id as Section;
       const label = sectionLabel(sectionId);
       const available = id === 'business' || business.microsite_defaults?.[id]?.available_to_businesses !== false;
       const visible = id === 'business' || business.section_enabled?.[id] !== false;
-      const titleField = SECTION_TITLE_FIELDS[sectionId];
-      const titleAction = titleField ? (editingTitle?.section === sectionId
+      const titleAction = editingTitle?.section === sectionId
         ? <div className="flex flex-wrap items-center gap-1 px-1" onClick={(event) => event.stopPropagation()}>
             <label className="sr-only" htmlFor={`microsite-title-${id}`}>{editorCopy.sectionTitle}</label>
-            <input id={`microsite-title-${id}`} autoFocus maxLength={120} value={editingTitle.value} onChange={(event) => setEditingTitle((current) => current ? { ...current, value: event.target.value } : current)} className="h-9 w-40 rounded-md border border-slate-300 px-2 text-sm" />
-            <button type="button" onClick={() => { const value = editingTitle.value.trim(); setContentBusiness((current) => ({ ...current, [titleField]: value })); setEditingTitle(null); }} className="min-h-9 rounded-md bg-blue-700 px-2 text-xs font-bold text-white">{editorCopy.apply}</button>
+            <input id={`microsite-title-${id}`} autoFocus maxLength={120} value={editingTitle.heading} onChange={(event) => setEditingTitle((current) => current ? { ...current, heading: event.target.value } : current)} className="h-9 w-40 rounded-md border border-slate-300 px-2 text-sm" />
+            <label className="sr-only" htmlFor={`microsite-menu-label-${id}`}>{editorCopy.menuLabel}</label>
+            <input id={`microsite-menu-label-${id}`} maxLength={80} value={editingTitle.menuLabel} onChange={(event) => setEditingTitle((current) => current ? { ...current, menuLabel: event.target.value } : current)} className="h-9 w-40 rounded-md border border-slate-300 px-2 text-sm" />
+            <button type="button" onClick={() => {
+              const { section, heading, menuLabel } = editingTitle;
+              const titles = { ...(business.microsite_section_titles || {}) };
+              const menus = { ...(business.microsite_menu_labels || {}) };
+              if (heading.trim()) titles[section] = heading.trim(); else delete titles[section];
+              if (menuLabel.trim()) menus[section] = menuLabel.trim(); else delete menus[section];
+              setContentBusiness((current) => ({ ...current, microsite_section_titles: titles, microsite_menu_labels: menus }));
+              setEditingTitle(null);
+            }} className="min-h-9 rounded-md bg-blue-700 px-2 text-xs font-bold text-white">{editorCopy.apply}</button>
             <button type="button" onClick={() => setEditingTitle(null)} className="min-h-9 rounded-md border border-slate-300 px-2 text-xs font-bold text-slate-800">{editorCopy.cancel}</button>
           </div>
-        : <button type="button" aria-label={`${editorCopy.editTitle}: ${label}`} title={editorCopy.editTitle} onClick={(event) => { event.stopPropagation(); setEditingTitle({ section: sectionId, value: String(business[titleField] || '') }); }} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"><Pencil className="h-4 w-4" aria-hidden="true" /><span className="sr-only">{editorCopy.editTitle}</span></button>) : undefined;
+        : <button type="button" aria-label={`${editorCopy.editTitle}: ${label}`} title={editorCopy.editTitle} onClick={(event) => {
+            event.stopPropagation();
+            const heading = business.microsite_section_titles?.[sectionId] || (LEGACY_SECTION_TITLE_FIELDS[sectionId] ? String(business[LEGACY_SECTION_TITLE_FIELDS[sectionId]!] || '') : '') || (sectionId === 'business' ? business.name : label);
+            const menuLabel = business.microsite_menu_labels?.[sectionId] || defaultMenuLabel(sectionId);
+            setEditingTitle({ section: sectionId, heading, menuLabel });
+          }} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700"><Pencil className="h-4 w-4" aria-hidden="true" /><span className="sr-only">{editorCopy.editTitle}</span></button>;
       return {
         id: `section-${id}`, title: label, titleAction, onOpen: () => onSectionChange(sectionId),
         actions: <><button type="button" disabled={id === 'business' || index < 2} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, -1))} aria-label={`${editorCopy.moveUp}: ${label}`} className="min-h-10 rounded border px-3 disabled:opacity-40">↑</button><button type="button" disabled={id === 'business' || index === pageOrder.length - 1} onClick={() => changePageOrder(moveMicrositePage(pageOrder, id, 1))} aria-label={`${editorCopy.moveDown}: ${label}`} className="min-h-10 rounded border px-3 disabled:opacity-40">↓</button></>,
@@ -129,7 +161,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
           {selected?.section === id && panelOpen && <section ref={panelRef} data-microsite-settings aria-label={`Edit ${LABELS[selected.layer]}`} style={{ '--edit-panel-left': `${panelPosition.x}px`, '--edit-panel-top': `${panelPosition.y}px` } as React.CSSProperties} className="edit-microsite-settings absolute z-[60] max-h-[min(80svh,40rem)] w-[min(48rem,calc(100%-1rem))] overflow-y-auto rounded-xl border border-blue-200 bg-white p-3 text-slate-900 shadow-2xl">
             <div className="flex items-start justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wider text-blue-700">{id.replaceAll('_', ' ')}</p><h4 className="text-base font-black text-slate-950">Edit {LABELS[selected.layer]}</h4></div><button type="button" onClick={() => { setSelected(null); setPanelOpen(false); }} className="rounded px-2 py-1 text-sm font-semibold text-slate-700 hover:bg-slate-100">Done</button></div>
             <p className="mt-2 text-sm text-slate-700">Changes update this preview immediately. Save the draft and publish when you are ready.</p>
-            <MicroSiteAppearancePanel section={id} label={label} lang={lang} appearance={appearance(id)} visible={visible} available={available} uploading={uploading} expanded onAppearanceChange={(patch) => updateAppearance(id, patch)} onVisibilityChange={(checked) => { setBusiness(current => ({ ...current, section_enabled: { ...(current.section_enabled || {}), [id]: checked } })); setSourceTextDirty(true); setSaveMessage('Unsaved section visibility changes.'); }} onRestoreDefaults={() => restoreSectionDefaults(id)} onUploadBackground={(file) => uploadBackground(file, id)} onRemoveBackground={() => remove(id)} />
+            <MicroSiteAppearancePanel section={id} label={label} lang={lang} appearance={appearance(id)} visible={visible} available={available} uploading={uploading || resettingAppearanceSection === id} expanded onAppearanceChange={(patch) => updateAppearance(id, patch)} onVisibilityChange={(checked) => { setBusiness(current => ({ ...current, section_enabled: { ...(current.section_enabled || {}), [id]: checked } })); setSourceTextDirty(true); setSaveMessage('Unsaved section visibility changes.'); }} onRestoreDefaults={() => restoreSectionDefaults(id)} onUploadBackground={(file) => uploadBackground(file, id)} onRemoveBackground={() => remove(id)} />
             {selected.layer === 'text' && <button type="button" className="mt-2 min-h-9 font-bold text-blue-800" onClick={() => openEditorForSection(id)}>Manage {label} content</button>}
           </section>}
           <SinglePageClaimedMicroSite listing={{ ...business, is_owner_preview: true }} lang={lang} editorSection={id} onEditorSectionChange={onSectionChange} />
@@ -324,7 +356,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
 
   const updateAppearance = (section: string, patch: Partial<PublishedMicrositeAppearance>) => {
     setSaveMessage('Unsaved appearance changes.');
-    setAppearanceDirty(true);
+    setDirtyAppearanceSections(current => new Set(current).add(section));
     setBusiness((current) => ({
       ...current,
       microsite_appearance: {
@@ -334,7 +366,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     }));
   };
   const remove = removeBackground;
-  const hasLocalUnsavedChanges = sourceTextDirty || appearanceDirty || videoSectionDirty || faqSectionDirty || openingHoursSectionDirty;
+  const hasLocalUnsavedChanges = sourceTextDirty || dirtyAppearanceSections.size > 0 || videoSectionDirty || faqSectionDirty || openingHoursSectionDirty;
 
   const saveVideosDraft = async (): Promise<boolean> => {
     const saved = await saveDraft();
@@ -361,7 +393,7 @@ export default function EditMicrositePage({ business, lang, saving, uploading, s
     try {
       await save();
       setSourceTextDirty(false);
-      setAppearanceDirty(false);
+      setDirtyAppearanceSections(new Set());
       setVideosAtOpen(videoSectionDraft(business));
       setVideosFormPending(false);
       setFaqAtOpen(faqSectionDraft(business));

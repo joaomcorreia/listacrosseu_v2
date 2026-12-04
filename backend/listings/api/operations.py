@@ -1,6 +1,7 @@
 """Read-only staff operations reporting for users and their businesses."""
 
 from collections import defaultdict
+import logging
 from io import BytesIO
 from uuid import uuid4
 from django.core.files.base import ContentFile
@@ -29,6 +30,8 @@ from listings.api.serializers import CountrySerializer
 from listings.public_querysets import distinct_business_count
 from listings.country_media import build_country_thumbnail, delete_country_thumbnail
 from listings.services.category_classification import classify_category
+
+logger = logging.getLogger(__name__)
 
 
 def _normalized_text(value):
@@ -530,7 +533,15 @@ class OperationsCountryMediaView(APIView):
         delete_country_thumbnail(country)
         country.image = upload
         country.save(update_fields=["image"])
-        build_country_thumbnail(country)
+        try:
+            build_country_thumbnail(country)
+        except Exception:
+            # The uploaded original is authoritative; the thumbnail is optional.
+            try:
+                delete_country_thumbnail(country)
+            except Exception:
+                logger.debug("Country thumbnail cleanup failed for country_id=%s", country.pk)
+            logger.warning("Country thumbnail generation failed for country_id=%s", country.pk)
         if old_name and old_name != country.image.name:
             default_storage.delete(old_name)
         return Response(CountrySerializer(country, context={"request": request}).data)

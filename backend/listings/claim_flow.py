@@ -1,6 +1,7 @@
 from transactional_emails.service import email_content
 from copy import deepcopy
 import re
+from urllib.parse import urlsplit, urlunsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
@@ -16,6 +17,45 @@ DEFAULT_VISIBILITY = {
     "website": True, "city": True, "region": True, "country": True, "languages": True, "description": True, "business_type": True,
 }
 OVERLAY_COLORS = {"#2563EB", "#16A34A", "#0F766E", "#7C3AED", "#EA580C", "#DC2626", "#0F172A", "#64748B"}
+SOCIAL_NETWORK_HOSTS = {
+    "facebook": ("facebook.com", "fb.com"),
+    "instagram": ("instagram.com",),
+    "linkedin": ("linkedin.com",),
+    "youtube": ("youtube.com", "youtu.be"),
+    "tiktok": ("tiktok.com",),
+    "x": ("x.com", "twitter.com"),
+    "pinterest": ("pinterest.com",),
+}
+
+
+def _validated_social_url(value, network):
+    if not isinstance(value, str) or len(value) > 500 or any(char.isspace() or ord(char) < 32 for char in value) or "\\" in value:
+        return ""
+    raw = value.strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        if raw.startswith(("/", ".")) or ":" in raw.split("/", 1)[0]:
+            return ""
+        raw = "https://" + raw
+    try:
+        parsed = urlsplit(raw)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password or parsed.port:
+            return ""
+        if not any(host == domain or host.endswith("." + domain) for domain in SOCIAL_NETWORK_HOSTS[network]):
+            return ""
+        if len(host.split(".")) < 2 or host.endswith((".local", ".localhost", ".test", ".invalid")):
+            return ""
+        return urlunsplit((parsed.scheme, host, parsed.path, parsed.query, parsed.fragment))
+    except (KeyError, ValueError):
+        return ""
+
+
+def public_social_links(value):
+    if not isinstance(value, dict):
+        return {}
+    return {key: normalized for key, raw in value.items() if key in SOCIAL_NETWORK_HOSTS and (normalized := _validated_social_url(raw, key))}
 
 WHY_CHOOSE_PRESET_COPY = {
     "fast_response": "Fast response when customers need help.",
@@ -98,7 +138,7 @@ from listings.microsite_video_fields import _normalize_microsite_videos
 from listings.microsite_rich_text import sanitize_about_rich, comparable_text
 
 CLAIMED_LISTING_FIELDS = {
-    "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title",
+    "about_rich", "why_choose_items", "microsite_videos", "microsite_featured_video_id", "youtube_channel_url", "videos_section_title", "microsite_section_titles", "microsite_menu_labels",
     "name", "business_type", "description", "address", "address_line1", "postal_code",
     "phone", "email", "contact_email", "whatsapp_number", "website", "owner_name", "languages", "logo_url", "image_url",
     "background_image", "gallery_images", "about_image", "about_image_disabled", "microsite_contact_map_enabled", "microsite_contact_qr_enabled", "microsite_backgrounds", "microsite_appearance", "overlay_color", "overlay_opacity", "accent_color", "card_background_color", "card_text_color", "card_secondary_text_color", "region", "category_id", "additional_category_ids", "city_id", "city_name", "category_suggestion", "visibility", "services", "opening_hours", "microsite_timezone", "faq_items", "section_enabled",
@@ -106,6 +146,22 @@ CLAIMED_LISTING_FIELDS = {
     "products", "microsite_services",
     "source_content_language",
 }
+
+MICROSITE_TITLE_SECTION_IDS = frozenset({"business", "about", "what_we_do", "products", "services", "why_choose", "photos", "videos", "hours", "faq", "contact"})
+
+
+def _normalize_microsite_labels(value, *, limit):
+    if not isinstance(value, dict):
+        return {}
+    result = {}
+    for section, raw_text in value.items():
+        section = str(section)
+        if section not in MICROSITE_TITLE_SECTION_IDS or not isinstance(raw_text, str):
+            continue
+        text = " ".join(raw_text.split())[:limit]
+        if text:
+            result[section] = text
+    return result
 
 
 def claimed_listing_container(business):
@@ -200,6 +256,14 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
             # dashboard payload compatibility; it contains no business
             # appearance values and therefore still inherits all defaults.
             if override or key in appearance_values: microsite_appearance[key] = override
+    section_titles = _normalize_microsite_labels(
+        payload.get("microsite_section_titles", existing_draft.get("microsite_section_titles", {})),
+        limit=120,
+    )
+    menu_labels = _normalize_microsite_labels(
+        payload.get("microsite_menu_labels", existing_draft.get("microsite_menu_labels", {})),
+        limit=80,
+    )
     videos, featured, channel = _normalize_microsite_videos(payload, existing_draft)
     plain = text_field("description")
     rich, rich_plain = sanitize_about_rich(text_field("about_rich"))
@@ -207,6 +271,26 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
     why_description = text_field("description_3")
     if "why_choose_reasons" in payload and not why_description:
         why_description = " ".join(WHY_CHOOSE_PRESET_COPY[key] for key in why_choose_reasons if key in WHY_CHOOSE_PRESET_COPY)
+    existing_social_links = existing_draft.get("social_links", dashboard.get("social_links", {}))
+    existing_social_links = existing_social_links if isinstance(existing_social_links, dict) else {}
+    incoming_social_links = payload.get("social_links") if isinstance(payload.get("social_links"), dict) else {}
+    raw_social_links = {**existing_social_links, **incoming_social_links}
+    social_links = {}
+    if isinstance(raw_social_links, dict):
+        for network, raw_value in raw_social_links.items():
+            if network not in SOCIAL_NETWORK_HOSTS:
+                social_links[str(network)[:40]] = str(raw_value or "")[:500]
+        for network in SOCIAL_NETWORK_HOSTS:
+            raw_value = raw_social_links.get(network, "")
+            normalized = _validated_social_url(raw_value, network)
+            if raw_value and not normalized and network in incoming_social_links:
+                raise ValueError(f"Enter a valid {network.title()} profile URL.")
+            if normalized:
+                social_links[network] = normalized
+            elif raw_value and network not in incoming_social_links:
+                # Preserve a legacy draft value for owner review; public output
+                # uses public_social_links() and never emits an unsafe URL.
+                social_links[network] = str(raw_value)[:500]
     draft = {
         "source_content_language": str(payload.get("source_content_language", existing_draft.get("source_content_language", "auto")) or "auto").strip().lower(),
         "name": str(payload.get("name") or business.name).strip(),
@@ -225,6 +309,8 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
         "section_2_title": text_field("section_2_title"),
         "description_3": why_description,
         "section_3_title": text_field("section_3_title"),
+        "microsite_section_titles": section_titles,
+        "microsite_menu_labels": menu_labels,
         "why_choose_reasons": why_choose_reasons,
         "address": str(payload.get("address") or business.address or "").strip(),
         "address_line1": str(payload.get("address_line1") or business.address_line1 or "").strip(),
@@ -237,6 +323,7 @@ def normalize_claimed_draft(business, payload, *, existing_draft=None):
         "contact_email": str(payload.get("contact_email") or business.business_contact_email or "").strip().lower(),
         "whatsapp_number": str(payload.get("whatsapp_number") or business.whatsapp_number or "").strip(),
         "website": str(payload.get("website") or business.website or "").strip(),
+        "social_links": social_links,
         "owner_name": str(payload.get("owner_name") or dashboard.get("owner_name") or "").strip(),
         "languages": [str(item).strip() for item in payload.get("languages", business.spoken_languages) if str(item).strip()] if isinstance(payload.get("languages", business.spoken_languages), list) else [],
         "logo_url": str(payload.get("logo_url") or business.logo_url or "").strip(),

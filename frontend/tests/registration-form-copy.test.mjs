@@ -34,6 +34,13 @@ test('signed-in free listing clearly identifies the account that will own it', (
   assert.match(source, /email", authenticatedEmail \|\| values\.account_email\.trim\(\)/);
 });
 
+test('verified existing accounts are directed to sign in instead of the verification-email page', () => {
+  const source = readFileSync(resolve(frontendRoot, 'src/components/FreeBusinessOnboardingForm.tsx'), 'utf8');
+  assert.match(source, /response\.status === 409 && data\.code === "ACCOUNT_SIGN_IN_REQUIRED"/);
+  assert.match(source, /setSignInRequired\(true\);\s*setMessage\(data\.detail \|\| copy\.signedInRequired\);\s*return;/);
+  assert.match(source, /signInRequired && <Link href=\{`\/\$\{lang\}\/login\?next=/);
+});
+
 test('English category acknowledgement matches the approved registration wording', () => {
   assert.equal(getRegistrationFormCopy('en').categoryAcknowledgement, 'I understand that selected business categories are subject to review and that certain categories may be restricted or subject to visibility limitations under the ListAcrossEU listing policies.');
 });
